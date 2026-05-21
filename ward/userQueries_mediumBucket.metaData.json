@@ -1,0 +1,228 @@
+{
+  "meta": {
+    "description": "Evaluation set: 20 user queries in the MEDIUM DPR-coverage bucket.",
+    "coverage_bucket": "medium",
+    "coverage_metric": "num_dprs_in_cluster (DPBench DPRs grouped in the Ward cluster)",
+    "bucket_definition": "6–10 DPRs per cluster (inclusive)",
+    "all_bucket_definitions": {
+      "low": "2–5 DPRs per cluster (inclusive)",
+      "medium": "6–10 DPRs per cluster (inclusive)",
+      "high": "11–35 DPRs per cluster (inclusive)"
+    },
+    "cluster_size_range_in_full_corpus": {
+      "min": 2,
+      "max": 35
+    },
+    "count_in_pool": 219,
+    "count_sampled": 20,
+    "per_bucket_target": 20,
+    "random_seed": 42,
+    "source_ward_json": "/project/pi_dagarwal_umass_edu/project_18/ashi/dpr-discovery/ward_qwen_embeddings/ward_euclidean_t_1p2143515164.json",
+    "source_queries_json": "/project/pi_dagarwal_umass_edu/project_18/ashi/dpr-discovery/ward_qwen_embeddings/user_queries_report.json",
+    "figure_reference": "analysis/figures/cluster_size_distribution_ward_euclidean_t_1p2143515164.png"
+  },
+  "sampled_cluster_ids": [
+    18,
+    72,
+    126,
+    164,
+    236,
+    251,
+    252,
+    267,
+    333,
+    357,
+    365,
+    415,
+    418,
+    437,
+    444,
+    445,
+    461,
+    462,
+    581,
+    614
+  ],
+  "evaluation_queries": [
+    {
+      "eval_index_in_bucket": 0,
+      "eval_index_global": 20,
+      "coverage_bucket": "medium",
+      "cluster_id": 18,
+      "num_dprs_in_cluster": 10,
+      "user_query": "What are the population sizes, historical landmarks, and geographical features of cities, towns, and regions across the U.S., UK, and other countries, and how do they compare demographically and culturally?",
+      "cluster_topic": "population, american, geographical, landmark, korean, demographic, historical, city, based, chinese, town, rank, cities, percentage"
+    },
+    {
+      "eval_index_in_bucket": 1,
+      "eval_index_global": 21,
+      "coverage_bucket": "medium",
+      "cluster_id": 72,
+      "num_dprs_in_cluster": 7,
+      "user_query": "What are the population, cultural, historical, and geographical characteristics of different regions, provinces, and settlements across countries like the US, Canada, Mexico, Haiti, Indonesia, and Saint Kitts and Nevis?",
+      "cluster_topic": "population, regions, cultural, parishes, sites, provinces, geographical, significance, unique, administrative, characteristics, economic, settlements, republic"
+    },
+    {
+      "eval_index_in_bucket": 2,
+      "eval_index_global": 22,
+      "coverage_bucket": "medium",
+      "cluster_id": 126,
+      "num_dprs_in_cluster": 6,
+      "user_query": "What are the connections between international sports events, film awards, public art, and wildlife records in different countries, and how do they reflect cultural, historical, or ecological significance?",
+      "cluster_topic": "species, awards, artworks, installations, echo, dunes, films, nominations, archery, international, alabama, artists, specific, countries"
+    },
+    {
+      "eval_index_in_bucket": 3,
+      "eval_index_global": 23,
+      "coverage_bucket": "medium",
+      "cluster_id": 164,
+      "num_dprs_in_cluster": 6,
+      "user_query": "What are the historical and cultural highlights of Texas and other U.S. states, including legislative history, state symbols, historical sites, and regional characteristics?",
+      "cluster_topic": "state, texas, states, symbols, marker, legislature, historical, tri, legislative, eleventh, republican, significance, symbolic, governors"
+    },
+    {
+      "eval_index_in_bucket": 4,
+      "eval_index_global": 24,
+      "coverage_bucket": "medium",
+      "cluster_id": 236,
+      "num_dprs_in_cluster": 9,
+      "user_query": "What are the historical and geographical patterns of Japan's cultural properties, like paintings and intangible folk traditions, and how do they relate to local demographics, artists, and ownership?",
+      "cluster_topic": "properties, cultural, japan, paintings, intangible, folk, ownership, distribution, treasures, painting, era, yamagata, authors, property"
+    },
+    {
+      "eval_index_in_bucket": 5,
+      "eval_index_global": 25,
+      "coverage_bucket": "medium",
+      "cluster_id": 251,
+      "num_dprs_in_cluster": 6,
+      "user_query": "What are the details of companies listed on the Johannesburg Stock Exchange, including their stock symbols, names, industries, and any notable historical or investment activities?",
+      "cluster_topic": "jse, stock, companies, company, traded, iran, external, symbols, notes, persian, gulf, israeli, boycotts, investment"
+    },
+    {
+      "eval_index_in_bucket": 6,
+      "eval_index_global": 26,
+      "coverage_bucket": "medium",
+      "cluster_id": 252,
+      "num_dprs_in_cluster": 7,
+      "user_query": "What are the global trends in space launches, including success rates, rocket types, satellite operators, and the geographical and historical context of spaceflight activities?",
+      "cluster_topic": "launch, failures, spaceflight, rocket, satellite, operator, space, launches, upper, partial, successes, family, families, activities"
+    },
+    {
+      "eval_index_in_bucket": 7,
+      "eval_index_global": 27,
+      "coverage_bucket": "medium",
+      "cluster_id": 267,
+      "num_dprs_in_cluster": 7,
+      "user_query": "What are the world's languages, their scripts, speaker counts, regions, cultural significance, historical evolution, and how they are used in media and recognized officially?",
+      "cluster_topic": "language, languages, scripts, speaker, regions, official, cultural, linguistic, extinction, script, historical, speakers, families, family"
+    },
+    {
+      "eval_index_in_bucket": 8,
+      "eval_index_global": 28,
+      "coverage_bucket": "medium",
+      "cluster_id": 333,
+      "num_dprs_in_cluster": 10,
+      "user_query": "What are the historical, geographical, political, cultural, and socio-economic changes across regions, cities, landmarks, sports teams, and industries in Canada and globally over time?",
+      "cluster_topic": "name, changes, province, year, political, type, city, version, canada, team, systems, products, historical, solutions"
+    },
+    {
+      "eval_index_in_bucket": 9,
+      "eval_index_global": 29,
+      "coverage_bucket": "medium",
+      "cluster_id": 357,
+      "num_dprs_in_cluster": 7,
+      "user_query": "What are the trends, popular genres, and network performances in Australian television programs from 1995 to 2012, including debut dates, audience demographics, and notable shows?",
+      "cluster_topic": "program, network, networks, australian, television, programs, debut, programming, viewer, merchandise, dates, years, subscription, performance"
+    },
+    {
+      "eval_index_in_bucket": 10,
+      "eval_index_global": 30,
+      "coverage_bucket": "medium",
+      "cluster_id": 365,
+      "num_dprs_in_cluster": 9,
+      "user_query": "What are the career trajectories, collaborations, awards, and industry impact of key figures in film and music across different genres, eras, and regions, including Indian cinema and notable international works?",
+      "cluster_topic": "films, film, directors, release, industry, singers, lyricists, genres, awards, titles, binaca, geetmala, indian, audiences"
+    },
+    {
+      "eval_index_in_bucket": 11,
+      "eval_index_global": 31,
+      "coverage_bucket": "medium",
+      "cluster_id": 415,
+      "num_dprs_in_cluster": 8,
+      "user_query": "What are the career stats and performance trends of Formula One drivers and constructors across different Grand Prix races, including qualifying times, race results, team affiliations, and major achievements?",
+      "cluster_topic": "driver, drivers, grand, formula, prix, races, one, race, constructor, times, career, performance, qualifying, gaps"
+    },
+    {
+      "eval_index_in_bucket": 12,
+      "eval_index_global": 32,
+      "coverage_bucket": "medium",
+      "cluster_id": 418,
+      "num_dprs_in_cluster": 7,
+      "user_query": "What are the historical trends, sponsorship details, and safety records for the Cheltenham Festival horse races and motorcycle racing circuits, including race schedules, rider deaths, and track information?",
+      "cluster_topic": "racing, circuit, motorcycle, rider, series, race, cheltenham, circuits, races, track, festival, name, deaths, sponsorship"
+    },
+    {
+      "eval_index_in_bucket": 13,
+      "eval_index_global": 33,
+      "coverage_bucket": "medium",
+      "cluster_id": 437,
+      "num_dprs_in_cluster": 9,
+      "user_query": "What are the locations, demographics, and historical details of major sports events, cultural festivals, and military achievements, and how do these factors influence their outcomes or significance?",
+      "cluster_topic": "event, events, ski, locations, military, host, festivals, medal, prize, geographical, brevet, circuits, folk, population"
+    },
+    {
+      "eval_index_in_bucket": 14,
+      "eval_index_global": 34,
+      "coverage_bucket": "medium",
+      "cluster_id": 444,
+      "num_dprs_in_cluster": 6,
+      "user_query": "How do factors like athlete demographics, experience, and team composition influence performance, medal wins, and success in sports competitions and films about sports?",
+      "cluster_topic": "athlete, sports, contribute, films, team, analyze, performance, event, factors, medal, player, competition, experience, demographics"
+    },
+    {
+      "eval_index_in_bucket": 15,
+      "eval_index_global": 35,
+      "coverage_bucket": "medium",
+      "cluster_id": 445,
+      "num_dprs_in_cluster": 6,
+      "user_query": "How do athletes' performances, records, and disciplinary histories vary across different sports, events, and countries, and how do factors like nationality, demographics, and training environments influence their success?",
+      "cluster_topic": "athlete, disciplinary, marathon, competition, results, ban, sport, medal, record, events, team, meters, place, times"
+    },
+    {
+      "eval_index_in_bucket": 16,
+      "eval_index_global": 36,
+      "coverage_bucket": "medium",
+      "cluster_id": 461,
+      "num_dprs_in_cluster": 8,
+      "user_query": "What are the performance trends, achievements, and nationalities of top athletes in snowboarding and other sports competitions like the Olympics, World Cups, and Championships?",
+      "cluster_topic": "athletes, snowboarders, performance, medals, analyze, nationalities, world, cup, snowboard, olympic, personal, achievements, fis, championships"
+    },
+    {
+      "eval_index_in_bucket": 17,
+      "eval_index_global": 37,
+      "coverage_bucket": "medium",
+      "cluster_id": 462,
+      "num_dprs_in_cluster": 9,
+      "user_query": "How have athletes from different countries and sports performed in major competitions like the Olympics, and what trends or patterns can be seen in their achievements, demographics, and career progressions?",
+      "cluster_topic": "sports, athletes, athlete, events, summer, hockey, olympics, auction, medal, opponents, performance, medals, achievements, tsv"
+    },
+    {
+      "eval_index_in_bucket": 18,
+      "eval_index_global": 38,
+      "coverage_bucket": "medium",
+      "cluster_id": 581,
+      "num_dprs_in_cluster": 9,
+      "user_query": "How do college backgrounds, demographics, and team affiliations influence player careers, draft outcomes, and achievements across different sports?",
+      "cluster_topic": "player, sports, team, career, performance, college, conference, draft, achievements, high, professional, school, backgrounds, demographics"
+    },
+    {
+      "eval_index_in_bucket": 19,
+      "eval_index_global": 39,
+      "coverage_bucket": "medium",
+      "cluster_id": 614,
+      "num_dprs_in_cluster": 7,
+      "user_query": "What are the performance trends and career outcomes of basketball and baseball players in the Mountain West and Western Athletic Conferences, and how do college affiliations, tournaments, and player awards influence success in professional leagues?",
+      "cluster_topic": "player, conference, west, performance, team, basketball, players, tournaments, athletic, school, mountain, tournament, nba, affiliations"
+    }
+  ]
+}

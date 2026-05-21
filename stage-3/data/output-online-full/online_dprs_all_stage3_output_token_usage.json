@@ -1,0 +1,329 @@
+{
+  "output_file": "/Users/amitkumar/PycharmProjects/698DS/stage-3/data/output-online-full/online_dprs_all_stage3_output.json",
+  "total_llm_calls": 46,
+  "total_prompt_tokens": 47940,
+  "total_completion_tokens": 3915,
+  "total_tokens": 51855,
+  "by_call_site": {
+    "generate_subquestion_items": {
+      "calls": 5,
+      "prompt_tokens": 14103,
+      "completion_tokens": 770,
+      "total_tokens": 14873
+    },
+    "_llm_make_sql_plan": {
+      "calls": 13,
+      "prompt_tokens": 14313,
+      "completion_tokens": 1403,
+      "total_tokens": 15716
+    },
+    "summarize_subquestion_result": {
+      "calls": 11,
+      "prompt_tokens": 6021,
+      "completion_tokens": 707,
+      "total_tokens": 6728
+    },
+    "_llm_route_sql_proposal_action": {
+      "calls": 6,
+      "prompt_tokens": 1309,
+      "completion_tokens": 155,
+      "total_tokens": 1464
+    },
+    "refine_sql_with_error": {
+      "calls": 3,
+      "prompt_tokens": 5191,
+      "completion_tokens": 177,
+      "total_tokens": 5368
+    },
+    "generate_sql": {
+      "calls": 3,
+      "prompt_tokens": 5275,
+      "completion_tokens": 222,
+      "total_tokens": 5497
+    },
+    "generate_final_summary": {
+      "calls": 5,
+      "prompt_tokens": 1728,
+      "completion_tokens": 481,
+      "total_tokens": 2209
+    }
+  },
+  "per_call": [
+    {
+      "call_site": "generate_subquestion_items",
+      "prompt_tokens": 2876,
+      "completion_tokens": 145,
+      "total_tokens": 3021
+    },
+    {
+      "call_site": "_llm_make_sql_plan",
+      "prompt_tokens": 891,
+      "completion_tokens": 117,
+      "total_tokens": 1008
+    },
+    {
+      "call_site": "summarize_subquestion_result",
+      "prompt_tokens": 717,
+      "completion_tokens": 125,
+      "total_tokens": 842
+    },
+    {
+      "call_site": "_llm_make_sql_plan",
+      "prompt_tokens": 748,
+      "completion_tokens": 84,
+      "total_tokens": 832
+    },
+    {
+      "call_site": "_llm_route_sql_proposal_action",
+      "prompt_tokens": 221,
+      "completion_tokens": 24,
+      "total_tokens": 245
+    },
+    {
+      "call_site": "refine_sql_with_error",
+      "prompt_tokens": 1260,
+      "completion_tokens": 47,
+      "total_tokens": 1307
+    },
+    {
+      "call_site": "_llm_route_sql_proposal_action",
+      "prompt_tokens": 220,
+      "completion_tokens": 24,
+      "total_tokens": 244
+    },
+    {
+      "call_site": "generate_sql",
+      "prompt_tokens": 1320,
+      "completion_tokens": 47,
+      "total_tokens": 1367
+    },
+    {
+      "call_site": "summarize_subquestion_result",
+      "prompt_tokens": 412,
+      "completion_tokens": 54,
+      "total_tokens": 466
+    },
+    {
+      "call_site": "generate_final_summary",
+      "prompt_tokens": 383,
+      "completion_tokens": 109,
+      "total_tokens": 492
+    },
+    {
+      "call_site": "generate_subquestion_items",
+      "prompt_tokens": 3291,
+      "completion_tokens": 172,
+      "total_tokens": 3463
+    },
+    {
+      "call_site": "_llm_make_sql_plan",
+      "prompt_tokens": 1123,
+      "completion_tokens": 129,
+      "total_tokens": 1252
+    },
+    {
+      "call_site": "_llm_route_sql_proposal_action",
+      "prompt_tokens": 216,
+      "completion_tokens": 24,
+      "total_tokens": 240
+    },
+    {
+      "call_site": "refine_sql_with_error",
+      "prompt_tokens": 1645,
+      "completion_tokens": 44,
+      "total_tokens": 1689
+    },
+    {
+      "call_site": "_llm_route_sql_proposal_action",
+      "prompt_tokens": 215,
+      "completion_tokens": 30,
+      "total_tokens": 245
+    },
+    {
+      "call_site": "generate_sql",
+      "prompt_tokens": 1695,
+      "completion_tokens": 34,
+      "total_tokens": 1729
+    },
+    {
+      "call_site": "_llm_make_sql_plan",
+      "prompt_tokens": 1688,
+      "completion_tokens": 202,
+      "total_tokens": 1890
+    },
+    {
+      "call_site": "_llm_route_sql_proposal_action",
+      "prompt_tokens": 219,
+      "completion_tokens": 24,
+      "total_tokens": 243
+    },
+    {
+      "call_site": "refine_sql_with_error",
+      "prompt_tokens": 2286,
+      "completion_tokens": 86,
+      "total_tokens": 2372
+    },
+    {
+      "call_site": "_llm_route_sql_proposal_action",
+      "prompt_tokens": 218,
+      "completion_tokens": 29,
+      "total_tokens": 247
+    },
+    {
+      "call_site": "generate_sql",
+      "prompt_tokens": 2260,
+      "completion_tokens": 141,
+      "total_tokens": 2401
+    },
+    {
+      "call_site": "_llm_make_sql_plan",
+      "prompt_tokens": 1445,
+      "completion_tokens": 97,
+      "total_tokens": 1542
+    },
+    {
+      "call_site": "summarize_subquestion_result",
+      "prompt_tokens": 480,
+      "completion_tokens": 46,
+      "total_tokens": 526
+    },
+    {
+      "call_site": "generate_final_summary",
+      "prompt_tokens": 243,
+      "completion_tokens": 57,
+      "total_tokens": 300
+    },
+    {
+      "call_site": "generate_subquestion_items",
+      "prompt_tokens": 1759,
+      "completion_tokens": 102,
+      "total_tokens": 1861
+    },
+    {
+      "call_site": "_llm_make_sql_plan",
+      "prompt_tokens": 624,
+      "completion_tokens": 50,
+      "total_tokens": 674
+    },
+    {
+      "call_site": "summarize_subquestion_result",
+      "prompt_tokens": 522,
+      "completion_tokens": 82,
+      "total_tokens": 604
+    },
+    {
+      "call_site": "_llm_make_sql_plan",
+      "prompt_tokens": 466,
+      "completion_tokens": 99,
+      "total_tokens": 565
+    },
+    {
+      "call_site": "summarize_subquestion_result",
+      "prompt_tokens": 354,
+      "completion_tokens": 30,
+      "total_tokens": 384
+    },
+    {
+      "call_site": "generate_final_summary",
+      "prompt_tokens": 321,
+      "completion_tokens": 83,
+      "total_tokens": 404
+    },
+    {
+      "call_site": "generate_subquestion_items",
+      "prompt_tokens": 2880,
+      "completion_tokens": 163,
+      "total_tokens": 3043
+    },
+    {
+      "call_site": "_llm_make_sql_plan",
+      "prompt_tokens": 1090,
+      "completion_tokens": 121,
+      "total_tokens": 1211
+    },
+    {
+      "call_site": "summarize_subquestion_result",
+      "prompt_tokens": 683,
+      "completion_tokens": 75,
+      "total_tokens": 758
+    },
+    {
+      "call_site": "_llm_make_sql_plan",
+      "prompt_tokens": 899,
+      "completion_tokens": 110,
+      "total_tokens": 1009
+    },
+    {
+      "call_site": "summarize_subquestion_result",
+      "prompt_tokens": 573,
+      "completion_tokens": 61,
+      "total_tokens": 634
+    },
+    {
+      "call_site": "_llm_make_sql_plan",
+      "prompt_tokens": 1082,
+      "completion_tokens": 98,
+      "total_tokens": 1180
+    },
+    {
+      "call_site": "summarize_subquestion_result",
+      "prompt_tokens": 504,
+      "completion_tokens": 31,
+      "total_tokens": 535
+    },
+    {
+      "call_site": "generate_final_summary",
+      "prompt_tokens": 375,
+      "completion_tokens": 119,
+      "total_tokens": 494
+    },
+    {
+      "call_site": "generate_subquestion_items",
+      "prompt_tokens": 3297,
+      "completion_tokens": 188,
+      "total_tokens": 3485
+    },
+    {
+      "call_site": "_llm_make_sql_plan",
+      "prompt_tokens": 1125,
+      "completion_tokens": 92,
+      "total_tokens": 1217
+    },
+    {
+      "call_site": "summarize_subquestion_result",
+      "prompt_tokens": 490,
+      "completion_tokens": 68,
+      "total_tokens": 558
+    },
+    {
+      "call_site": "_llm_make_sql_plan",
+      "prompt_tokens": 1691,
+      "completion_tokens": 100,
+      "total_tokens": 1791
+    },
+    {
+      "call_site": "summarize_subquestion_result",
+      "prompt_tokens": 797,
+      "completion_tokens": 78,
+      "total_tokens": 875
+    },
+    {
+      "call_site": "_llm_make_sql_plan",
+      "prompt_tokens": 1441,
+      "completion_tokens": 104,
+      "total_tokens": 1545
+    },
+    {
+      "call_site": "summarize_subquestion_result",
+      "prompt_tokens": 489,
+      "completion_tokens": 57,
+      "total_tokens": 546
+    },
+    {
+      "call_site": "generate_final_summary",
+      "prompt_tokens": 406,
+      "completion_tokens": 113,
+      "total_tokens": 519
+    }
+  ]
+}

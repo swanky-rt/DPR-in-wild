@@ -88,6 +88,17 @@ class DPRGeneration(dspy.Signature):
         desc="A single-sentence data product request aligned with the user query."
     )
 
+STAGE2_TOKEN_LOG: list = []
+
+def _track_stage2_tokens(resp_json: dict, call_site: str) -> None:
+    """Track token usage for Stage-2 LLM calls independently of Stage-4."""
+    usage = resp_json.get("usage", {})
+    STAGE2_TOKEN_LOG.append({
+        "call_site":         call_site,
+        "prompt_tokens":     usage.get("prompt_tokens",     0),
+        "completion_tokens": usage.get("completion_tokens", 0),
+        "total_tokens":      usage.get("total_tokens",      0),
+    })
 
 def build_cluster_info_from_tables(tables_metadata, table_ids):
     """Build cluster_info from table metadata and IDs."""
@@ -131,6 +142,26 @@ def generate_dpr_for_query_cluster(query_id, query_text, cluster_id, cluster_tab
                 user_query=query_text
             )
             time.sleep(20)  # pace requests
+
+            # Track tokens from DSPy history (best-effort)
+            try:
+                hist = dspy.settings.lm.history
+                if hist:
+                    last = hist[-1]
+                    usage = last.get("usage", {})
+                    if usage:
+                        STAGE2_TOKEN_LOG.append({
+                            "call_site": "generate_dpr",
+                            "query_id": query_id,
+                            "cluster_id": str(cluster_id),
+                            "variant": variant,
+                            "prompt_tokens": usage.get("prompt_tokens", 0),
+                            "completion_tokens": usage.get("completion_tokens", 0),
+                            "total_tokens": usage.get("total_tokens", 0),
+                        })
+            except Exception:
+                pass  # token tracking never blocks generation
+
             break
         except Exception as e:
             err_str = str(e)
@@ -341,7 +372,24 @@ def main(args):
     with open(structured_path, "w", encoding="utf-8") as f:
         json.dump(by_query, f, indent=2, ensure_ascii=False)
 
-    print(f"Structured output: {structured_path}")
+        # Save Stage-2 token usage log
+        token_log_path = os.path.join(args.output_dir, "stage2_token_usage.json")
+        total_prompt = sum(e.get("prompt_tokens", 0) for e in STAGE2_TOKEN_LOG)
+        total_completion = sum(e.get("completion_tokens", 0) for e in STAGE2_TOKEN_LOG)
+        total_tokens = sum(e.get("total_tokens", 0) for e in STAGE2_TOKEN_LOG)
+        with open(token_log_path, "w", encoding="utf-8") as f:
+            json.dump({
+                "summary": {
+                    "total_llm_calls": len(STAGE2_TOKEN_LOG),
+                    "total_prompt_tokens": total_prompt,
+                    "total_completion_tokens": total_completion,
+                    "total_tokens": total_tokens,
+                },
+                "per_call": STAGE2_TOKEN_LOG,
+            }, f, indent=2, ensure_ascii=False)
+        print(f"Token usage: {token_log_path}")
+
+        print(f"Structured output: {structured_path}")
 
 
 if __name__ == "__main__":

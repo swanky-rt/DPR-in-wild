@@ -65,7 +65,7 @@ SCRIPT_DIR         = Path(__file__).resolve().parent
 DEFAULT_OUTPUT_DIR = SCRIPT_DIR / "output"
 
 sys.path.insert(0, str(SCRIPT_DIR))
-from run_eval_v3 import run_pipeline, compute_surprisal_frequency, compute_diversity, compute_uniqueness, _save_and_print
+from run_eval_v3 import run_pipeline, compute_surprisal_frequency, compute_diversity, compute_uniqueness, _save_and_print, TOKEN_LOG
 
 try:
     import requests
@@ -174,8 +174,12 @@ def llm_query_dpr_relevance(user_query, dpr_text,
             timeout=30,
         )
         resp.raise_for_status()
+        resp_data = resp.json()
+        # Import inline to avoid circular import issues
+        from run_eval_v3 import _track_tokens
+        _track_tokens(resp_data, "query_dpr_relevance")
         content = re.sub(r"```json|```", "",
-                         resp.json()["choices"][0]["message"]["content"].strip()).strip()
+                         resp_data["choices"][0]["message"]["content"].strip()).strip()
         scores = json.loads(content)
         return {"query_dpr_relevance": _snap(scores.get("query_dpr_relevance", 0.5)),
                 "query_dpr_reasoning": scores.get("reasoning", "")}
@@ -204,8 +208,11 @@ def llm_query_summary_relevance(user_query, summary_text,
             timeout=30,
         )
         resp.raise_for_status()
+        resp_data = resp.json()
+        from run_eval_v3 import _track_tokens
+        _track_tokens(resp_data, "query_summary_relevance")
         content = re.sub(r"```json|```", "",
-                         resp.json()["choices"][0]["message"]["content"].strip()).strip()
+                         resp_data["choices"][0]["message"]["content"].strip()).strip()
         scores = json.loads(content)
         return {"query_summary_relevance": _snap(scores.get("query_summary_relevance", 0.5)),
                 "query_summary_reasoning": scores.get("reasoning", "")}
@@ -226,22 +233,27 @@ def compute_stats(values):
             "mean": round(sum(values) / len(values), 4)}
 
 
-def write_stats_table(all_metrics, all_scores, path, title):
-    lines = [f"  {title}\n\n"]
-    lines.append(f"  {'Metric':<24}  {'Min':>8}  {'Max':>8}  {'Mean':>8}  Note\n")
-    lines.append(f"  {'-'*24}  {'-'*8}  {'-'*8}  {'-'*8}  {'-'*20}\n")
+def write_stats_json(all_metrics, all_scores, path, title):
+    """Write per-query or aggregate metrics as JSON instead of txt."""
+    result = {
+        "title":   title,
+        "metrics": {},
+        "combined_score": {},
+    }
     for label, key in ALL_METRIC_KEYS:
-        s    = compute_stats(all_metrics.get(key, []))
-        note = "[display only]" if key in ("query_dpr_relevance",
-                                            "query_summary_relevance") else ""
-        lines.append(f"  {label:<24}  {s['min']:>8.4f}  {s['max']:>8.4f}"
-                     f"  {s['mean']:>8.4f}  {note}\n")
-    lines.append(f"  {'-'*24}  {'-'*8}  {'-'*8}  {'-'*8}\n")
+        s = compute_stats(all_metrics.get(key, []))
+        result["metrics"][key] = {
+            "label":        label,
+            "min":          s["min"],
+            "max":          s["max"],
+            "mean":         s["mean"],
+            "display_only": key in ("query_dpr_relevance", "query_summary_relevance"),
+        }
     s = compute_stats(all_scores)
-    lines.append(f"  {'Combined Score':<24}  {s['min']:>8.4f}  {s['max']:>8.4f}"
-                 f"  {s['mean']:>8.4f}\n")
+    result["combined_score"] = {"min": s["min"], "max": s["max"], "mean": s["mean"]}
+
     with open(path, "w", encoding="utf-8") as f:
-        f.writelines(lines)
+        json.dump(result, f, indent=2, ensure_ascii=False)
     print(f"      Saved → {path}")
 
 
@@ -267,13 +279,20 @@ def recompute_pool_metrics(all_output_data):
     flat = []
     for output, out_dir, stem in all_output_data:
         for r in output["ranked_dprs"]:
-            flat.append({"dpr_text": r.get("dpr_text", ""),
-                         "_ref":     r})
+            flat.append({
+                "dpr_text": r.get("dpr_text", ""),
+                "final_summary": r.get("final_summary", ""),
+                "_ref": r,
+            })
 
     n = len(flat)
     print(f"      Pool size: {n} DPRs across {len(all_output_data)} queries")
 
-    texts = [r["dpr_text"] or "" for r in flat]
+    # Use final_summary for diversity; fall back to dpr_text if empty
+    texts = [
+        r["final_summary"] if r.get("final_summary", "").strip() else r["dpr_text"] or ""
+        for r in flat
+    ]
     if any(t.strip() for t in texts):
         vect           = TfidfVectorizer().fit(texts)
         emb            = vect.transform(texts).toarray()
@@ -520,9 +539,9 @@ def main():
         q_metrics, q_scores, summary = build_query_stats(output, stem)
         summary["file"] = stem + ".json"
 
-        write_stats_table(q_metrics, q_scores,
-                          os.path.join(out_dir, "metrics_avg_this_query.txt"),
-                          f"Average metrics for {stem} ({len(q_scores)} DPRs)")
+        write_stats_json(q_metrics, q_scores,
+                         os.path.join(out_dir, "metrics_avg_this_query.json"),
+                         f"Average metrics for {stem} ({len(q_scores)} DPRs)")
 
         all_scores.extend(q_scores)
         for _, key in ALL_METRIC_KEYS:
@@ -530,23 +549,29 @@ def main():
         query_summaries.append(summary)
 
     # ── Aggregate ─────────────────────────────────────────────────────────────
-    write_stats_table(all_metrics, all_scores,
-                      os.path.join(args.output_dir, "metrics_avg_all_queries.txt"),
-                      f"Aggregate across {len(all_files)} file(s) ({len(all_scores)} total DPRs)")
+    write_stats_json(all_metrics, all_scores,
+                     os.path.join(args.output_dir, "metrics_avg_all_queries.json"),
+                     f"Aggregate across {len(all_files)} file(s) ({len(all_scores)} total DPRs)")
+    total_prompt = sum(e["prompt_tokens"] for e in TOKEN_LOG)
+    total_completion = sum(e["completion_tokens"] for e in TOKEN_LOG)
+    total_tokens = sum(e["total_tokens"] for e in TOKEN_LOG)
 
     with open(os.path.join(args.output_dir, "summary_all_queries.json"), "w",
               encoding="utf-8") as f:
         json.dump({
             "total_files": len(query_summaries),
-            "total_dprs":  len(all_scores),
-            "note": (
-                "combined_score uses 7 metrics: coverage, complexity, diversity, "
-                "surprisal, uniqueness, llm_quality, summary_relevance. "
-                "query_dpr_relevance and query_summary_relevance are DISPLAY-ONLY."
-            ),
+            "total_dprs": len(all_scores),
+            "note": "Query relevance metrics are not included in the combined score.",
             "overall_avg_combined_score": compute_stats(all_scores)["mean"],
             "overall_metric_stats": {
                 key: compute_stats(all_metrics[key]) for _, key in ALL_METRIC_KEYS
+            },
+            "token_usage": {
+                "total_llm_calls": len(TOKEN_LOG),
+                "total_prompt_tokens": total_prompt,
+                "total_completion_tokens": total_completion,
+                "total_tokens": total_tokens,
+                "per_call": TOKEN_LOG,
             },
             "per_file": query_summaries,
         }, f, indent=2)

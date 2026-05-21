@@ -1,0 +1,4161 @@
+{
+  "meta": {
+    "queries_file": "ward/user_queries_low_medium_high.json",
+    "clusters_path": "runs/2026-05-04_13-54-29/stage2/filtered_clusters_2026-05-04_13-54-29.json",
+    "tables_clean_dir": "stage-1/tables_clean",
+    "top_k": 3,
+    "matching_method": "all-MiniLM-L6-v2 query-to-filtered-cluster semantic similarity"
+  },
+  "query_results": [
+    {
+      "query_id": "LOW_Q1",
+      "query_text": "What are the oldest buildings in Scotland and the most significant hoards discovered in Great Britain and Romania, including their locations, historical importance, and cultural context?",
+      "coverage_bucket": "low",
+      "matched_clusters": [
+        {
+          "cluster_id": "450",
+          "similarity": 0.5580019950866699,
+          "cluster_topic": "",
+          "all_tables_in_cluster": [
+            "T4975",
+            "T6053",
+            "T6373",
+            "T6652",
+            "T7740",
+            "T7912",
+            "T8080",
+            "T8115",
+            "T9542",
+            "T9567",
+            "T10492"
+          ],
+          "num_tables": 11
+        },
+        {
+          "cluster_id": "413",
+          "similarity": 0.48434799909591675,
+          "cluster_topic": "",
+          "all_tables_in_cluster": [
+            "T4409",
+            "T4410",
+            "T4411",
+            "T4412",
+            "T4413",
+            "T7564",
+            "T9304",
+            "T9538",
+            "T9539",
+            "T9540",
+            "T9541"
+          ],
+          "num_tables": 11
+        },
+        {
+          "cluster_id": "345",
+          "similarity": 0.4231269955635071,
+          "cluster_topic": "",
+          "all_tables_in_cluster": [
+            "T3132",
+            "T3133",
+            "T3134",
+            "T4012",
+            "T7605",
+            "T7606"
+          ],
+          "num_tables": 6
+        }
+      ]
+    },
+    {
+      "query_id": "LOW_Q2",
+      "query_text": "What are the key details and comparisons of medical and dental schools in the US, UK, and India, including their locations, founding years, university affiliations, student enrollment, research funding, and rankings?",
+      "coverage_bucket": "low",
+      "matched_clusters": [
+        {
+          "cluster_id": "381",
+          "similarity": 0.36650699377059937,
+          "cluster_topic": "",
+          "all_tables_in_cluster": [
+            "T3896",
+            "T3897",
+            "T3898",
+            "T3899",
+            "T3900",
+            "T3901",
+            "T3902",
+            "T6397",
+            "T8183",
+            "T8184",
+            "T8185",
+            "T8186",
+            "T8187",
+            "T9523",
+            "T9524",
+            "T9525",
+            "T9526"
+          ],
+          "num_tables": 17
+        },
+        {
+          "cluster_id": "424",
+          "similarity": 0.3345330059528351,
+          "cluster_topic": "",
+          "all_tables_in_cluster": [
+            "T4611",
+            "T4764",
+            "T4765",
+            "T4766",
+            "T4769",
+            "T4770",
+            "T9144"
+          ],
+          "num_tables": 7
+        },
+        {
+          "cluster_id": "447",
+          "similarity": 0.31056299805641174,
+          "cluster_topic": "",
+          "all_tables_in_cluster": [
+            "T4947",
+            "T5529",
+            "T6743",
+            "T6744",
+            "T6903",
+            "T9359",
+            "T9360"
+          ],
+          "num_tables": 7
+        }
+      ]
+    },
+    {
+      "query_id": "LOW_Q3",
+      "query_text": "What are the historical achievements and contributions of sports teams, players, and landmarks across different leagues, competitions, and regions, including Maryland and Indiana?",
+      "coverage_bucket": "low",
+      "matched_clusters": [
+        {
+          "cluster_id": "167",
+          "similarity": 0.5194399952888489,
+          "cluster_topic": "",
+          "all_tables_in_cluster": [
+            "T944",
+            "T2258",
+            "T2551",
+            "T2643",
+            "T3634",
+            "T8464",
+            "T10736",
+            "T10761",
+            "T10762"
+          ],
+          "num_tables": 9
+        },
+        {
+          "cluster_id": "121",
+          "similarity": 0.428739994764328,
+          "cluster_topic": "",
+          "all_tables_in_cluster": [
+            "T609",
+            "T611",
+            "T686",
+            "T687",
+            "T755",
+            "T757",
+            "T758",
+            "T762",
+            "T8273",
+            "T8274",
+            "T8280",
+            "T8323",
+            "T9615",
+            "T9616"
+          ],
+          "num_tables": 14
+        },
+        {
+          "cluster_id": "252",
+          "similarity": 0.4168910086154938,
+          "cluster_topic": "",
+          "all_tables_in_cluster": [
+            "T1654",
+            "T5911",
+            "T6713",
+            "T6720",
+            "T6723",
+            "T6724",
+            "T7479",
+            "T7503",
+            "T9982"
+          ],
+          "num_tables": 9
+        }
+      ]
+    },
+    {
+      "query_id": "LOW_Q4",
+      "query_text": "What are the historical details of New Zealand Parliament members and their electorates from the 1st to 8th Parliaments, and what is the history and current status of Hawaiian royal residences?",
+      "coverage_bucket": "low",
+      "matched_clusters": [
+        {
+          "cluster_id": "8",
+          "similarity": 0.5084440112113953,
+          "cluster_topic": "",
+          "all_tables_in_cluster": [
+            "T14",
+            "T185",
+            "T186",
+            "T209",
+            "T210",
+            "T212",
+            "T213",
+            "T455",
+            "T2278",
+            "T2279",
+            "T2280",
+            "T2282",
+            "T2284",
+            "T3865",
+            "T3866",
+            "T3867",
+            "T4497",
+            "T6875",
+            "T8366",
+            "T10142"
+          ],
+          "num_tables": 20
+        },
+        {
+          "cluster_id": "179",
+          "similarity": 0.39007699489593506,
+          "cluster_topic": "",
+          "all_tables_in_cluster": [
+            "T1024",
+            "T3299",
+            "T3316",
+            "T5655",
+            "T6092",
+            "T6093",
+            "T6094",
+            "T7968",
+            "T8078",
+            "T8534",
+            "T9743",
+            "T9792",
+            "T9793",
+            "T10487",
+            "T10523",
+            "T10630"
+          ],
+          "num_tables": 16
+        },
+        {
+          "cluster_id": "18",
+          "similarity": 0.3541809916496277,
+          "cluster_topic": "",
+          "all_tables_in_cluster": [
+            "T63",
+            "T65",
+            "T67",
+            "T70",
+            "T74",
+            "T128",
+            "T129",
+            "T130",
+            "T131",
+            "T216",
+            "T1267",
+            "T2105"
+          ],
+          "num_tables": 12
+        }
+      ]
+    },
+    {
+      "query_id": "LOW_Q5",
+      "query_text": "Which countries have signed maritime boundary treaties, how do their total land areas compare, and what future stadium projects are planned in those countries?",
+      "coverage_bucket": "low",
+      "matched_clusters": [
+        {
+          "cluster_id": "497",
+          "similarity": 0.5287330150604248,
+          "cluster_topic": "",
+          "all_tables_in_cluster": [
+            "T6102",
+            "T8075",
+            "T8076",
+            "T8382",
+            "T10594"
+          ],
+          "num_tables": 5
+        },
+        {
+          "cluster_id": "191",
+          "similarity": 0.3610619902610779,
+          "cluster_topic": "",
+          "all_tables_in_cluster": [
+            "T1087",
+            "T2517",
+            "T3000",
+            "T3048",
+            "T9182"
+          ],
+          "num_tables": 5
+        },
+        {
+          "cluster_id": "59",
+          "similarity": 0.35657998919487,
+          "cluster_topic": "",
+          "all_tables_in_cluster": [
+            "T282",
+            "T2214",
+            "T2215",
+            "T2681",
+            "T3054",
+            "T3143",
+            "T3700",
+            "T9561",
+            "T10328",
+            "T10805"
+          ],
+          "num_tables": 10
+        }
+      ]
+    },
+    {
+      "query_id": "LOW_Q6",
+      "query_text": "What are the rankings, ages, birthplaces, and doping histories of athletes from major international championships, and how do the populations and sizes of their countries compare?",
+      "coverage_bucket": "low",
+      "matched_clusters": [
+        {
+          "cluster_id": "101",
+          "similarity": 0.633912980556488,
+          "cluster_topic": "",
+          "all_tables_in_cluster": [
+            "T493",
+            "T966",
+            "T4857",
+            "T4961",
+            "T4962",
+            "T4963",
+            "T4964",
+            "T4966",
+            "T4968",
+            "T4969",
+            "T6638",
+            "T8054",
+            "T8055",
+            "T8056",
+            "T10443"
+          ],
+          "num_tables": 15
+        },
+        {
+          "cluster_id": "5",
+          "similarity": 0.6132540106773376,
+          "cluster_topic": "",
+          "all_tables_in_cluster": [
+            "T7",
+            "T221",
+            "T222",
+            "T223",
+            "T226",
+            "T232",
+            "T237",
+            "T269",
+            "T561",
+            "T562",
+            "T621",
+            "T881",
+            "T882",
+            "T946",
+            "T947",
+            "T948",
+            "T1124",
+            "T1133",
+            "T1235",
+            "T2083"
+          ],
+          "num_tables": 20
+        },
+        {
+          "cluster_id": "4",
+          "similarity": 0.556473970413208,
+          "cluster_topic": "",
+          "all_tables_in_cluster": [
+            "T6",
+            "T77",
+            "T78",
+            "T82",
+            "T84",
+            "T85",
+            "T268",
+            "T408",
+            "T491",
+            "T564",
+            "T1125",
+            "T1399",
+            "T1401",
+            "T1567",
+            "T1678",
+            "T8308",
+            "T10444"
+          ],
+          "num_tables": 17
+        }
+      ]
+    },
+    {
+      "query_id": "LOW_Q7",
+      "query_text": "What are the country codes, currency details, vehicle registration codes, and telephone dialing information for different countries, along with their historical, geographical, and demographic context?",
+      "coverage_bucket": "low",
+      "matched_clusters": [
+        {
+          "cluster_id": "268",
+          "similarity": 0.5320960283279419,
+          "cluster_topic": "",
+          "all_tables_in_cluster": [
+            "T1926",
+            "T1927",
+            "T1928",
+            "T5620",
+            "T6590",
+            "T6591",
+            "T7051",
+            "T7052",
+            "T7053",
+            "T7054",
+            "T7092",
+            "T8370",
+            "T8371",
+            "T9873"
+          ],
+          "num_tables": 14
+        },
+        {
+          "cluster_id": "442",
+          "similarity": 0.41474801301956177,
+          "cluster_topic": "",
+          "all_tables_in_cluster": [
+            "T4899",
+            "T4900",
+            "T4904",
+            "T4906",
+            "T4909",
+            "T5170",
+            "T6347",
+            "T6348",
+            "T8482"
+          ],
+          "num_tables": 9
+        },
+        {
+          "cluster_id": "254",
+          "similarity": 0.39769700169563293,
+          "cluster_topic": "",
+          "all_tables_in_cluster": [
+            "T1673",
+            "T2355",
+            "T2356",
+            "T4304",
+            "T10029",
+            "T10030",
+            "T10031",
+            "T10483"
+          ],
+          "num_tables": 8
+        }
+      ]
+    },
+    {
+      "query_id": "LOW_Q8",
+      "query_text": "What are the historical trends, cultural themes, and performance records of football teams and athletic institutions, including their nicknames, colors, and notable achievements in tournaments and events?",
+      "coverage_bucket": "low",
+      "matched_clusters": [
+        {
+          "cluster_id": "252",
+          "similarity": 0.5094159841537476,
+          "cluster_topic": "",
+          "all_tables_in_cluster": [
+            "T1654",
+            "T5911",
+            "T6713",
+            "T6720",
+            "T6723",
+            "T6724",
+            "T7479",
+            "T7503",
+            "T9982"
+          ],
+          "num_tables": 9
+        },
+        {
+          "cluster_id": "242",
+          "similarity": 0.48849400877952576,
+          "cluster_topic": "",
+          "all_tables_in_cluster": [
+            "T1506",
+            "T1541",
+            "T2078",
+            "T2079",
+            "T2170",
+            "T2174",
+            "T2183",
+            "T2184",
+            "T2185",
+            "T2614",
+            "T2615",
+            "T2799",
+            "T3261",
+            "T3262",
+            "T3263",
+            "T3264",
+            "T3265",
+            "T3266",
+            "T3267",
+            "T3572",
+            "T6235",
+            "T6236",
+            "T7497",
+            "T7498",
+            "T7499",
+            "T10279",
+            "T10788"
+          ],
+          "num_tables": 27
+        },
+        {
+          "cluster_id": "282",
+          "similarity": 0.46563300490379333,
+          "cluster_topic": "",
+          "all_tables_in_cluster": [
+            "T2071",
+            "T2073",
+            "T2176",
+            "T2180",
+            "T2182",
+            "T5601",
+            "T6234",
+            "T10278",
+            "T10282"
+          ],
+          "num_tables": 9
+        }
+      ]
+    },
+    {
+      "query_id": "LOW_Q9",
+      "query_text": "What are the historical trends and patterns in leadership changes, endorsements, sponsorships, and rule violations across politics, sports, and athletics, and how have these influenced outcomes over time?",
+      "coverage_bucket": "low",
+      "matched_clusters": [
+        {
+          "cluster_id": "101",
+          "similarity": 0.3666830062866211,
+          "cluster_topic": "",
+          "all_tables_in_cluster": [
+            "T493",
+            "T966",
+            "T4857",
+            "T4961",
+            "T4962",
+            "T4963",
+            "T4964",
+            "T4966",
+            "T4968",
+            "T4969",
+            "T6638",
+            "T8054",
+            "T8055",
+            "T8056",
+            "T10443"
+          ],
+          "num_tables": 15
+        },
+        {
+          "cluster_id": "159",
+          "similarity": 0.3586589992046356,
+          "cluster_topic": "",
+          "all_tables_in_cluster": [
+            "T891",
+            "T897",
+            "T898",
+            "T1595",
+            "T1598",
+            "T1806",
+            "T2084",
+            "T3020",
+            "T3021",
+            "T3119",
+            "T3123",
+            "T10689"
+          ],
+          "num_tables": 12
+        },
+        {
+          "cluster_id": "252",
+          "similarity": 0.3370400071144104,
+          "cluster_topic": "",
+          "all_tables_in_cluster": [
+            "T1654",
+            "T5911",
+            "T6713",
+            "T6720",
+            "T6723",
+            "T6724",
+            "T7479",
+            "T7503",
+            "T9982"
+          ],
+          "num_tables": 9
+        }
+      ]
+    },
+    {
+      "query_id": "LOW_Q10",
+      "query_text": "What are the release dates, platforms, developers, publishers, and unique features of all Bomberman and Tom Clancy's Rainbow Six games, and how do their platforms' technical specs, regional launches, and company ownership compare?",
+      "coverage_bucket": "low",
+      "matched_clusters": [
+        {
+          "cluster_id": "264",
+          "similarity": 0.4913020133972168,
+          "cluster_topic": "",
+          "all_tables_in_cluster": [
+            "T1780",
+            "T1978",
+            "T1979",
+            "T1980",
+            "T1982",
+            "T1985",
+            "T1986"
+          ],
+          "num_tables": 7
+        },
+        {
+          "cluster_id": "249",
+          "similarity": 0.4902220070362091,
+          "cluster_topic": "",
+          "all_tables_in_cluster": [
+            "T1629",
+            "T1634",
+            "T1636",
+            "T1637",
+            "T1638",
+            "T1640",
+            "T1641",
+            "T1755",
+            "T1756",
+            "T1760",
+            "T1761",
+            "T1762",
+            "T1765",
+            "T1766",
+            "T1767",
+            "T1813",
+            "T1814",
+            "T1815",
+            "T1820",
+            "T1821",
+            "T1822",
+            "T1824",
+            "T1827",
+            "T1828",
+            "T1829",
+            "T1830",
+            "T1835",
+            "T1974",
+            "T1976",
+            "T1977",
+            "T2006",
+            "T2299",
+            "T4578",
+            "T4838",
+            "T4841",
+            "T4842",
+            "T6585",
+            "T7262",
+            "T7265",
+            "T7266",
+            "T7267",
+            "T7383",
+            "T8351",
+            "T8352",
+            "T8353",
+            "T8354",
+            "T10742",
+            "T10746",
+            "T10860"
+          ],
+          "num_tables": 49
+        },
+        {
+          "cluster_id": "257",
+          "similarity": 0.4869470000267029,
+          "cluster_topic": "",
+          "all_tables_in_cluster": [
+            "T1699",
+            "T1702",
+            "T1758",
+            "T1811",
+            "T1825",
+            "T1972",
+            "T1973",
+            "T1975",
+            "T2005",
+            "T4575",
+            "T4581"
+          ],
+          "num_tables": 11
+        }
+      ]
+    },
+    {
+      "query_id": "LOW_Q11",
+      "query_text": "What were the major laws passed by the 113th U.S. Congress and how have landmark Supreme Court decisions interpreted or impacted them?",
+      "coverage_bucket": "low",
+      "matched_clusters": [
+        {
+          "cluster_id": "15",
+          "similarity": 0.2893129885196686,
+          "cluster_topic": "",
+          "all_tables_in_cluster": [
+            "T27",
+            "T28",
+            "T33",
+            "T36",
+            "T38",
+            "T51",
+            "T2128"
+          ],
+          "num_tables": 7
+        },
+        {
+          "cluster_id": "32",
+          "similarity": 0.26650598645210266,
+          "cluster_topic": "",
+          "all_tables_in_cluster": [
+            "T132",
+            "T135",
+            "T136",
+            "T137",
+            "T138",
+            "T139",
+            "T140",
+            "T172",
+            "T456",
+            "T2115",
+            "T2117",
+            "T2118",
+            "T2119",
+            "T2120",
+            "T2122",
+            "T2123",
+            "T2124",
+            "T2125",
+            "T2129",
+            "T2138",
+            "T3599",
+            "T3811",
+            "T3885",
+            "T8615",
+            "T10143"
+          ],
+          "num_tables": 25
+        },
+        {
+          "cluster_id": "353",
+          "similarity": 0.21816900372505188,
+          "cluster_topic": "",
+          "all_tables_in_cluster": [
+            "T3373",
+            "T8002",
+            "T8003",
+            "T8004",
+            "T8005",
+            "T8006",
+            "T8007",
+            "T8008",
+            "T9889",
+            "T10958"
+          ],
+          "num_tables": 10
+        }
+      ]
+    },
+    {
+      "query_id": "LOW_Q12",
+      "query_text": "What are the origins, ingredients, nutritional benefits, and cultural significance of different foods like German, Jewish, and Spanish dishes, cheeses, dairy products, pastries, raw fish, B vitamins, and Capsicum peppers?",
+      "coverage_bucket": "low",
+      "matched_clusters": [
+        {
+          "cluster_id": "464",
+          "similarity": 0.4991450011730194,
+          "cluster_topic": "",
+          "all_tables_in_cluster": [
+            "T5469",
+            "T8473",
+            "T8797",
+            "T8798",
+            "T8799",
+            "T8800",
+            "T9827",
+            "T9828",
+            "T9829",
+            "T9830",
+            "T9831",
+            "T9832",
+            "T9833",
+            "T10044"
+          ],
+          "num_tables": 14
+        },
+        {
+          "cluster_id": "463",
+          "similarity": 0.4850209951400757,
+          "cluster_topic": "",
+          "all_tables_in_cluster": [
+            "T5467",
+            "T5468",
+            "T6845",
+            "T7269",
+            "T8796",
+            "T8801",
+            "T8802"
+          ],
+          "num_tables": 7
+        },
+        {
+          "cluster_id": "535",
+          "similarity": 0.36601701378822327,
+          "cluster_topic": "",
+          "all_tables_in_cluster": [
+            "T10043",
+            "T10046",
+            "T10047",
+            "T10048",
+            "T10049",
+            "T10050",
+            "T10051",
+            "T10052"
+          ],
+          "num_tables": 8
+        }
+      ]
+    },
+    {
+      "query_id": "LOW_Q13",
+      "query_text": "What are the most popular radio and TV programs, their hosts, networks, audience sizes, and production companies, and how do these compare to the popularity and attendance of top amusement parks and their attractions?",
+      "coverage_bucket": "low",
+      "matched_clusters": [
+        {
+          "cluster_id": "355",
+          "similarity": 0.4188140034675598,
+          "cluster_topic": "",
+          "all_tables_in_cluster": [
+            "T3446",
+            "T3447",
+            "T3450",
+            "T3467",
+            "T3488",
+            "T3489",
+            "T3490",
+            "T3491",
+            "T3492",
+            "T3493",
+            "T3495",
+            "T3498",
+            "T3503",
+            "T3504",
+            "T3510",
+            "T3722",
+            "T3723",
+            "T8558",
+            "T8561",
+            "T9750",
+            "T9751"
+          ],
+          "num_tables": 21
+        },
+        {
+          "cluster_id": "356",
+          "similarity": 0.38955700397491455,
+          "cluster_topic": "",
+          "all_tables_in_cluster": [
+            "T3448",
+            "T3506",
+            "T8556",
+            "T8557",
+            "T8565"
+          ],
+          "num_tables": 5
+        },
+        {
+          "cluster_id": "357",
+          "similarity": 0.38423800468444824,
+          "cluster_topic": "",
+          "all_tables_in_cluster": [
+            "T3449",
+            "T3451",
+            "T3453",
+            "T3454",
+            "T3455",
+            "T3456",
+            "T3457",
+            "T3458",
+            "T3459",
+            "T3460",
+            "T3461",
+            "T3462",
+            "T3463",
+            "T3464"
+          ],
+          "num_tables": 14
+        }
+      ]
+    },
+    {
+      "query_id": "LOW_Q14",
+      "query_text": "What are the historical, structural, and geographic details of bridges and highways in Canada, including their lengths, types, construction dates, usage, and connections to surrounding areas?",
+      "coverage_bucket": "low",
+      "matched_clusters": [
+        {
+          "cluster_id": "524",
+          "similarity": 0.6783509850502014,
+          "cluster_topic": "",
+          "all_tables_in_cluster": [
+            "T7281",
+            "T7282",
+            "T7283",
+            "T7486",
+            "T7691",
+            "T7966",
+            "T8154",
+            "T8697",
+            "T9456",
+            "T9457",
+            "T9458",
+            "T9464",
+            "T9465",
+            "T10021",
+            "T10022"
+          ],
+          "num_tables": 15
+        },
+        {
+          "cluster_id": "480",
+          "similarity": 0.4738219976425171,
+          "cluster_topic": "",
+          "all_tables_in_cluster": [
+            "T5880",
+            "T6076",
+            "T6650",
+            "T7727",
+            "T7791",
+            "T7792",
+            "T7794",
+            "T7795",
+            "T8179",
+            "T8890",
+            "T9443",
+            "T9444",
+            "T10947"
+          ],
+          "num_tables": 13
+        },
+        {
+          "cluster_id": "345",
+          "similarity": 0.44947800040245056,
+          "cluster_topic": "",
+          "all_tables_in_cluster": [
+            "T3132",
+            "T3133",
+            "T3134",
+            "T4012",
+            "T7605",
+            "T7606"
+          ],
+          "num_tables": 6
+        }
+      ]
+    },
+    {
+      "query_id": "LOW_Q15",
+      "query_text": "What are the top-performing songs and artists across different countries and music charts over the years, and how do factors like demographics, collaborations, and competitions impact their success?",
+      "coverage_bucket": "low",
+      "matched_clusters": [
+        {
+          "cluster_id": "243",
+          "similarity": 0.5409709811210632,
+          "cluster_topic": "",
+          "all_tables_in_cluster": [
+            "T1534",
+            "T2500",
+            "T2926",
+            "T2927",
+            "T3188",
+            "T4481",
+            "T5670",
+            "T5683",
+            "T5688",
+            "T8830",
+            "T8834",
+            "T8835",
+            "T8836",
+            "T10093",
+            "T10703",
+            "T10705"
+          ],
+          "num_tables": 16
+        },
+        {
+          "cluster_id": "186",
+          "similarity": 0.5330590009689331,
+          "cluster_topic": "",
+          "all_tables_in_cluster": [
+            "T1050",
+            "T3185",
+            "T3240",
+            "T3242",
+            "T3244",
+            "T3247",
+            "T4482",
+            "T7315",
+            "T7380",
+            "T7381",
+            "T9239",
+            "T9282",
+            "T9283",
+            "T10396"
+          ],
+          "num_tables": 14
+        },
+        {
+          "cluster_id": "270",
+          "similarity": 0.505171000957489,
+          "cluster_topic": "",
+          "all_tables_in_cluster": [
+            "T1942",
+            "T2938",
+            "T2939",
+            "T3220",
+            "T4881",
+            "T7214",
+            "T7215",
+            "T7216",
+            "T7218",
+            "T7219",
+            "T9241",
+            "T9509",
+            "T9846"
+          ],
+          "num_tables": 13
+        }
+      ]
+    },
+    {
+      "query_id": "LOW_Q16",
+      "query_text": "What are the trends in album sales, chart performance, and music awards over time for different genres, artists, and regions, including details about British and post-grunge acts, their collaborations, and the impact of record labels and copyright cases?",
+      "coverage_bucket": "low",
+      "matched_clusters": [
+        {
+          "cluster_id": "243",
+          "similarity": 0.5586230158805847,
+          "cluster_topic": "",
+          "all_tables_in_cluster": [
+            "T1534",
+            "T2500",
+            "T2926",
+            "T2927",
+            "T3188",
+            "T4481",
+            "T5670",
+            "T5683",
+            "T5688",
+            "T8830",
+            "T8834",
+            "T8835",
+            "T8836",
+            "T10093",
+            "T10703",
+            "T10705"
+          ],
+          "num_tables": 16
+        },
+        {
+          "cluster_id": "469",
+          "similarity": 0.5529320240020752,
+          "cluster_topic": "",
+          "all_tables_in_cluster": [
+            "T5606",
+            "T5672",
+            "T7382",
+            "T8133",
+            "T8134",
+            "T8135",
+            "T9847",
+            "T9848",
+            "T9849",
+            "T10348"
+          ],
+          "num_tables": 10
+        },
+        {
+          "cluster_id": "200",
+          "similarity": 0.4825260043144226,
+          "cluster_topic": "",
+          "all_tables_in_cluster": [
+            "T1209",
+            "T2494",
+            "T2495",
+            "T2496",
+            "T2497",
+            "T2925",
+            "T3159",
+            "T8537",
+            "T9642"
+          ],
+          "num_tables": 9
+        }
+      ]
+    },
+    {
+      "query_id": "LOW_Q17",
+      "query_text": "How have actors' careers evolved across different TV shows and films, including their roles, co-stars, networks, genres, and the impact of settings, languages, and premiere dates on their success?",
+      "coverage_bucket": "low",
+      "matched_clusters": [
+        {
+          "cluster_id": "326",
+          "similarity": 0.3785240054130554,
+          "cluster_topic": "",
+          "all_tables_in_cluster": [
+            "T2805",
+            "T5010",
+            "T5748",
+            "T8655",
+            "T9713",
+            "T10057",
+            "T10058",
+            "T10376"
+          ],
+          "num_tables": 8
+        },
+        {
+          "cluster_id": "261",
+          "similarity": 0.36224400997161865,
+          "cluster_topic": "",
+          "all_tables_in_cluster": [
+            "T1768",
+            "T2575",
+            "T2806",
+            "T2814",
+            "T2825",
+            "T4825",
+            "T4826",
+            "T5398",
+            "T7276",
+            "T8682",
+            "T9869",
+            "T10474"
+          ],
+          "num_tables": 12
+        },
+        {
+          "cluster_id": "332",
+          "similarity": 0.35235801339149475,
+          "cluster_topic": "",
+          "all_tables_in_cluster": [
+            "T2904",
+            "T2905",
+            "T2906",
+            "T3521",
+            "T9219",
+            "T9220",
+            "T9221",
+            "T9222",
+            "T9223",
+            "T9224",
+            "T9225",
+            "T9227"
+          ],
+          "num_tables": 12
+        }
+      ]
+    },
+    {
+      "query_id": "LOW_Q18",
+      "query_text": "What are the performance trends and medal counts of Olympic weightlifters and cyclists from different countries, including their birth details, event locations, and how factors like weight categories or demographics influenced their achievements?",
+      "coverage_bucket": "low",
+      "matched_clusters": [
+        {
+          "cluster_id": "13",
+          "similarity": 0.5089870095252991,
+          "cluster_topic": "",
+          "all_tables_in_cluster": [
+            "T23",
+            "T25",
+            "T34",
+            "T52",
+            "T53",
+            "T262",
+            "T264",
+            "T265",
+            "T383",
+            "T384",
+            "T385",
+            "T405",
+            "T407",
+            "T1134",
+            "T3543",
+            "T8205"
+          ],
+          "num_tables": 16
+        },
+        {
+          "cluster_id": "126",
+          "similarity": 0.49787500500679016,
+          "cluster_topic": "",
+          "all_tables_in_cluster": [
+            "T629",
+            "T888",
+            "T1229",
+            "T4819",
+            "T5227",
+            "T6459",
+            "T9802",
+            "T9885",
+            "T10708",
+            "T10722",
+            "T10723",
+            "T10725"
+          ],
+          "num_tables": 12
+        },
+        {
+          "cluster_id": "156",
+          "similarity": 0.4951390027999878,
+          "cluster_topic": "",
+          "all_tables_in_cluster": [
+            "T838",
+            "T1741",
+            "T1743",
+            "T1744",
+            "T1749",
+            "T2489",
+            "T8341",
+            "T9658"
+          ],
+          "num_tables": 8
+        }
+      ]
+    },
+    {
+      "query_id": "LOW_Q19",
+      "query_text": "How do the career timelines, medal records, and performance scores of male K1 canoeists in the Canoe Slalom World Cup compare to the Total Free Program (TFP) scores of figure skaters at the 1998 Winter Olympics?",
+      "coverage_bucket": "low",
+      "matched_clusters": [
+        {
+          "cluster_id": "169",
+          "similarity": 0.6387509703636169,
+          "cluster_topic": "",
+          "all_tables_in_cluster": [
+            "T3918",
+            "T3919",
+            "T4472",
+            "T5967"
+          ],
+          "num_tables": 4
+        },
+        {
+          "cluster_id": "272",
+          "similarity": 0.5074930191040039,
+          "cluster_topic": "",
+          "all_tables_in_cluster": [
+            "T2009",
+            "T3007",
+            "T3008",
+            "T3009",
+            "T3010",
+            "T3011",
+            "T3013",
+            "T3017",
+            "T3018",
+            "T3718",
+            "T3728",
+            "T4957",
+            "T6910",
+            "T9612",
+            "T9765"
+          ],
+          "num_tables": 15
+        },
+        {
+          "cluster_id": "157",
+          "similarity": 0.4945240020751953,
+          "cluster_topic": "",
+          "all_tables_in_cluster": [
+            "T884",
+            "T1166",
+            "T1167",
+            "T1169",
+            "T1529",
+            "T1599",
+            "T2199",
+            "T2200",
+            "T2220",
+            "T8356",
+            "T10207",
+            "T10294"
+          ],
+          "num_tables": 12
+        }
+      ]
+    },
+    {
+      "query_id": "LOW_Q20",
+      "query_text": "What are the historical attendance trends, playoff appearances, championship wins, and ownership changes for NFL, NHL, and other sports teams?",
+      "coverage_bucket": "low",
+      "matched_clusters": [
+        {
+          "cluster_id": "289",
+          "similarity": 0.45512598752975464,
+          "cluster_topic": "",
+          "all_tables_in_cluster": [
+            "T2211",
+            "T5413",
+            "T5414",
+            "T5417",
+            "T5424",
+            "T5989",
+            "T10583",
+            "T10586"
+          ],
+          "num_tables": 8
+        },
+        {
+          "cluster_id": "252",
+          "similarity": 0.4411120116710663,
+          "cluster_topic": "",
+          "all_tables_in_cluster": [
+            "T1654",
+            "T5911",
+            "T6713",
+            "T6720",
+            "T6723",
+            "T6724",
+            "T7479",
+            "T7503",
+            "T9982"
+          ],
+          "num_tables": 9
+        },
+        {
+          "cluster_id": "282",
+          "similarity": 0.4164080023765564,
+          "cluster_topic": "",
+          "all_tables_in_cluster": [
+            "T2071",
+            "T2073",
+            "T2176",
+            "T2180",
+            "T2182",
+            "T5601",
+            "T6234",
+            "T10278",
+            "T10282"
+          ],
+          "num_tables": 9
+        }
+      ]
+    },
+    {
+      "query_id": "MEDIUM_Q1",
+      "query_text": "What are the population sizes, historical landmarks, and geographical features of cities, towns, and regions across the U.S., UK, and other countries, and how do they compare demographically and culturally?",
+      "coverage_bucket": "medium",
+      "matched_clusters": [
+        {
+          "cluster_id": "17",
+          "similarity": 0.46206700801849365,
+          "cluster_topic": "",
+          "all_tables_in_cluster": [
+            "T59",
+            "T6191",
+            "T6338",
+            "T6341",
+            "T6342",
+            "T7028",
+            "T7029",
+            "T7085",
+            "T7087",
+            "T7089",
+            "T9364",
+            "T10885"
+          ],
+          "num_tables": 12
+        },
+        {
+          "cluster_id": "477",
+          "similarity": 0.42101699113845825,
+          "cluster_topic": "",
+          "all_tables_in_cluster": [
+            "T5747",
+            "T6016",
+            "T6814",
+            "T7030",
+            "T7925",
+            "T10503",
+            "T10793"
+          ],
+          "num_tables": 7
+        },
+        {
+          "cluster_id": "513",
+          "similarity": 0.39738500118255615,
+          "cluster_topic": "",
+          "all_tables_in_cluster": [
+            "T6811",
+            "T6812",
+            "T6813",
+            "T7709",
+            "T7710",
+            "T8039"
+          ],
+          "num_tables": 6
+        }
+      ]
+    },
+    {
+      "query_id": "MEDIUM_Q2",
+      "query_text": "What are the population, cultural, historical, and geographical characteristics of different regions, provinces, and settlements across countries like the US, Canada, Mexico, Haiti, Indonesia, and Saint Kitts and Nevis?",
+      "coverage_bucket": "medium",
+      "matched_clusters": [
+        {
+          "cluster_id": "367",
+          "similarity": 0.42201900482177734,
+          "cluster_topic": "",
+          "all_tables_in_cluster": [
+            "T3720",
+            "T5133",
+            "T6095",
+            "T6096",
+            "T6364",
+            "T6412",
+            "T8380",
+            "T8381",
+            "T8390",
+            "T8742",
+            "T8844",
+            "T9032",
+            "T9897",
+            "T9905"
+          ],
+          "num_tables": 14
+        },
+        {
+          "cluster_id": "480",
+          "similarity": 0.41355299949645996,
+          "cluster_topic": "",
+          "all_tables_in_cluster": [
+            "T5880",
+            "T6076",
+            "T6650",
+            "T7727",
+            "T7791",
+            "T7792",
+            "T7794",
+            "T7795",
+            "T8179",
+            "T8890",
+            "T9443",
+            "T9444",
+            "T10947"
+          ],
+          "num_tables": 13
+        },
+        {
+          "cluster_id": "132",
+          "similarity": 0.4072270095348358,
+          "cluster_topic": "",
+          "all_tables_in_cluster": [
+            "T646",
+            "T1020",
+            "T4120",
+            "T5926",
+            "T7094",
+            "T7969",
+            "T8365",
+            "T9110",
+            "T9794"
+          ],
+          "num_tables": 9
+        }
+      ]
+    },
+    {
+      "query_id": "MEDIUM_Q3",
+      "query_text": "What are the connections between international sports events, film awards, public art, and wildlife records in different countries, and how do they reflect cultural, historical, or ecological significance?",
+      "coverage_bucket": "medium",
+      "matched_clusters": [
+        {
+          "cluster_id": "252",
+          "similarity": 0.46212300658226013,
+          "cluster_topic": "",
+          "all_tables_in_cluster": [
+            "T1654",
+            "T5911",
+            "T6713",
+            "T6720",
+            "T6723",
+            "T6724",
+            "T7479",
+            "T7503",
+            "T9982"
+          ],
+          "num_tables": 9
+        },
+        {
+          "cluster_id": "232",
+          "similarity": 0.4306440055370331,
+          "cluster_topic": "",
+          "all_tables_in_cluster": [
+            "T1396",
+            "T1652",
+            "T1653",
+            "T5759",
+            "T6714",
+            "T6715",
+            "T6716",
+            "T6719",
+            "T6721",
+            "T6722",
+            "T6725",
+            "T7478",
+            "T7502",
+            "T9983",
+            "T9984",
+            "T9985"
+          ],
+          "num_tables": 16
+        },
+        {
+          "cluster_id": "207",
+          "similarity": 0.4243580102920532,
+          "cluster_topic": "",
+          "all_tables_in_cluster": [
+            "T1233",
+            "T2721",
+            "T2722",
+            "T3376",
+            "T3717",
+            "T4166",
+            "T4225",
+            "T4226",
+            "T4227",
+            "T5335",
+            "T6307",
+            "T6773",
+            "T7367",
+            "T8780",
+            "T9554",
+            "T9799",
+            "T9800",
+            "T10223",
+            "T10620",
+            "T10648",
+            "T10709",
+            "T10809",
+            "T10987"
+          ],
+          "num_tables": 23
+        }
+      ]
+    },
+    {
+      "query_id": "MEDIUM_Q4",
+      "query_text": "What are the historical and cultural highlights of Texas and other U.S. states, including legislative history, state symbols, historical sites, and regional characteristics?",
+      "coverage_bucket": "medium",
+      "matched_clusters": [
+        {
+          "cluster_id": "516",
+          "similarity": 0.563916027545929,
+          "cluster_topic": "",
+          "all_tables_in_cluster": [
+            "T6888",
+            "T6921",
+            "T6922",
+            "T6929",
+            "T6930",
+            "T7742",
+            "T7743",
+            "T9385",
+            "T9386",
+            "T9801",
+            "T10532",
+            "T10628"
+          ],
+          "num_tables": 12
+        },
+        {
+          "cluster_id": "447",
+          "similarity": 0.3638710081577301,
+          "cluster_topic": "",
+          "all_tables_in_cluster": [
+            "T4947",
+            "T5529",
+            "T6743",
+            "T6744",
+            "T6903",
+            "T9359",
+            "T9360"
+          ],
+          "num_tables": 7
+        },
+        {
+          "cluster_id": "17",
+          "similarity": 0.33083200454711914,
+          "cluster_topic": "",
+          "all_tables_in_cluster": [
+            "T59",
+            "T6191",
+            "T6338",
+            "T6341",
+            "T6342",
+            "T7028",
+            "T7029",
+            "T7085",
+            "T7087",
+            "T7089",
+            "T9364",
+            "T10885"
+          ],
+          "num_tables": 12
+        }
+      ]
+    },
+    {
+      "query_id": "MEDIUM_Q5",
+      "query_text": "What are the historical and geographical patterns of Japan's cultural properties, like paintings and intangible folk traditions, and how do they relate to local demographics, artists, and ownership?",
+      "coverage_bucket": "medium",
+      "matched_clusters": [
+        {
+          "cluster_id": "492",
+          "similarity": 0.7493209838867188,
+          "cluster_topic": "",
+          "all_tables_in_cluster": [
+            "T6048",
+            "T6050",
+            "T6183",
+            "T7573",
+            "T7574",
+            "T7575",
+            "T7576",
+            "T7577",
+            "T8492",
+            "T9113",
+            "T9365",
+            "T9366",
+            "T9367",
+            "T10509",
+            "T10515"
+          ],
+          "num_tables": 15
+        },
+        {
+          "cluster_id": "501",
+          "similarity": 0.6100590229034424,
+          "cluster_topic": "",
+          "all_tables_in_cluster": [
+            "T6172",
+            "T6178",
+            "T6179",
+            "T6181",
+            "T6190",
+            "T7027",
+            "T8094",
+            "T9917",
+            "T9919"
+          ],
+          "num_tables": 9
+        },
+        {
+          "cluster_id": "490",
+          "similarity": 0.542913019657135,
+          "cluster_topic": "",
+          "all_tables_in_cluster": [
+            "T6020",
+            "T6184",
+            "T9934",
+            "T9936",
+            "T10518"
+          ],
+          "num_tables": 5
+        }
+      ]
+    },
+    {
+      "query_id": "MEDIUM_Q6",
+      "query_text": "What are the details of companies listed on the Johannesburg Stock Exchange, including their stock symbols, names, industries, and any notable historical or investment activities?",
+      "coverage_bucket": "medium",
+      "matched_clusters": [
+        {
+          "cluster_id": "335",
+          "similarity": 0.42709100246429443,
+          "cluster_topic": "",
+          "all_tables_in_cluster": [
+            "T2971",
+            "T5544",
+            "T5545",
+            "T5546",
+            "T5547",
+            "T5556",
+            "T5557",
+            "T5895",
+            "T9503",
+            "T9504",
+            "T9505",
+            "T9506",
+            "T9507",
+            "T9508",
+            "T10951"
+          ],
+          "num_tables": 15
+        },
+        {
+          "cluster_id": "401",
+          "similarity": 0.3366200029850006,
+          "cluster_topic": "",
+          "all_tables_in_cluster": [
+            "T4228",
+            "T4250",
+            "T4525",
+            "T4644",
+            "T5663",
+            "T7928"
+          ],
+          "num_tables": 6
+        },
+        {
+          "cluster_id": "251",
+          "similarity": 0.32959699630737305,
+          "cluster_topic": "",
+          "all_tables_in_cluster": [
+            "T1698",
+            "T1700",
+            "T1701",
+            "T1703",
+            "T1812",
+            "T1826",
+            "T2004",
+            "T4579",
+            "T4580",
+            "T7263"
+          ],
+          "num_tables": 10
+        }
+      ]
+    },
+    {
+      "query_id": "MEDIUM_Q7",
+      "query_text": "What are the global trends in space launches, including success rates, rocket types, satellite operators, and the geographical and historical context of spaceflight activities?",
+      "coverage_bucket": "medium",
+      "matched_clusters": [
+        {
+          "cluster_id": "211",
+          "similarity": 0.4984860122203827,
+          "cluster_topic": "",
+          "all_tables_in_cluster": [
+            "T1244",
+            "T1245",
+            "T1246",
+            "T1247",
+            "T1248",
+            "T1249",
+            "T1250",
+            "T1251",
+            "T2686",
+            "T10261",
+            "T10719"
+          ],
+          "num_tables": 11
+        },
+        {
+          "cluster_id": "438",
+          "similarity": 0.4166190028190613,
+          "cluster_topic": "",
+          "all_tables_in_cluster": [
+            "T4817",
+            "T4818",
+            "T7959",
+            "T10302",
+            "T10384",
+            "T10460",
+            "T10922"
+          ],
+          "num_tables": 7
+        },
+        {
+          "cluster_id": "408",
+          "similarity": 0.38371899724006653,
+          "cluster_topic": "",
+          "all_tables_in_cluster": [
+            "T4294",
+            "T4438",
+            "T4439",
+            "T4440",
+            "T4441",
+            "T9496",
+            "T9497",
+            "T9498",
+            "T9499",
+            "T9500",
+            "T9501",
+            "T9502"
+          ],
+          "num_tables": 12
+        }
+      ]
+    },
+    {
+      "query_id": "MEDIUM_Q8",
+      "query_text": "What are the world's languages, their scripts, speaker counts, regions, cultural significance, historical evolution, and how they are used in media and recognized officially?",
+      "coverage_bucket": "medium",
+      "matched_clusters": [
+        {
+          "cluster_id": "455",
+          "similarity": 0.4419749975204468,
+          "cluster_topic": "",
+          "all_tables_in_cluster": [
+            "T5131",
+            "T5134",
+            "T5135",
+            "T5136",
+            "T5137",
+            "T5138",
+            "T5139",
+            "T5140",
+            "T5141",
+            "T5142",
+            "T5143",
+            "T5144",
+            "T5145",
+            "T5148",
+            "T5609",
+            "T5610",
+            "T5611",
+            "T5613",
+            "T5614",
+            "T5615",
+            "T5616",
+            "T5617",
+            "T5618",
+            "T5619",
+            "T10045",
+            "T10876"
+          ],
+          "num_tables": 26
+        },
+        {
+          "cluster_id": "417",
+          "similarity": 0.3791140019893646,
+          "cluster_topic": "",
+          "all_tables_in_cluster": [
+            "T4492",
+            "T4507",
+            "T5146",
+            "T5147",
+            "T8383",
+            "T8384",
+            "T8385",
+            "T9817",
+            "T10840"
+          ],
+          "num_tables": 9
+        },
+        {
+          "cluster_id": "146",
+          "similarity": 0.3587529957294464,
+          "cluster_topic": "",
+          "all_tables_in_cluster": [
+            "T766",
+            "T770",
+            "T771",
+            "T774",
+            "T775",
+            "T776",
+            "T778",
+            "T782",
+            "T785",
+            "T6731",
+            "T7433",
+            "T7435",
+            "T7490",
+            "T9303",
+            "T10112"
+          ],
+          "num_tables": 15
+        }
+      ]
+    },
+    {
+      "query_id": "MEDIUM_Q9",
+      "query_text": "What are the historical, geographical, political, cultural, and socio-economic changes across regions, cities, landmarks, sports teams, and industries in Canada and globally over time?",
+      "coverage_bucket": "medium",
+      "matched_clusters": [
+        {
+          "cluster_id": "480",
+          "similarity": 0.4794279932975769,
+          "cluster_topic": "",
+          "all_tables_in_cluster": [
+            "T5880",
+            "T6076",
+            "T6650",
+            "T7727",
+            "T7791",
+            "T7792",
+            "T7794",
+            "T7795",
+            "T8179",
+            "T8890",
+            "T9443",
+            "T9444",
+            "T10947"
+          ],
+          "num_tables": 13
+        },
+        {
+          "cluster_id": "345",
+          "similarity": 0.37243199348449707,
+          "cluster_topic": "",
+          "all_tables_in_cluster": [
+            "T3132",
+            "T3133",
+            "T3134",
+            "T4012",
+            "T7605",
+            "T7606"
+          ],
+          "num_tables": 6
+        },
+        {
+          "cluster_id": "30",
+          "similarity": 0.3684479892253876,
+          "cluster_topic": "",
+          "all_tables_in_cluster": [
+            "T108",
+            "T109",
+            "T113",
+            "T119",
+            "T127",
+            "T204"
+          ],
+          "num_tables": 6
+        }
+      ]
+    },
+    {
+      "query_id": "MEDIUM_Q10",
+      "query_text": "What are the trends, popular genres, and network performances in Australian television programs from 1995 to 2012, including debut dates, audience demographics, and notable shows?",
+      "coverage_bucket": "medium",
+      "matched_clusters": [
+        {
+          "cluster_id": "34",
+          "similarity": 0.6105340123176575,
+          "cluster_topic": "",
+          "all_tables_in_cluster": [
+            "T151",
+            "T153",
+            "T327",
+            "T329",
+            "T330",
+            "T335",
+            "T1661",
+            "T1709",
+            "T1710",
+            "T1713",
+            "T1715",
+            "T1716",
+            "T1719",
+            "T1720",
+            "T1726",
+            "T1727",
+            "T1730",
+            "T1936",
+            "T2094",
+            "T2097",
+            "T2098",
+            "T2099",
+            "T2194",
+            "T2621",
+            "T6775",
+            "T10315",
+            "T10317"
+          ],
+          "num_tables": 27
+        },
+        {
+          "cluster_id": "35",
+          "similarity": 0.5546780228614807,
+          "cluster_topic": "",
+          "all_tables_in_cluster": [
+            "T152",
+            "T328",
+            "T1662",
+            "T1663",
+            "T1664",
+            "T1671",
+            "T1711",
+            "T1712",
+            "T1714",
+            "T1717",
+            "T1718",
+            "T1721",
+            "T1722",
+            "T1723",
+            "T1724",
+            "T1725",
+            "T1728",
+            "T1729",
+            "T2095",
+            "T2096"
+          ],
+          "num_tables": 20
+        },
+        {
+          "cluster_id": "529",
+          "similarity": 0.4898560047149658,
+          "cluster_topic": "",
+          "all_tables_in_cluster": [
+            "T8437",
+            "T8438",
+            "T9477",
+            "T9478",
+            "T9479",
+            "T9685",
+            "T9686",
+            "T9687",
+            "T9688",
+            "T10552",
+            "T10769"
+          ],
+          "num_tables": 11
+        }
+      ]
+    },
+    {
+      "query_id": "MEDIUM_Q11",
+      "query_text": "What are the career trajectories, collaborations, awards, and industry impact of key figures in film and music across different genres, eras, and regions, including Indian cinema and notable international works?",
+      "coverage_bucket": "medium",
+      "matched_clusters": [
+        {
+          "cluster_id": "342",
+          "similarity": 0.49336299300193787,
+          "cluster_topic": "",
+          "all_tables_in_cluster": [
+            "T3037",
+            "T8642",
+            "T8645",
+            "T8647",
+            "T8649",
+            "T8909"
+          ],
+          "num_tables": 6
+        },
+        {
+          "cluster_id": "6",
+          "similarity": 0.49062401056289673,
+          "cluster_topic": "",
+          "all_tables_in_cluster": [
+            "T8",
+            "T10",
+            "T13",
+            "T580",
+            "T581",
+            "T826",
+            "T1173",
+            "T1254",
+            "T1256",
+            "T1377",
+            "T1391",
+            "T1482",
+            "T1484",
+            "T1642"
+          ],
+          "num_tables": 14
+        },
+        {
+          "cluster_id": "153",
+          "similarity": 0.4555310010910034,
+          "cluster_topic": "",
+          "all_tables_in_cluster": [
+            "T831",
+            "T1176",
+            "T1651",
+            "T3029",
+            "T3033",
+            "T3034",
+            "T3035",
+            "T3036",
+            "T6957",
+            "T6958",
+            "T6959",
+            "T6960",
+            "T7204",
+            "T8639",
+            "T8640",
+            "T8644",
+            "T8646",
+            "T8648",
+            "T8650"
+          ],
+          "num_tables": 19
+        }
+      ]
+    },
+    {
+      "query_id": "MEDIUM_Q12",
+      "query_text": "What are the career stats and performance trends of Formula One drivers and constructors across different Grand Prix races, including qualifying times, race results, team affiliations, and major achievements?",
+      "coverage_bucket": "medium",
+      "matched_clusters": [
+        {
+          "cluster_id": "20",
+          "similarity": 0.5431659817695618,
+          "cluster_topic": "",
+          "all_tables_in_cluster": [
+            "T86",
+            "T469",
+            "T480",
+            "T642",
+            "T671",
+            "T677",
+            "T862",
+            "T872",
+            "T877",
+            "T1509",
+            "T1515",
+            "T1881",
+            "T1884",
+            "T1888",
+            "T1902"
+          ],
+          "num_tables": 15
+        },
+        {
+          "cluster_id": "24",
+          "similarity": 0.5380929708480835,
+          "cluster_topic": "",
+          "all_tables_in_cluster": [
+            "T89",
+            "T473",
+            "T483",
+            "T672",
+            "T681",
+            "T871",
+            "T878",
+            "T1510"
+          ],
+          "num_tables": 8
+        },
+        {
+          "cluster_id": "98",
+          "similarity": 0.48453599214553833,
+          "cluster_topic": "",
+          "all_tables_in_cluster": [
+            "T476",
+            "T478",
+            "T481",
+            "T637",
+            "T638",
+            "T663",
+            "T670",
+            "T745",
+            "T746",
+            "T750",
+            "T866",
+            "T867",
+            "T873",
+            "T874",
+            "T875",
+            "T1514",
+            "T1559",
+            "T1882",
+            "T1887",
+            "T1892",
+            "T1898",
+            "T1899",
+            "T1901",
+            "T1904",
+            "T1913",
+            "T2167",
+            "T2417"
+          ],
+          "num_tables": 27
+        }
+      ]
+    },
+    {
+      "query_id": "MEDIUM_Q13",
+      "query_text": "What are the historical trends, sponsorship details, and safety records for the Cheltenham Festival horse races and motorcycle racing circuits, including race schedules, rider deaths, and track information?",
+      "coverage_bucket": "medium",
+      "matched_clusters": [
+        {
+          "cluster_id": "74",
+          "similarity": 0.6133829951286316,
+          "cluster_topic": "",
+          "all_tables_in_cluster": [
+            "T325",
+            "T1519",
+            "T2887",
+            "T2898",
+            "T2899",
+            "T2900",
+            "T2902"
+          ],
+          "num_tables": 7
+        },
+        {
+          "cluster_id": "13",
+          "similarity": 0.4064059853553772,
+          "cluster_topic": "",
+          "all_tables_in_cluster": [
+            "T23",
+            "T25",
+            "T34",
+            "T52",
+            "T53",
+            "T262",
+            "T264",
+            "T265",
+            "T383",
+            "T384",
+            "T385",
+            "T405",
+            "T407",
+            "T1134",
+            "T3543",
+            "T8205"
+          ],
+          "num_tables": 16
+        },
+        {
+          "cluster_id": "129",
+          "similarity": 0.38674500584602356,
+          "cluster_topic": "",
+          "all_tables_in_cluster": [
+            "T643",
+            "T4001",
+            "T4271",
+            "T4612",
+            "T4843",
+            "T5154",
+            "T5155",
+            "T5156",
+            "T5157",
+            "T5511",
+            "T6436",
+            "T6923",
+            "T6924",
+            "T6925",
+            "T6926",
+            "T6928",
+            "T6964",
+            "T6965",
+            "T7974",
+            "T7975",
+            "T7976",
+            "T7977",
+            "T7978",
+            "T8231",
+            "T9120",
+            "T9806",
+            "T10339",
+            "T10619",
+            "T10932"
+          ],
+          "num_tables": 29
+        }
+      ]
+    },
+    {
+      "query_id": "MEDIUM_Q14",
+      "query_text": "What are the locations, demographics, and historical details of major sports events, cultural festivals, and military achievements, and how do these factors influence their outcomes or significance?",
+      "coverage_bucket": "medium",
+      "matched_clusters": [
+        {
+          "cluster_id": "252",
+          "similarity": 0.5123819708824158,
+          "cluster_topic": "",
+          "all_tables_in_cluster": [
+            "T1654",
+            "T5911",
+            "T6713",
+            "T6720",
+            "T6723",
+            "T6724",
+            "T7479",
+            "T7503",
+            "T9982"
+          ],
+          "num_tables": 9
+        },
+        {
+          "cluster_id": "232",
+          "similarity": 0.46377798914909363,
+          "cluster_topic": "",
+          "all_tables_in_cluster": [
+            "T1396",
+            "T1652",
+            "T1653",
+            "T5759",
+            "T6714",
+            "T6715",
+            "T6716",
+            "T6719",
+            "T6721",
+            "T6722",
+            "T6725",
+            "T7478",
+            "T7502",
+            "T9983",
+            "T9984",
+            "T9985"
+          ],
+          "num_tables": 16
+        },
+        {
+          "cluster_id": "396",
+          "similarity": 0.4397450089454651,
+          "cluster_topic": "",
+          "all_tables_in_cluster": [
+            "T4165",
+            "T5671",
+            "T6407",
+            "T7111",
+            "T9568",
+            "T9798",
+            "T10300",
+            "T10451",
+            "T10888"
+          ],
+          "num_tables": 9
+        }
+      ]
+    },
+    {
+      "query_id": "MEDIUM_Q15",
+      "query_text": "How do factors like athlete demographics, experience, and team composition influence performance, medal wins, and success in sports competitions and films about sports?",
+      "coverage_bucket": "medium",
+      "matched_clusters": [
+        {
+          "cluster_id": "232",
+          "similarity": 0.44697800278663635,
+          "cluster_topic": "",
+          "all_tables_in_cluster": [
+            "T1396",
+            "T1652",
+            "T1653",
+            "T5759",
+            "T6714",
+            "T6715",
+            "T6716",
+            "T6719",
+            "T6721",
+            "T6722",
+            "T6725",
+            "T7478",
+            "T7502",
+            "T9983",
+            "T9984",
+            "T9985"
+          ],
+          "num_tables": 16
+        },
+        {
+          "cluster_id": "252",
+          "similarity": 0.43970999121665955,
+          "cluster_topic": "",
+          "all_tables_in_cluster": [
+            "T1654",
+            "T5911",
+            "T6713",
+            "T6720",
+            "T6723",
+            "T6724",
+            "T7479",
+            "T7503",
+            "T9982"
+          ],
+          "num_tables": 9
+        },
+        {
+          "cluster_id": "5",
+          "similarity": 0.4366840124130249,
+          "cluster_topic": "",
+          "all_tables_in_cluster": [
+            "T7",
+            "T221",
+            "T222",
+            "T223",
+            "T226",
+            "T232",
+            "T237",
+            "T269",
+            "T561",
+            "T562",
+            "T621",
+            "T881",
+            "T882",
+            "T946",
+            "T947",
+            "T948",
+            "T1124",
+            "T1133",
+            "T1235",
+            "T2083"
+          ],
+          "num_tables": 20
+        }
+      ]
+    },
+    {
+      "query_id": "MEDIUM_Q16",
+      "query_text": "How do athletes' performances, records, and disciplinary histories vary across different sports, events, and countries, and how do factors like nationality, demographics, and training environments influence their success?",
+      "coverage_bucket": "medium",
+      "matched_clusters": [
+        {
+          "cluster_id": "5",
+          "similarity": 0.4837169945240021,
+          "cluster_topic": "",
+          "all_tables_in_cluster": [
+            "T7",
+            "T221",
+            "T222",
+            "T223",
+            "T226",
+            "T232",
+            "T237",
+            "T269",
+            "T561",
+            "T562",
+            "T621",
+            "T881",
+            "T882",
+            "T946",
+            "T947",
+            "T948",
+            "T1124",
+            "T1133",
+            "T1235",
+            "T2083"
+          ],
+          "num_tables": 20
+        },
+        {
+          "cluster_id": "4",
+          "similarity": 0.4708870053291321,
+          "cluster_topic": "",
+          "all_tables_in_cluster": [
+            "T6",
+            "T77",
+            "T78",
+            "T82",
+            "T84",
+            "T85",
+            "T268",
+            "T408",
+            "T491",
+            "T564",
+            "T1125",
+            "T1399",
+            "T1401",
+            "T1567",
+            "T1678",
+            "T8308",
+            "T10444"
+          ],
+          "num_tables": 17
+        },
+        {
+          "cluster_id": "13",
+          "similarity": 0.44203999638557434,
+          "cluster_topic": "",
+          "all_tables_in_cluster": [
+            "T23",
+            "T25",
+            "T34",
+            "T52",
+            "T53",
+            "T262",
+            "T264",
+            "T265",
+            "T383",
+            "T384",
+            "T385",
+            "T405",
+            "T407",
+            "T1134",
+            "T3543",
+            "T8205"
+          ],
+          "num_tables": 16
+        }
+      ]
+    },
+    {
+      "query_id": "MEDIUM_Q17",
+      "query_text": "What are the performance trends, achievements, and nationalities of top athletes in snowboarding and other sports competitions like the Olympics, World Cups, and Championships?",
+      "coverage_bucket": "medium",
+      "matched_clusters": [
+        {
+          "cluster_id": "126",
+          "similarity": 0.539825975894928,
+          "cluster_topic": "",
+          "all_tables_in_cluster": [
+            "T629",
+            "T888",
+            "T1229",
+            "T4819",
+            "T5227",
+            "T6459",
+            "T9802",
+            "T9885",
+            "T10708",
+            "T10722",
+            "T10723",
+            "T10725"
+          ],
+          "num_tables": 12
+        },
+        {
+          "cluster_id": "13",
+          "similarity": 0.530426025390625,
+          "cluster_topic": "",
+          "all_tables_in_cluster": [
+            "T23",
+            "T25",
+            "T34",
+            "T52",
+            "T53",
+            "T262",
+            "T264",
+            "T265",
+            "T383",
+            "T384",
+            "T385",
+            "T405",
+            "T407",
+            "T1134",
+            "T3543",
+            "T8205"
+          ],
+          "num_tables": 16
+        },
+        {
+          "cluster_id": "169",
+          "similarity": 0.5246170163154602,
+          "cluster_topic": "",
+          "all_tables_in_cluster": [
+            "T3918",
+            "T3919",
+            "T4472",
+            "T5967"
+          ],
+          "num_tables": 4
+        }
+      ]
+    },
+    {
+      "query_id": "MEDIUM_Q18",
+      "query_text": "How have athletes from different countries and sports performed in major competitions like the Olympics, and what trends or patterns can be seen in their achievements, demographics, and career progressions?",
+      "coverage_bucket": "medium",
+      "matched_clusters": [
+        {
+          "cluster_id": "5",
+          "similarity": 0.5308589935302734,
+          "cluster_topic": "",
+          "all_tables_in_cluster": [
+            "T7",
+            "T221",
+            "T222",
+            "T223",
+            "T226",
+            "T232",
+            "T237",
+            "T269",
+            "T561",
+            "T562",
+            "T621",
+            "T881",
+            "T882",
+            "T946",
+            "T947",
+            "T948",
+            "T1124",
+            "T1133",
+            "T1235",
+            "T2083"
+          ],
+          "num_tables": 20
+        },
+        {
+          "cluster_id": "13",
+          "similarity": 0.49546998739242554,
+          "cluster_topic": "",
+          "all_tables_in_cluster": [
+            "T23",
+            "T25",
+            "T34",
+            "T52",
+            "T53",
+            "T262",
+            "T264",
+            "T265",
+            "T383",
+            "T384",
+            "T385",
+            "T405",
+            "T407",
+            "T1134",
+            "T3543",
+            "T8205"
+          ],
+          "num_tables": 16
+        },
+        {
+          "cluster_id": "207",
+          "similarity": 0.49535199999809265,
+          "cluster_topic": "",
+          "all_tables_in_cluster": [
+            "T1233",
+            "T2721",
+            "T2722",
+            "T3376",
+            "T3717",
+            "T4166",
+            "T4225",
+            "T4226",
+            "T4227",
+            "T5335",
+            "T6307",
+            "T6773",
+            "T7367",
+            "T8780",
+            "T9554",
+            "T9799",
+            "T9800",
+            "T10223",
+            "T10620",
+            "T10648",
+            "T10709",
+            "T10809",
+            "T10987"
+          ],
+          "num_tables": 23
+        }
+      ]
+    },
+    {
+      "query_id": "MEDIUM_Q19",
+      "query_text": "How do college backgrounds, demographics, and team affiliations influence player careers, draft outcomes, and achievements across different sports?",
+      "coverage_bucket": "medium",
+      "matched_clusters": [
+        {
+          "cluster_id": "89",
+          "similarity": 0.43309199810028076,
+          "cluster_topic": "",
+          "all_tables_in_cluster": [
+            "T440",
+            "T445",
+            "T3441",
+            "T3442",
+            "T3557",
+            "T8576",
+            "T9690"
+          ],
+          "num_tables": 7
+        },
+        {
+          "cluster_id": "92",
+          "similarity": 0.43186599016189575,
+          "cluster_topic": "",
+          "all_tables_in_cluster": [
+            "T447",
+            "T451",
+            "T1043",
+            "T3440",
+            "T3598",
+            "T4630",
+            "T8594"
+          ],
+          "num_tables": 7
+        },
+        {
+          "cluster_id": "64",
+          "similarity": 0.4180639982223511,
+          "cluster_topic": "",
+          "all_tables_in_cluster": [
+            "T294",
+            "T437",
+            "T444",
+            "T446",
+            "T448",
+            "T514",
+            "T515",
+            "T614",
+            "T620",
+            "T693",
+            "T724",
+            "T725",
+            "T726",
+            "T727",
+            "T905",
+            "T917",
+            "T918",
+            "T956",
+            "T1544",
+            "T1547",
+            "T1549",
+            "T1550",
+            "T3179",
+            "T3278",
+            "T5470",
+            "T8104",
+            "T9628"
+          ],
+          "num_tables": 27
+        }
+      ]
+    },
+    {
+      "query_id": "MEDIUM_Q20",
+      "query_text": "What are the performance trends and career outcomes of basketball and baseball players in the Mountain West and Western Athletic Conferences, and how do college affiliations, tournaments, and player awards influence success in professional leagues?",
+      "coverage_bucket": "medium",
+      "matched_clusters": [
+        {
+          "cluster_id": "138",
+          "similarity": 0.4897580146789551,
+          "cluster_topic": "",
+          "all_tables_in_cluster": [
+            "T692",
+            "T926",
+            "T927",
+            "T931",
+            "T2171",
+            "T2172",
+            "T2186",
+            "T3260",
+            "T3549",
+            "T10297"
+          ],
+          "num_tables": 10
+        },
+        {
+          "cluster_id": "64",
+          "similarity": 0.48684200644493103,
+          "cluster_topic": "",
+          "all_tables_in_cluster": [
+            "T294",
+            "T437",
+            "T444",
+            "T446",
+            "T448",
+            "T514",
+            "T515",
+            "T614",
+            "T620",
+            "T693",
+            "T724",
+            "T725",
+            "T726",
+            "T727",
+            "T905",
+            "T917",
+            "T918",
+            "T956",
+            "T1544",
+            "T1547",
+            "T1549",
+            "T1550",
+            "T3179",
+            "T3278",
+            "T5470",
+            "T8104",
+            "T9628"
+          ],
+          "num_tables": 27
+        },
+        {
+          "cluster_id": "88",
+          "similarity": 0.4849959909915924,
+          "cluster_topic": "",
+          "all_tables_in_cluster": [
+            "T438",
+            "T442",
+            "T696",
+            "T697",
+            "T1546",
+            "T2277",
+            "T2429",
+            "T2506",
+            "T3551",
+            "T3554",
+            "T3569",
+            "T3770",
+            "T3870",
+            "T3871",
+            "T3872",
+            "T3873",
+            "T3874",
+            "T3875",
+            "T4624",
+            "T4625",
+            "T4626",
+            "T5866",
+            "T6308",
+            "T6602",
+            "T8102",
+            "T8213",
+            "T9632",
+            "T9633",
+            "T9721",
+            "T10495"
+          ],
+          "num_tables": 30
+        }
+      ]
+    },
+    {
+      "query_id": "HIGH_Q1",
+      "query_text": "What are the most historically and culturally significant sites, buildings, and forests around the world, and how are they distributed geographically?",
+      "coverage_bucket": "high",
+      "matched_clusters": [
+        {
+          "cluster_id": "229",
+          "similarity": 0.3494569957256317,
+          "cluster_topic": "",
+          "all_tables_in_cluster": [
+            "T1375",
+            "T1376",
+            "T4863",
+            "T5201",
+            "T5202",
+            "T5208",
+            "T6077",
+            "T8009",
+            "T8013",
+            "T8017",
+            "T9165",
+            "T10510"
+          ],
+          "num_tables": 12
+        },
+        {
+          "cluster_id": "501",
+          "similarity": 0.3474169969558716,
+          "cluster_topic": "",
+          "all_tables_in_cluster": [
+            "T6172",
+            "T6178",
+            "T6179",
+            "T6181",
+            "T6190",
+            "T7027",
+            "T8094",
+            "T9917",
+            "T9919"
+          ],
+          "num_tables": 9
+        },
+        {
+          "cluster_id": "23",
+          "similarity": 0.3428960144519806,
+          "cluster_topic": "",
+          "all_tables_in_cluster": [
+            "T3300",
+            "T5577",
+            "T5579",
+            "T5580",
+            "T6199",
+            "T6200",
+            "T6201",
+            "T6202",
+            "T6206",
+            "T6207",
+            "T7508",
+            "T7509",
+            "T7511",
+            "T7512",
+            "T7513",
+            "T7639",
+            "T7908",
+            "T9375"
+          ],
+          "num_tables": 18
+        }
+      ]
+    },
+    {
+      "query_id": "HIGH_Q2",
+      "query_text": "What are the historical, geographic, athletic, and organizational details of colleges and universities in the U.S. and globally, including their founding dates, enrollment, affiliations, and connections to cities or regions?",
+      "coverage_bucket": "high",
+      "matched_clusters": [
+        {
+          "cluster_id": "283",
+          "similarity": 0.5481770038604736,
+          "cluster_topic": "",
+          "all_tables_in_cluster": [
+            "T2076",
+            "T2077",
+            "T9169",
+            "T10415",
+            "T10417",
+            "T10418",
+            "T10419"
+          ],
+          "num_tables": 7
+        },
+        {
+          "cluster_id": "226",
+          "similarity": 0.44890400767326355,
+          "cluster_topic": "",
+          "all_tables_in_cluster": [
+            "T1362",
+            "T1452",
+            "T1505",
+            "T3137",
+            "T5602",
+            "T6394",
+            "T9329"
+          ],
+          "num_tables": 7
+        },
+        {
+          "cluster_id": "282",
+          "similarity": 0.4482420086860657,
+          "cluster_topic": "",
+          "all_tables_in_cluster": [
+            "T2071",
+            "T2073",
+            "T2176",
+            "T2180",
+            "T2182",
+            "T5601",
+            "T6234",
+            "T10278",
+            "T10282"
+          ],
+          "num_tables": 9
+        }
+      ]
+    },
+    {
+      "query_id": "HIGH_Q3",
+      "query_text": "How do geography, demographics, economics, history, and environmental factors interact to shape the characteristics and development of different regions and locations?",
+      "coverage_bucket": "high",
+      "matched_clusters": [
+        {
+          "cluster_id": "17",
+          "similarity": 0.34053999185562134,
+          "cluster_topic": "",
+          "all_tables_in_cluster": [
+            "T59",
+            "T6191",
+            "T6338",
+            "T6341",
+            "T6342",
+            "T7028",
+            "T7029",
+            "T7085",
+            "T7087",
+            "T7089",
+            "T9364",
+            "T10885"
+          ],
+          "num_tables": 12
+        },
+        {
+          "cluster_id": "176",
+          "similarity": 0.3009899854660034,
+          "cluster_topic": "",
+          "all_tables_in_cluster": [
+            "T1014",
+            "T5410",
+            "T5657",
+            "T5719",
+            "T6208",
+            "T6365",
+            "T6846",
+            "T7233",
+            "T7234",
+            "T7235",
+            "T7236",
+            "T7257",
+            "T8376",
+            "T8388",
+            "T10434",
+            "T10435",
+            "T10436",
+            "T10438",
+            "T10439",
+            "T10441"
+          ],
+          "num_tables": 20
+        },
+        {
+          "cluster_id": "442",
+          "similarity": 0.29414600133895874,
+          "cluster_topic": "",
+          "all_tables_in_cluster": [
+            "T4899",
+            "T4900",
+            "T4904",
+            "T4906",
+            "T4909",
+            "T5170",
+            "T6347",
+            "T6348",
+            "T8482"
+          ],
+          "num_tables": 9
+        }
+      ]
+    },
+    {
+      "query_id": "HIGH_Q4",
+      "query_text": "What are the trends, relationships, and cultural impacts of museums, public art, historical sites, and notable artists across different regions and time periods?",
+      "coverage_bucket": "high",
+      "matched_clusters": [
+        {
+          "cluster_id": "513",
+          "similarity": 0.4416640102863312,
+          "cluster_topic": "",
+          "all_tables_in_cluster": [
+            "T6811",
+            "T6812",
+            "T6813",
+            "T7709",
+            "T7710",
+            "T8039"
+          ],
+          "num_tables": 6
+        },
+        {
+          "cluster_id": "206",
+          "similarity": 0.41143301129341125,
+          "cluster_topic": "",
+          "all_tables_in_cluster": [
+            "T1231",
+            "T6352",
+            "T6815",
+            "T6816",
+            "T6817",
+            "T6818",
+            "T6819",
+            "T8040",
+            "T8041",
+            "T8042",
+            "T8043",
+            "T8935",
+            "T9557",
+            "T9558",
+            "T10557",
+            "T10842"
+          ],
+          "num_tables": 16
+        },
+        {
+          "cluster_id": "229",
+          "similarity": 0.372734010219574,
+          "cluster_topic": "",
+          "all_tables_in_cluster": [
+            "T1375",
+            "T1376",
+            "T4863",
+            "T5201",
+            "T5202",
+            "T5208",
+            "T6077",
+            "T8009",
+            "T8013",
+            "T8017",
+            "T9165",
+            "T10510"
+          ],
+          "num_tables": 12
+        }
+      ]
+    },
+    {
+      "query_id": "HIGH_Q5",
+      "query_text": "What are the historical trends, achievements, and connections of notable individuals across different fields like politics, education, entertainment, and dynasties, and how have their backgrounds influenced their impact over time?",
+      "coverage_bucket": "high",
+      "matched_clusters": [
+        {
+          "cluster_id": "332",
+          "similarity": 0.3286759853363037,
+          "cluster_topic": "",
+          "all_tables_in_cluster": [
+            "T2904",
+            "T2905",
+            "T2906",
+            "T3521",
+            "T9219",
+            "T9220",
+            "T9221",
+            "T9222",
+            "T9223",
+            "T9224",
+            "T9225",
+            "T9227"
+          ],
+          "num_tables": 12
+        },
+        {
+          "cluster_id": "438",
+          "similarity": 0.2904680073261261,
+          "cluster_topic": "",
+          "all_tables_in_cluster": [
+            "T4817",
+            "T4818",
+            "T7959",
+            "T10302",
+            "T10384",
+            "T10460",
+            "T10922"
+          ],
+          "num_tables": 7
+        },
+        {
+          "cluster_id": "382",
+          "similarity": 0.285863995552063,
+          "cluster_topic": "",
+          "all_tables_in_cluster": [
+            "T3903",
+            "T3906",
+            "T3907",
+            "T3910",
+            "T3911",
+            "T4101",
+            "T6120",
+            "T6121",
+            "T7662",
+            "T8783",
+            "T8784",
+            "T8785",
+            "T9257",
+            "T10497",
+            "T10830"
+          ],
+          "num_tables": 15
+        }
+      ]
+    },
+    {
+      "query_id": "HIGH_Q6",
+      "query_text": "What factors contribute to the success of contestants in beauty pageants, song contests, and competitions like Indian Idol or Project Runway, and how do demographics, hometowns, and performance trends influence their outcomes or careers?",
+      "coverage_bucket": "high",
+      "matched_clusters": [
+        {
+          "cluster_id": "526",
+          "similarity": 0.3393079936504364,
+          "cluster_topic": "",
+          "all_tables_in_cluster": [
+            "T7851",
+            "T7854",
+            "T7855",
+            "T7856",
+            "T7857",
+            "T7858",
+            "T7859"
+          ],
+          "num_tables": 7
+        },
+        {
+          "cluster_id": "521",
+          "similarity": 0.3251020014286041,
+          "cluster_topic": "",
+          "all_tables_in_cluster": [
+            "T7132",
+            "T7133",
+            "T7134",
+            "T7136",
+            "T7137",
+            "T7138",
+            "T7139",
+            "T7140",
+            "T9530",
+            "T9531",
+            "T9991",
+            "T10649"
+          ],
+          "num_tables": 12
+        },
+        {
+          "cluster_id": "186",
+          "similarity": 0.2984659969806671,
+          "cluster_topic": "",
+          "all_tables_in_cluster": [
+            "T1050",
+            "T3185",
+            "T3240",
+            "T3242",
+            "T3244",
+            "T3247",
+            "T4482",
+            "T7315",
+            "T7380",
+            "T7381",
+            "T9239",
+            "T9282",
+            "T9283",
+            "T10396"
+          ],
+          "num_tables": 14
+        }
+      ]
+    },
+    {
+      "query_id": "HIGH_Q7",
+      "query_text": "What are the historical, geographic, and demographic details of places, people, events, and cultural landmarks across different regions and time periods?",
+      "coverage_bucket": "high",
+      "matched_clusters": [
+        {
+          "cluster_id": "501",
+          "similarity": 0.43324100971221924,
+          "cluster_topic": "",
+          "all_tables_in_cluster": [
+            "T6172",
+            "T6178",
+            "T6179",
+            "T6181",
+            "T6190",
+            "T7027",
+            "T8094",
+            "T9917",
+            "T9919"
+          ],
+          "num_tables": 9
+        },
+        {
+          "cluster_id": "480",
+          "similarity": 0.419638991355896,
+          "cluster_topic": "",
+          "all_tables_in_cluster": [
+            "T5880",
+            "T6076",
+            "T6650",
+            "T7727",
+            "T7791",
+            "T7792",
+            "T7794",
+            "T7795",
+            "T8179",
+            "T8890",
+            "T9443",
+            "T9444",
+            "T10947"
+          ],
+          "num_tables": 13
+        },
+        {
+          "cluster_id": "229",
+          "similarity": 0.4106529951095581,
+          "cluster_topic": "",
+          "all_tables_in_cluster": [
+            "T1375",
+            "T1376",
+            "T4863",
+            "T5201",
+            "T5202",
+            "T5208",
+            "T6077",
+            "T8009",
+            "T8013",
+            "T8017",
+            "T9165",
+            "T10510"
+          ],
+          "num_tables": 12
+        }
+      ]
+    },
+    {
+      "query_id": "HIGH_Q8",
+      "query_text": "What are the connections between notable people, places, organizations, awards, and historical events across sports, politics, entertainment, education, and geography?",
+      "coverage_bucket": "high",
+      "matched_clusters": [
+        {
+          "cluster_id": "252",
+          "similarity": 0.39719700813293457,
+          "cluster_topic": "",
+          "all_tables_in_cluster": [
+            "T1654",
+            "T5911",
+            "T6713",
+            "T6720",
+            "T6723",
+            "T6724",
+            "T7479",
+            "T7503",
+            "T9982"
+          ],
+          "num_tables": 9
+        },
+        {
+          "cluster_id": "159",
+          "similarity": 0.37166398763656616,
+          "cluster_topic": "",
+          "all_tables_in_cluster": [
+            "T891",
+            "T897",
+            "T898",
+            "T1595",
+            "T1598",
+            "T1806",
+            "T2084",
+            "T3020",
+            "T3021",
+            "T3119",
+            "T3123",
+            "T10689"
+          ],
+          "num_tables": 12
+        },
+        {
+          "cluster_id": "207",
+          "similarity": 0.36910000443458557,
+          "cluster_topic": "",
+          "all_tables_in_cluster": [
+            "T1233",
+            "T2721",
+            "T2722",
+            "T3376",
+            "T3717",
+            "T4166",
+            "T4225",
+            "T4226",
+            "T4227",
+            "T5335",
+            "T6307",
+            "T6773",
+            "T7367",
+            "T8780",
+            "T9554",
+            "T9799",
+            "T9800",
+            "T10223",
+            "T10620",
+            "T10648",
+            "T10709",
+            "T10809",
+            "T10987"
+          ],
+          "num_tables": 23
+        }
+      ]
+    },
+    {
+      "query_id": "HIGH_Q9",
+      "query_text": "What are the names, locations, and key details of universities, sports venues, historical sites, and cultural landmarks across different regions, along with their surrounding population, geographic, and demographic context?",
+      "coverage_bucket": "high",
+      "matched_clusters": [
+        {
+          "cluster_id": "191",
+          "similarity": 0.4562920033931732,
+          "cluster_topic": "",
+          "all_tables_in_cluster": [
+            "T1087",
+            "T2517",
+            "T3000",
+            "T3048",
+            "T9182"
+          ],
+          "num_tables": 5
+        },
+        {
+          "cluster_id": "284",
+          "similarity": 0.44960901141166687,
+          "cluster_topic": "",
+          "all_tables_in_cluster": [
+            "T2101",
+            "T2297",
+            "T2693",
+            "T3603",
+            "T3604",
+            "T3605",
+            "T3606",
+            "T3608",
+            "T3609",
+            "T3610",
+            "T6023",
+            "T7860",
+            "T7861"
+          ],
+          "num_tables": 13
+        },
+        {
+          "cluster_id": "283",
+          "similarity": 0.4358690083026886,
+          "cluster_topic": "",
+          "all_tables_in_cluster": [
+            "T2076",
+            "T2077",
+            "T9169",
+            "T10415",
+            "T10417",
+            "T10418",
+            "T10419"
+          ],
+          "num_tables": 7
+        }
+      ]
+    },
+    {
+      "query_id": "HIGH_Q10",
+      "query_text": "What are the capacities, locations, and features of football stadiums across different leagues and how do they relate to team performance, club history, and regional demographics?",
+      "coverage_bucket": "high",
+      "matched_clusters": [
+        {
+          "cluster_id": "191",
+          "similarity": 0.5288000106811523,
+          "cluster_topic": "",
+          "all_tables_in_cluster": [
+            "T1087",
+            "T2517",
+            "T3000",
+            "T3048",
+            "T9182"
+          ],
+          "num_tables": 5
+        },
+        {
+          "cluster_id": "148",
+          "similarity": 0.5258470177650452,
+          "cluster_topic": "",
+          "all_tables_in_cluster": [
+            "T790",
+            "T1095",
+            "T1704",
+            "T2247",
+            "T2288",
+            "T2668",
+            "T2670",
+            "T2673",
+            "T2718",
+            "T3422",
+            "T5119"
+          ],
+          "num_tables": 11
+        },
+        {
+          "cluster_id": "227",
+          "similarity": 0.4984489977359772,
+          "cluster_topic": "",
+          "all_tables_in_cluster": [
+            "T1364",
+            "T1466",
+            "T1467",
+            "T2173",
+            "T2256",
+            "T3002",
+            "T3524",
+            "T8569"
+          ],
+          "num_tables": 8
+        }
+      ]
+    },
+    {
+      "query_id": "HIGH_Q11",
+      "query_text": "What are the architectural styles, historical significance, and preservation trends of historic buildings and landmarks across different regions, and how do they relate to demographics and cultural heritage over time?",
+      "coverage_bucket": "high",
+      "matched_clusters": [
+        {
+          "cluster_id": "440",
+          "similarity": 0.481440007686615,
+          "cluster_topic": "",
+          "all_tables_in_cluster": [
+            "T4861",
+            "T5771",
+            "T7125",
+            "T7126",
+            "T7127",
+            "T7627",
+            "T9372"
+          ],
+          "num_tables": 7
+        },
+        {
+          "cluster_id": "229",
+          "similarity": 0.4535529911518097,
+          "cluster_topic": "",
+          "all_tables_in_cluster": [
+            "T1375",
+            "T1376",
+            "T4863",
+            "T5201",
+            "T5202",
+            "T5208",
+            "T6077",
+            "T8009",
+            "T8013",
+            "T8017",
+            "T9165",
+            "T10510"
+          ],
+          "num_tables": 12
+        },
+        {
+          "cluster_id": "501",
+          "similarity": 0.4195449948310852,
+          "cluster_topic": "",
+          "all_tables_in_cluster": [
+            "T6172",
+            "T6178",
+            "T6179",
+            "T6181",
+            "T6190",
+            "T7027",
+            "T8094",
+            "T9917",
+            "T9919"
+          ],
+          "num_tables": 9
+        }
+      ]
+    },
+    {
+      "query_id": "HIGH_Q12",
+      "query_text": "Which music artists have had the most success across different genres, charts, and awards, and how do factors like their demographics, record labels, and release dates influence their achievements?",
+      "coverage_bucket": "high",
+      "matched_clusters": [
+        {
+          "cluster_id": "186",
+          "similarity": 0.5752990245819092,
+          "cluster_topic": "",
+          "all_tables_in_cluster": [
+            "T1050",
+            "T3185",
+            "T3240",
+            "T3242",
+            "T3244",
+            "T3247",
+            "T4482",
+            "T7315",
+            "T7380",
+            "T7381",
+            "T9239",
+            "T9282",
+            "T9283",
+            "T10396"
+          ],
+          "num_tables": 14
+        },
+        {
+          "cluster_id": "139",
+          "similarity": 0.5482050180435181,
+          "cluster_topic": "",
+          "all_tables_in_cluster": [
+            "T699",
+            "T731",
+            "T1048",
+            "T2499",
+            "T2932",
+            "T3237",
+            "T3238",
+            "T3239",
+            "T3243",
+            "T3245",
+            "T3246",
+            "T3248",
+            "T4099",
+            "T4483",
+            "T7057",
+            "T7058",
+            "T7114",
+            "T10918"
+          ],
+          "num_tables": 18
+        },
+        {
+          "cluster_id": "243",
+          "similarity": 0.5099400281906128,
+          "cluster_topic": "",
+          "all_tables_in_cluster": [
+            "T1534",
+            "T2500",
+            "T2926",
+            "T2927",
+            "T3188",
+            "T4481",
+            "T5670",
+            "T5683",
+            "T5688",
+            "T8830",
+            "T8834",
+            "T8835",
+            "T8836",
+            "T10093",
+            "T10703",
+            "T10705"
+          ],
+          "num_tables": 16
+        }
+      ]
+    },
+    {
+      "query_id": "HIGH_Q13",
+      "query_text": "How have artists, genres, record labels, and collaborations shaped the evolution of music, influenced sales and awards, and impacted cultural trends across different eras?",
+      "coverage_bucket": "high",
+      "matched_clusters": [
+        {
+          "cluster_id": "186",
+          "similarity": 0.3696970045566559,
+          "cluster_topic": "",
+          "all_tables_in_cluster": [
+            "T1050",
+            "T3185",
+            "T3240",
+            "T3242",
+            "T3244",
+            "T3247",
+            "T4482",
+            "T7315",
+            "T7380",
+            "T7381",
+            "T9239",
+            "T9282",
+            "T9283",
+            "T10396"
+          ],
+          "num_tables": 14
+        },
+        {
+          "cluster_id": "200",
+          "similarity": 0.3555909991264343,
+          "cluster_topic": "",
+          "all_tables_in_cluster": [
+            "T1209",
+            "T2494",
+            "T2495",
+            "T2496",
+            "T2497",
+            "T2925",
+            "T3159",
+            "T8537",
+            "T9642"
+          ],
+          "num_tables": 9
+        },
+        {
+          "cluster_id": "139",
+          "similarity": 0.3450010120868683,
+          "cluster_topic": "",
+          "all_tables_in_cluster": [
+            "T699",
+            "T731",
+            "T1048",
+            "T2499",
+            "T2932",
+            "T3237",
+            "T3238",
+            "T3239",
+            "T3243",
+            "T3245",
+            "T3246",
+            "T3248",
+            "T4099",
+            "T4483",
+            "T7057",
+            "T7058",
+            "T7114",
+            "T10918"
+          ],
+          "num_tables": 18
+        }
+      ]
+    },
+    {
+      "query_id": "HIGH_Q14",
+      "query_text": "Can you show me detailed information about films, including their titles, directors, cast, genres, box office performance, awards, release dates, and production details, along with trends in the film industry over time?",
+      "coverage_bucket": "high",
+      "matched_clusters": [
+        {
+          "cluster_id": "6",
+          "similarity": 0.5200889706611633,
+          "cluster_topic": "",
+          "all_tables_in_cluster": [
+            "T8",
+            "T10",
+            "T13",
+            "T580",
+            "T581",
+            "T826",
+            "T1173",
+            "T1254",
+            "T1256",
+            "T1377",
+            "T1391",
+            "T1482",
+            "T1484",
+            "T1642"
+          ],
+          "num_tables": 14
+        },
+        {
+          "cluster_id": "115",
+          "similarity": 0.5152279734611511,
+          "cluster_topic": "",
+          "all_tables_in_cluster": [
+            "T589",
+            "T5906",
+            "T7593",
+            "T7594",
+            "T7595",
+            "T7596",
+            "T7597",
+            "T7598",
+            "T7599",
+            "T8454",
+            "T8455",
+            "T9313"
+          ],
+          "num_tables": 12
+        },
+        {
+          "cluster_id": "119",
+          "similarity": 0.5058500170707703,
+          "cluster_topic": "",
+          "all_tables_in_cluster": [
+            "T605",
+            "T1378",
+            "T1386",
+            "T1774",
+            "T5903",
+            "T6467",
+            "T7203",
+            "T7500",
+            "T9039",
+            "T9784",
+            "T9912",
+            "T10500",
+            "T10558",
+            "T10660",
+            "T10661",
+            "T10662",
+            "T10663",
+            "T10664"
+          ],
+          "num_tables": 18
+        }
+      ]
+    },
+    {
+      "query_id": "HIGH_Q15",
+      "query_text": "What are the roles, projects, and creative teams behind the careers of actors and actresses across film and TV, including details like release dates, settings, and collaborations?",
+      "coverage_bucket": "high",
+      "matched_clusters": [
+        {
+          "cluster_id": "326",
+          "similarity": 0.4858750104904175,
+          "cluster_topic": "",
+          "all_tables_in_cluster": [
+            "T2805",
+            "T5010",
+            "T5748",
+            "T8655",
+            "T9713",
+            "T10057",
+            "T10058",
+            "T10376"
+          ],
+          "num_tables": 8
+        },
+        {
+          "cluster_id": "261",
+          "similarity": 0.45674800872802734,
+          "cluster_topic": "",
+          "all_tables_in_cluster": [
+            "T1768",
+            "T2575",
+            "T2806",
+            "T2814",
+            "T2825",
+            "T4825",
+            "T4826",
+            "T5398",
+            "T7276",
+            "T8682",
+            "T9869",
+            "T10474"
+          ],
+          "num_tables": 12
+        },
+        {
+          "cluster_id": "70",
+          "similarity": 0.4387199878692627,
+          "cluster_topic": "",
+          "all_tables_in_cluster": [
+            "T309",
+            "T1665",
+            "T2580",
+            "T2582",
+            "T4459",
+            "T4724",
+            "T5515",
+            "T5814",
+            "T6646",
+            "T7020",
+            "T9605"
+          ],
+          "num_tables": 11
+        }
+      ]
+    },
+    {
+      "query_id": "HIGH_Q16",
+      "query_text": "What are the career highlights, match outcomes, championship histories, and hall of fame inductions of professional wrestlers across different events and promotions?",
+      "coverage_bucket": "high",
+      "matched_clusters": [
+        {
+          "cluster_id": "277",
+          "similarity": 0.5098249912261963,
+          "cluster_topic": "",
+          "all_tables_in_cluster": [
+            "T2051",
+            "T2986",
+            "T2987",
+            "T2988",
+            "T3970",
+            "T4178",
+            "T4179",
+            "T6061",
+            "T6062",
+            "T8656",
+            "T9866",
+            "T9867",
+            "T10812",
+            "T10813"
+          ],
+          "num_tables": 14
+        },
+        {
+          "cluster_id": "267",
+          "similarity": 0.4799500107765198,
+          "cluster_topic": "",
+          "all_tables_in_cluster": [
+            "T1876",
+            "T4168",
+            "T4169",
+            "T4170",
+            "T4171",
+            "T4172",
+            "T4173",
+            "T4174",
+            "T4175",
+            "T7958",
+            "T8903"
+          ],
+          "num_tables": 11
+        },
+        {
+          "cluster_id": "311",
+          "similarity": 0.47207701206207275,
+          "cluster_topic": "",
+          "all_tables_in_cluster": [
+            "T2524",
+            "T2529",
+            "T3577",
+            "T3589",
+            "T5280",
+            "T5742",
+            "T5743",
+            "T6210",
+            "T6214",
+            "T6222",
+            "T6224",
+            "T8490",
+            "T9676",
+            "T10617"
+          ],
+          "num_tables": 14
+        }
+      ]
+    },
+    {
+      "query_id": "HIGH_Q17",
+      "query_text": "What factors influence the performance and success of women cyclists and their teams in international road cycling events, and how do demographics, geography, and historical trends play a role?",
+      "coverage_bucket": "high",
+      "matched_clusters": [
+        {
+          "cluster_id": "322",
+          "similarity": 0.6293299794197083,
+          "cluster_topic": "",
+          "all_tables_in_cluster": [
+            "T2754",
+            "T2755",
+            "T2757",
+            "T8414",
+            "T10346",
+            "T10637",
+            "T10720",
+            "T10729",
+            "T10773"
+          ],
+          "num_tables": 9
+        },
+        {
+          "cluster_id": "154",
+          "similarity": 0.4743629992008209,
+          "cluster_topic": "",
+          "all_tables_in_cluster": [
+            "T833",
+            "T1798",
+            "T1800",
+            "T1801",
+            "T1837",
+            "T2034",
+            "T2044",
+            "T2045",
+            "T2694",
+            "T2756",
+            "T3530",
+            "T6278",
+            "T8294",
+            "T8410",
+            "T8411",
+            "T8415",
+            "T8453",
+            "T8602",
+            "T9680"
+          ],
+          "num_tables": 19
+        },
+        {
+          "cluster_id": "29",
+          "similarity": 0.42002901434898376,
+          "cluster_topic": "",
+          "all_tables_in_cluster": [
+            "T103",
+            "T2053",
+            "T3704",
+            "T5126",
+            "T9710",
+            "T10335",
+            "T10639",
+            "T10701"
+          ],
+          "num_tables": 8
+        }
+      ]
+    },
+    {
+      "query_id": "HIGH_Q18",
+      "query_text": "What factors influence the performance of athletes and teams from different countries in international sports events, and how do these vary across sports, championships, and time periods?",
+      "coverage_bucket": "high",
+      "matched_clusters": [
+        {
+          "cluster_id": "4",
+          "similarity": 0.49858900904655457,
+          "cluster_topic": "",
+          "all_tables_in_cluster": [
+            "T6",
+            "T77",
+            "T78",
+            "T82",
+            "T84",
+            "T85",
+            "T268",
+            "T408",
+            "T491",
+            "T564",
+            "T1125",
+            "T1399",
+            "T1401",
+            "T1567",
+            "T1678",
+            "T8308",
+            "T10444"
+          ],
+          "num_tables": 17
+        },
+        {
+          "cluster_id": "5",
+          "similarity": 0.48628899455070496,
+          "cluster_topic": "",
+          "all_tables_in_cluster": [
+            "T7",
+            "T221",
+            "T222",
+            "T223",
+            "T226",
+            "T232",
+            "T237",
+            "T269",
+            "T561",
+            "T562",
+            "T621",
+            "T881",
+            "T882",
+            "T946",
+            "T947",
+            "T948",
+            "T1124",
+            "T1133",
+            "T1235",
+            "T2083"
+          ],
+          "num_tables": 20
+        },
+        {
+          "cluster_id": "126",
+          "similarity": 0.4377169907093048,
+          "cluster_topic": "",
+          "all_tables_in_cluster": [
+            "T629",
+            "T888",
+            "T1229",
+            "T4819",
+            "T5227",
+            "T6459",
+            "T9802",
+            "T9885",
+            "T10708",
+            "T10722",
+            "T10723",
+            "T10725"
+          ],
+          "num_tables": 12
+        }
+      ]
+    },
+    {
+      "query_id": "HIGH_Q19",
+      "query_text": "Can you give me detailed information about football clubs around the world, including their cities, stadiums, founding years, achievements, and how they compare in terms of history, performance, and cultural significance?",
+      "coverage_bucket": "high",
+      "matched_clusters": [
+        {
+          "cluster_id": "191",
+          "similarity": 0.46948400139808655,
+          "cluster_topic": "",
+          "all_tables_in_cluster": [
+            "T1087",
+            "T2517",
+            "T3000",
+            "T3048",
+            "T9182"
+          ],
+          "num_tables": 5
+        },
+        {
+          "cluster_id": "59",
+          "similarity": 0.4408850073814392,
+          "cluster_topic": "",
+          "all_tables_in_cluster": [
+            "T282",
+            "T2214",
+            "T2215",
+            "T2681",
+            "T3054",
+            "T3143",
+            "T3700",
+            "T9561",
+            "T10328",
+            "T10805"
+          ],
+          "num_tables": 10
+        },
+        {
+          "cluster_id": "340",
+          "similarity": 0.4310680031776428,
+          "cluster_topic": "",
+          "all_tables_in_cluster": [
+            "T3003",
+            "T3753",
+            "T3754",
+            "T3755",
+            "T3756",
+            "T4699",
+            "T9427"
+          ],
+          "num_tables": 7
+        }
+      ]
+    },
+    {
+      "query_id": "HIGH_Q20",
+      "query_text": "What factors influence athlete and team performance across different sports, events, and venues worldwide, and how do demographics, historical records, and geographic trends play a role?",
+      "coverage_bucket": "high",
+      "matched_clusters": [
+        {
+          "cluster_id": "5",
+          "similarity": 0.45860201120376587,
+          "cluster_topic": "",
+          "all_tables_in_cluster": [
+            "T7",
+            "T221",
+            "T222",
+            "T223",
+            "T226",
+            "T232",
+            "T237",
+            "T269",
+            "T561",
+            "T562",
+            "T621",
+            "T881",
+            "T882",
+            "T946",
+            "T947",
+            "T948",
+            "T1124",
+            "T1133",
+            "T1235",
+            "T2083"
+          ],
+          "num_tables": 20
+        },
+        {
+          "cluster_id": "159",
+          "similarity": 0.44539299607276917,
+          "cluster_topic": "",
+          "all_tables_in_cluster": [
+            "T891",
+            "T897",
+            "T898",
+            "T1595",
+            "T1598",
+            "T1806",
+            "T2084",
+            "T3020",
+            "T3021",
+            "T3119",
+            "T3123",
+            "T10689"
+          ],
+          "num_tables": 12
+        },
+        {
+          "cluster_id": "13",
+          "similarity": 0.4275360107421875,
+          "cluster_topic": "",
+          "all_tables_in_cluster": [
+            "T23",
+            "T25",
+            "T34",
+            "T52",
+            "T53",
+            "T262",
+            "T264",
+            "T265",
+            "T383",
+            "T384",
+            "T385",
+            "T405",
+            "T407",
+            "T1134",
+            "T3543",
+            "T8205"
+          ],
+          "num_tables": 16
+        }
+      ]
+    }
+  ]
+}

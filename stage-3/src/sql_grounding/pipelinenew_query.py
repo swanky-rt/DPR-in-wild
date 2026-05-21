@@ -60,6 +60,7 @@ import re
 import sqlite3
 import sys
 import time
+import difflib
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Set, Tuple, TypedDict
 
@@ -71,12 +72,18 @@ from typing import Any, Dict, List, Optional, Set, Tuple, TypedDict
 # - LLM_MODEL
 # override=True: values in .env win over stale shell / OS / IDE vars (dotenv default is False).
 def _load_dotenv() -> None:
+    """
+    Load the nearest `.env` walking upward from this file.
+    `parents[2]` is only `stage-3/`; project `.env` usually lives at repo root (parents[3]+).
+    """
     try:
-        from pathlib import Path
         from dotenv import load_dotenv
 
-        root = Path(__file__).resolve().parents[2]
-        load_dotenv(root / ".env", override=True)
+        for d in Path(__file__).resolve().parents:
+            candidate = d / ".env"
+            if candidate.is_file():
+                load_dotenv(candidate, override=True)
+                return
     except Exception:
         pass
 
@@ -96,6 +103,11 @@ except Exception:
     StateGraph = None
     LANGGRAPH_AVAILABLE = False
 
+try:
+    import sqlglot
+except Exception:
+    sqlglot = None
+
 
 RETRY_DELAY_SEC = 2.0
 MAX_API_RETRIES = 6
@@ -114,9 +126,84 @@ MAX_RATE_LIMIT_SLEEP_SEC = 60.0
 class TokensPerDayExhaustedError(RuntimeError):
     """Daily token / hard quota exhausted; do not sleep or retry."""
 
+# ─────────────────────────────────────────────────────────────────────────────
+#  TOKEN USAGE TRACKING
+# ─────────────────────────────────────────────────────────────────────────────
+
+STAGE3_TOKEN_LOG: list = []   # one entry per LLM call
+
+
+def _track_stage3_tokens(response, call_site: str) -> None:
+    """
+    Extract token usage from an OpenAI SDK response object.
+    Best-effort: missing usage should never fail Stage-3 execution.
+    """
+    try:
+        usage = getattr(response, "usage", None)
+        if usage is None:
+            return
+        STAGE3_TOKEN_LOG.append({
+            "call_site": call_site,
+            "prompt_tokens": getattr(usage, "prompt_tokens", 0) or 0,
+            "completion_tokens": getattr(usage, "completion_tokens", 0) or 0,
+            "total_tokens": getattr(usage, "total_tokens", 0) or 0,
+        })
+    except Exception:
+        pass
+
+
+def _write_stage3_token_usage(output_path: str) -> None:
+    """Write aggregate Stage-3 token usage next to the Stage-3 output file."""
+    try:
+        output_p = Path(output_path)
+        token_log_path = output_p.with_name(f"{output_p.stem}_token_usage.json")
+
+        total_prompt = sum(e.get("prompt_tokens", 0) for e in STAGE3_TOKEN_LOG)
+        total_completion = sum(e.get("completion_tokens", 0) for e in STAGE3_TOKEN_LOG)
+        total_tokens = sum(e.get("total_tokens", 0) for e in STAGE3_TOKEN_LOG)
+
+        breakdown: Dict[str, Dict[str, int]] = {}
+        for e in STAGE3_TOKEN_LOG:
+            call_site = str(e.get("call_site", "unknown"))
+            if call_site not in breakdown:
+                breakdown[call_site] = {
+                    "calls": 0,
+                    "prompt_tokens": 0,
+                    "completion_tokens": 0,
+                    "total_tokens": 0,
+                }
+            breakdown[call_site]["calls"] += 1
+            breakdown[call_site]["prompt_tokens"] += int(e.get("prompt_tokens", 0) or 0)
+            breakdown[call_site]["completion_tokens"] += int(e.get("completion_tokens", 0) or 0)
+            breakdown[call_site]["total_tokens"] += int(e.get("total_tokens", 0) or 0)
+
+        payload = {
+            "output_file": str(output_p),
+            "total_llm_calls": len(STAGE3_TOKEN_LOG),
+            "total_prompt_tokens": total_prompt,
+            "total_completion_tokens": total_completion,
+            "total_tokens": total_tokens,
+            "by_call_site": breakdown,
+            "per_call": STAGE3_TOKEN_LOG,
+        }
+        token_log_path.write_text(json.dumps(payload, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+        print(f"[stage3] Token usage JSON: {token_log_path}", flush=True)
+    except Exception as e:
+        print(f"[stage3] WARN: failed to write token usage JSON: {e}", file=sys.stderr, flush=True)
+
 # SQL generation / refinement attempts per sub-question (typed retry policy).
 # With MAX_SQL_ATTEMPTS=3: 0 generate → 1 simplify/drop join → 2 adaptive (discovery OR alternate-table pivot).
 MAX_SQL_ATTEMPTS = 3
+SQL_DIALECT = os.environ.get("STAGE3_SQL_DIALECT", "sqlite").strip().lower() or "sqlite"
+
+# Query complexity controller (hard caps to prevent truncation / runaway joins).
+MAX_SQL_CHARS = 3500
+MAX_SQL_JOINS = 2
+MAX_SQL_UNIONS = 4
+
+# Schema retrieval caps (never expose full schema columns to the model).
+TOP_K_TABLES_FOR_SQL = 2
+TOP_K_COLUMNS_PER_TABLE = 12
 
 # Minimum successful sub-questions required for DPR execution success.
 # Recommended: 2 (for 2-3 generated sub-questions).
@@ -349,6 +436,347 @@ def _parse_schema_tables_columns(schema_string: str) -> Dict[str, List[str]]:
     return table_cols
 
 
+def _score_table_relevance(question: str, table_id: str, cols: List[str]) -> int:
+    """
+    Lightweight lexical scorer for table relevance based on question-token overlap
+    with column-name tokens.
+    """
+    q_tokens = _normalize_question_tokens_for_overlap(question)
+    if not q_tokens:
+        return 0
+    col_tokens: Set[str] = set()
+    for c in cols or []:
+        for tok in _normalize_question_tokens_for_overlap(str(c)):
+            col_tokens.add(tok)
+    score = len(q_tokens & col_tokens)
+    if str(table_id).lower() in (question or "").lower():
+        score += 2
+    return int(score)
+
+
+def retrieve_relevant_schema(
+    *,
+    question: str,
+    schema_string: str,
+    candidate_tables: List[str],
+    top_k_tables: int = TOP_K_TABLES_FOR_SQL,
+    top_k_columns_per_table: int = TOP_K_COLUMNS_PER_TABLE,
+) -> Tuple[str, Dict[str, List[str]]]:
+    """
+    Deterministic schema retrieval: select a small set of tables + columns to expose to the LLM.
+    Returns (reduced_schema_string, reduced_table_columns_mapping).
+    """
+    tc_all = _parse_schema_tables_columns(schema_string)
+    cand = [str(t) for t in (candidate_tables or []) if str(t) in tc_all]
+    if not cand:
+        cand = list(tc_all.keys())
+
+    # Rank tables.
+    table_scores: List[Tuple[int, str]] = []
+    for tid in cand:
+        table_scores.append((_score_table_relevance(question, tid, tc_all.get(tid, [])), tid))
+    table_scores.sort(key=lambda x: (x[0], x[1]), reverse=True)
+    chosen_tables = [tid for _s, tid in table_scores[: max(1, int(top_k_tables or 1))]]
+
+    # Rank columns per chosen table.
+    q_tokens = _normalize_question_tokens_for_overlap(question)
+    reduced_map: Dict[str, List[str]] = {}
+    for tid in chosen_tables:
+        cols = tc_all.get(tid, []) or []
+        scored_cols: List[Tuple[int, str]] = []
+        for c in cols:
+            c_tokens = _normalize_question_tokens_for_overlap(str(c))
+            scored_cols.append((len(q_tokens & c_tokens), str(c)))
+        scored_cols.sort(key=lambda x: (x[0], x[1]), reverse=True)
+        keep = [c for _s, c in scored_cols[: max(3, int(top_k_columns_per_table or 3))]]
+        # Keep at least a few columns even if overlap is zero.
+        if len(keep) < 3:
+            keep = [str(c) for c in cols[: min(len(cols), 6)]]
+        reduced_map[tid] = keep
+
+    # Build reduced schema string.
+    lines: List[str] = []
+    for tid in chosen_tables:
+        cols = reduced_map.get(tid, [])
+        if not cols:
+            continue
+        cols_txt = ", ".join(f"{c} (TEXT)" for c in cols)
+        lines.append(f"Table: {tid}, Columns: {cols_txt}")
+    reduced_schema = "\n".join(lines).strip()
+    return reduced_schema or schema_string, reduced_map
+
+
+def _count_joins(sql: str) -> int:
+    return len(re.findall(r"(?is)\bjoin\b", sql or ""))
+
+
+def _count_unions(sql: str) -> int:
+    return len(re.findall(r"(?is)\bunion\b", sql or ""))
+
+
+def _sql_too_complex(sql: str) -> Optional[str]:
+    s = (sql or "").strip()
+    if not s:
+        return "Empty SQL"
+    if len(s) > int(MAX_SQL_CHARS):
+        return f"SQL length {len(s)} exceeds MAX_SQL_CHARS={MAX_SQL_CHARS}"
+    if _count_joins(s) > int(MAX_SQL_JOINS):
+        return f"Too many JOINs ({_count_joins(s)} > {MAX_SQL_JOINS})"
+    if _count_unions(s) > int(MAX_SQL_UNIONS):
+        return f"Too many UNIONs ({_count_unions(s)} > {MAX_SQL_UNIONS})"
+    return None
+
+
+def _is_readonly_select_sql(sql: Optional[str]) -> Tuple[bool, Optional[str]]:
+    """
+    Defense-in-depth SQL safety gate.
+    Allow only single read-only SELECT/CTE statements and block pragma/attach/DDL/DML.
+    """
+    s = (sql or "").strip()
+    if not s:
+        return False, "Empty SQL candidate."
+    if not _is_valid_sql_start(s):
+        return False, "Only SELECT / WITH queries are allowed."
+    blocked = [
+        r"\bATTACH\b",
+        r"\bDETACH\b",
+        r"\bPRAGMA\b",
+        r"\bVACUUM\b",
+        r"\bINSERT\b",
+        r"\bUPDATE\b",
+        r"\bDELETE\b",
+        r"\bDROP\b",
+        r"\bALTER\b",
+        r"\bCREATE\b",
+        r"\bREPLACE\b",
+        r"\bTRUNCATE\b",
+    ]
+    for pat in blocked:
+        if re.search(pat, s, flags=re.IGNORECASE):
+            kw = pat.replace(r"\b", "")
+            return False, f"Blocked non-read-only SQL keyword: {kw}."
+    # Best-effort reject obvious multi-statement payloads.
+    if ";" in s.strip().rstrip(";"):
+        return False, "Multiple SQL statements are not allowed."
+    return True, None
+
+
+def _ast_validate_sql(sql: str) -> Optional[str]:
+    """
+    Optional AST validation using sqlglot (if installed).
+    Keeps pipeline dependency-optional: when sqlglot is absent, this is a no-op.
+    """
+    if sqlglot is None:
+        return None
+    try:
+        parsed = sqlglot.parse(sql or "", read=SQL_DIALECT)
+        if not parsed:
+            return "AST validation: unable to parse SQL."
+        if len(parsed) != 1:
+            return "AST validation: only one SQL statement is allowed."
+        stmt = parsed[0]
+        if stmt is None:
+            return "AST validation: empty SQL statement."
+        return None
+    except Exception as e:
+        return f"AST validation ({SQL_DIALECT}): {str(e)}"
+
+
+def _nearest_identifier(name: str, candidates: List[str]) -> Optional[str]:
+    if not name or not candidates:
+        return None
+    matches = difflib.get_close_matches(name, candidates, n=1, cutoff=0.6)
+    return matches[0] if matches else None
+
+
+def _repair_truncated_sql(sql: str) -> str:
+    s = (sql or "").strip()
+    # Strip obvious dangling endings.
+    s = re.sub(r"(?is)\b(UNION\s+ALL|UNION|AND|OR|WHERE|GROUP\s+BY|ORDER\s+BY|HAVING)\s*$", "", s).strip()
+    s = re.sub(r"[,\s]+$", "", s).strip()
+    # Balance parentheses conservatively.
+    open_n = s.count("(")
+    close_n = s.count(")")
+    if open_n > close_n:
+        s += ")" * (open_n - close_n)
+    return s
+
+
+def _deterministic_repair_sql(sql: str, schema_string: str, error_message: Optional[str]) -> Optional[str]:
+    """
+    Targeted deterministic repair layer.
+    Attempts cheap, high-confidence rewrites before another LLM round.
+    """
+    s = (sql or "").strip()
+    if not s:
+        return None
+    err = (error_message or "").strip()
+    err_l = err.lower()
+    repaired = s
+    changed = False
+
+    # 1) Dialect function repair.
+    if "no such function: median" in err_l or re.search(r"(?is)\bmedian\s*\(", repaired):
+        new_sql = re.sub(r"(?is)\bMEDIAN\s*\(", "AVG(", repaired)
+        if new_sql != repaired:
+            repaired = new_sql
+            changed = True
+
+    # 2) Truncation repair.
+    if "incomplete input" in err_l or "unrecognized token" in err_l:
+        new_sql = _repair_truncated_sql(repaired)
+        if new_sql != repaired:
+            repaired = new_sql
+            changed = True
+
+    # 3) Unknown table repair (schema validation or SQLite runtime).
+    tc = _parse_schema_tables_columns(schema_string)
+    known_tables = sorted(tc.keys())
+    m_tab = re.search(r"unknown table ['\"]?([A-Za-z_][\w]*)['\"]?", err, flags=re.IGNORECASE)
+    if not m_tab:
+        m_tab = re.search(r"no such table:\s*([A-Za-z_][\w]*)", err, flags=re.IGNORECASE)
+    if m_tab and known_tables:
+        bad_t = m_tab.group(1)
+        repl_t = _nearest_identifier(bad_t, known_tables)
+        if repl_t and repl_t != bad_t:
+            repaired2 = re.sub(rf"(?is)\b{re.escape(bad_t)}\b", repl_t, repaired)
+            if repaired2 != repaired:
+                repaired = repaired2
+                changed = True
+
+    # 4) Unknown column repair.
+    # Pattern from our validator: "Schema validation: unknown column T.col for this table."
+    m_col = re.search(r"unknown column\s+([A-Za-z_][\w]*)\.([A-Za-z_][\w]*)", err, flags=re.IGNORECASE)
+    if m_col:
+        tname, cname = m_col.group(1), m_col.group(2)
+        table_cols = tc.get(tname, [])
+        repl_c = _nearest_identifier(cname, table_cols)
+        if repl_c and repl_c != cname:
+            repaired2 = re.sub(rf"(?is)\b{re.escape(tname)}\.{re.escape(cname)}\b", f"{tname}.{repl_c}", repaired)
+            if repaired2 != repaired:
+                repaired = repaired2
+                changed = True
+    else:
+        # SQLite error: "no such column: X"
+        m_col2 = re.search(r"no such column:\s*([A-Za-z_][\w]*)", err, flags=re.IGNORECASE)
+        if m_col2:
+            bad_c = m_col2.group(1)
+            all_cols: List[str] = sorted({c for cols in tc.values() for c in cols})
+            repl_c = _nearest_identifier(bad_c, all_cols)
+            if repl_c and repl_c != bad_c:
+                repaired2 = re.sub(rf"(?is)\b{re.escape(bad_c)}\b", repl_c, repaired)
+                if repaired2 != repaired:
+                    repaired = repaired2
+                    changed = True
+
+    # 5) Re-apply complexity caps.
+    if changed and _sql_too_complex(repaired):
+        return None
+    return repaired if changed else None
+
+
+def _build_sql_from_plan(plan: Dict[str, Any], reduced_map: Dict[str, List[str]]) -> Optional[str]:
+    """
+    Deterministically build a SQLite SELECT from a constrained single-table plan.
+    """
+    if not isinstance(plan, dict):
+        return None
+    table = str(plan.get("table", "")).strip()
+    if not table or table not in reduced_map:
+        return None
+    allowed_cols = set(reduced_map.get(table, []) or [])
+
+    def _clean_col(c: Any) -> Optional[str]:
+        cc = str(c or "").strip()
+        if not cc:
+            return None
+        if cc == "*":
+            return "*"
+        return cc if cc in allowed_cols else None
+
+    select_cols = [_clean_col(c) for c in (plan.get("select") or [])]
+    select_cols = [c for c in select_cols if c]
+    group_by = [_clean_col(c) for c in (plan.get("group_by") or [])]
+    group_by = [c for c in group_by if c and c != "*"]
+
+    aggs = []
+    for a in (plan.get("aggregations") or []):
+        if not isinstance(a, dict):
+            continue
+        fn = str(a.get("fn", "")).strip().lower()
+        col = _clean_col(a.get("col"))
+        alias = str(a.get("as", "")).strip()
+        if fn not in ("count", "min", "max", "sum", "avg"):
+            continue
+        if fn == "count" and (col is None or col == "*"):
+            expr = "COUNT(*)"
+        elif col:
+            expr = f"{fn.upper()}({col})"
+        else:
+            continue
+        if alias:
+            expr += f" AS {alias}"
+        aggs.append(expr)
+
+    where_parts = []
+    for w in (plan.get("where") or []):
+        if not isinstance(w, dict):
+            continue
+        col = _clean_col(w.get("col"))
+        op = str(w.get("op", "")).strip().lower()
+        val = w.get("val")
+        if not col or col == "*":
+            continue
+        if op not in ("=", "!=", "<", "<=", ">", ">=", "like"):
+            continue
+        if val is None:
+            continue
+        if isinstance(val, (int, float)) and op != "like":
+            lit = str(val)
+        else:
+            lit = str(val).replace("'", "''")
+            lit = f"'{lit}'"
+        where_parts.append(f"{col} {op.upper() if op == 'like' else op} {lit}")
+
+    if aggs:
+        base_cols = group_by[:] if group_by else []
+        select_list = base_cols + aggs
+    else:
+        select_list = select_cols if select_cols else ["*"]
+
+    sql = f"SELECT {', '.join(select_list)} FROM {table}"
+    if where_parts:
+        sql += " WHERE " + " AND ".join(where_parts[:4])
+    if group_by and aggs:
+        sql += " GROUP BY " + ", ".join(group_by[:6])
+
+    order_by = plan.get("order_by") or []
+    if isinstance(order_by, list) and order_by:
+        ob_parts = []
+        for ob in order_by[:3]:
+            if not isinstance(ob, dict):
+                continue
+            col = str(ob.get("col", "")).strip()
+            if col and (col not in allowed_cols) and (col not in {str(a.get("as", "")).strip() for a in (plan.get("aggregations") or []) if isinstance(a, dict)}):
+                continue
+            direction = str(ob.get("dir", "desc")).strip().lower()
+            if direction not in ("asc", "desc"):
+                direction = "desc"
+            if col:
+                ob_parts.append(f"{col} {direction.upper()}")
+        if ob_parts:
+            sql += " ORDER BY " + ", ".join(ob_parts)
+
+    limit = plan.get("limit")
+    try:
+        lim = int(limit) if limit is not None else 50
+    except Exception:
+        lim = 50
+    lim = max(1, min(lim, 200))
+    sql += f" LIMIT {lim}"
+    return sql
+
+
 def _allowed_columns_text(schema_string: str) -> str:
     """Human-readable whitelist for LLM prompts."""
     tc = _parse_schema_tables_columns(schema_string)
@@ -506,19 +934,21 @@ def _extract_retry_wait_seconds(err_text: str) -> float:
         return RETRY_DELAY_SEC
 
 
-def _chat_with_retry(client, model: str, messages: List[Dict[str, str]], temperature: float, max_tokens: int):
+def _chat_with_retry(client, model: str, messages: List[Dict[str, str]], temperature: float, max_tokens: int, call_site: str = "unknown"):
     """
     Wrapper around chat completion with robust retry/backoff for rate limits and transient errors.
     """
     last_exc: Optional[Exception] = None
     for attempt in range(MAX_API_RETRIES):
         try:
-            return client.chat.completions.create(
+            resp = client.chat.completions.create(
                 model=model,
                 messages=messages,
                 temperature=temperature,
                 max_tokens=max_tokens,
             )
+            _track_stage3_tokens(resp, call_site=call_site)
+            return resp
         except Exception as e:
             last_exc = e
             err = str(e).lower()
@@ -602,6 +1032,185 @@ def _parse_subquestions_json(raw: str) -> Optional[List[str]]:
     return None
 
 
+def _parse_subquestion_items_json(raw: str) -> Optional[List[Dict[str, Any]]]:
+    """
+    Parse strict item payload:
+    {"items":[{"question":"...","candidate_tables":["T1","T2"]}, ...]}
+    """
+    s = _strip_reasoning_tags(_strip_code_fence((raw or "").strip()))
+
+    def _canon_json_text(text: str) -> str:
+        # Common normalization for "JSON-ish" LLM responses.
+        t = str(text or "").strip()
+        if not t:
+            return ""
+        t = t.replace("“", '"').replace("”", '"').replace("’", "'").replace("‘", "'")
+        t = re.sub(r",\s*([}\]])", r"\1", t)  # trailing commas
+        return t
+
+    def _to_candidate_table_list(value: Any) -> List[str]:
+        if isinstance(value, list):
+            return [str(x).strip() for x in value if str(x).strip()]
+        if isinstance(value, str):
+            v = value.strip()
+            if not v:
+                return []
+            if "," in v:
+                return [x.strip() for x in v.split(",") if x.strip()]
+            return [v]
+        return []
+
+    def _coerce_items_payload(obj: Any) -> Optional[List[Dict[str, Any]]]:
+        items_raw: Any = None
+        if isinstance(obj, dict):
+            items_raw = obj.get("items")
+            if items_raw is None:
+                items_raw = obj.get("subquestions") or obj.get("sub_questions")
+        elif isinstance(obj, list):
+            items_raw = obj
+        if not isinstance(items_raw, list):
+            return None
+
+        out: List[Dict[str, Any]] = []
+        for item in items_raw:
+            q = ""
+            cands_raw: Any = []
+            if isinstance(item, str):
+                q = item.strip()
+            elif isinstance(item, dict):
+                q = str(
+                    item.get("question")
+                    or item.get("sub_question")
+                    or item.get("subquestion")
+                    or item.get("query")
+                    or ""
+                ).strip()
+                cands_raw = (
+                    item.get("candidate_tables")
+                    if item.get("candidate_tables") is not None
+                    else item.get("tables")
+                )
+            if not q:
+                continue
+            cands = _to_candidate_table_list(cands_raw)
+            out.append({"question": q, "candidate_tables": cands})
+        return out or None
+
+    def _extract_items_object_candidates(text: str) -> List[str]:
+        out: List[str] = []
+        # Most common case: prose around a valid items payload.
+        m = re.search(r"\{\s*\"items\"\s*:\s*\[[\s\S]*?\]\s*\}", text)
+        if m:
+            out.append(m.group(0))
+        # Broader recovery for alternate key names.
+        m2 = re.search(r"\{\s*\"(?:items|subquestions|sub_questions)\"\s*:\s*\[[\s\S]*?\]\s*\}", text)
+        if m2:
+            out.append(m2.group(0))
+        # Last resort: top-level array of item dicts.
+        m3 = re.search(r"\[[\s\S]*\]", text)
+        if m3:
+            out.append(m3.group(0))
+        # Preserve order, remove duplicates.
+        seen: Set[str] = set()
+        uniq: List[str] = []
+        for x in out:
+            if x in seen:
+                continue
+            seen.add(x)
+            uniq.append(x)
+        return uniq
+
+    candidates: List[str] = [_canon_json_text(s)]
+    candidates.extend(_canon_json_text(x) for x in _extract_items_object_candidates(s))
+    for candidate in candidates:
+        if not candidate:
+            continue
+        try:
+            parsed = _coerce_items_payload(json.loads(candidate))
+            if parsed:
+                return parsed
+        except Exception:
+            continue
+    return None
+
+
+def _normalize_candidate_tables(
+    candidate_tables: List[str],
+    dpr_table_uids: List[str],
+    *,
+    max_tables: int = 3,
+) -> List[str]:
+    allowed = set(str(x).strip() for x in (dpr_table_uids or []) if str(x).strip())
+    out: List[str] = []
+    seen: Set[str] = set()
+    for t in candidate_tables or []:
+        tt = str(t).strip()
+        if not tt or tt in seen or tt not in allowed:
+            continue
+        out.append(tt)
+        seen.add(tt)
+        if len(out) >= max_tables:
+            break
+    return out
+
+
+def _rank_candidate_tables_for_question(
+    question: str,
+    table_uids: List[str],
+    schema_string: str,
+    *,
+    max_tables: int = 3,
+) -> List[str]:
+    """
+    Heuristic fallback table assignment when the LLM omits candidate tables.
+    Scores tables by overlap between question tokens and per-table column tokens.
+    """
+    tc = _parse_schema_tables_columns(schema_string)
+    q_tokens = _normalize_question_tokens_for_overlap(question)
+    scored: List[Tuple[int, int, str]] = []
+    for idx, tid in enumerate(table_uids or []):
+        cols = tc.get(str(tid), [])
+        col_tokens: Set[str] = set()
+        for c in cols:
+            for tok in _normalize_question_tokens_for_overlap(str(c)):
+                col_tokens.add(tok)
+        overlap = len(q_tokens & col_tokens)
+        table_id_bonus = 2 if str(tid).lower() in (question or "").lower() else 0
+        scored.append((overlap + table_id_bonus, -idx, str(tid)))
+    scored.sort(reverse=True)
+    chosen = [tid for score, _neg_idx, tid in scored if score > 0][:max_tables]
+    return chosen
+
+
+def _build_subset_schema_string(schema_string: str, candidate_tables: List[str]) -> str:
+    tc = _parse_schema_tables_columns(schema_string)
+    lines: List[str] = []
+    for tid in candidate_tables:
+        cols = tc.get(str(tid), [])
+        if not cols:
+            continue
+        # Type details are only for prompting/validation readability; exact SQLite types are not required here.
+        cols_txt = ", ".join(f"{c} (TEXT)" for c in cols)
+        lines.append(f"Table: {tid}, Columns: {cols_txt}")
+    return "\n".join(lines).strip()
+
+
+def _filter_samples_string_by_tables(samples_string: str, candidate_tables: List[str]) -> str:
+    if not samples_string or not candidate_tables:
+        return ""
+    wanted = set(str(t) for t in candidate_tables)
+    pattern = re.compile(
+        r"(?:^|\n\n)(TABLE\s+([A-Za-z0-9_]+)\s+SAMPLE ROWS:\n[\s\S]*?)(?=\n\nTABLE\s+[A-Za-z0-9_]+\s+SAMPLE ROWS:\n|$)"
+    )
+    blocks: List[str] = []
+    for m in pattern.finditer(samples_string):
+        block = m.group(1).strip()
+        tid = m.group(2)
+        if tid in wanted:
+            blocks.append(block)
+    return "\n\n".join(blocks).strip()
+
+
 def _sanitize_subquestions(
     subqs: List[str],
     dpr_text: str,
@@ -609,7 +1218,7 @@ def _sanitize_subquestions(
     min_questions: int,
     max_questions: int,
 ) -> List[str]:
-    """Drop heading fragments and over-long blobs; refill from heuristics if needed."""
+    """Drop heading fragments and over-long blobs."""
     out: List[str] = []
     for q in subqs:
         t = str(q).strip()
@@ -622,25 +1231,72 @@ def _sanitize_subquestions(
         out.append(t)
         if len(out) >= max_questions:
             break
-    if len(out) >= min_questions:
-        return out[:max_questions]
+    return out[:max_questions]
 
-    fallback = _fallback_atomic_questions(dpr_text, table_uids, max_questions)[:max_questions]
-    if not out:
-        return fallback
 
-    # Keep any already-produced subqs, and top up with fallback (while avoiding exact duplicates).
-    merged: List[str] = []
-    seen: Set[str] = set()
-    for x in out + fallback:
-        xx = str(x).strip()
-        if not xx or xx in seen:
+def _strip_internal_table_ids_from_question(q: str) -> str:
+    """
+    Remove cluster table ids (T123) from the natural-language question.
+    Table scope belongs only in candidate_tables JSON, not in the question string.
+    """
+    s = q or ""
+    s = re.sub(r"\baccording to table\s+T\d+\b", "", s, flags=re.IGNORECASE)
+    s = re.sub(r"\bin table\s+T\d+\b", "", s, flags=re.IGNORECASE)
+    s = re.sub(r"\bfrom table\s+T\d+\b", "", s, flags=re.IGNORECASE)
+    s = re.sub(r"\btable\s+T\d+\b", "", s, flags=re.IGNORECASE)
+    s = re.sub(r"\bT\d+\b", "", s)
+    s = re.sub(r"\s+", " ", s).strip(" ,;:")
+    return s
+
+
+def _sanitize_subquestion_items(
+    items: List[Dict[str, Any]],
+    dpr_text: str,
+    table_uids: List[str],
+    min_questions: int,
+    max_questions: int,
+    schema_string: str,
+) -> List[Dict[str, Any]]:
+    """
+    Sanitize question+candidate_tables payload.
+    Guarantees each item has a non-empty question and 1..3 candidate tables from DPR tables.
+    """
+    cleaned: List[Dict[str, Any]] = []
+    seen_q: Set[str] = set()
+    too_broad_patterns = [
+        r"\bacross\s+all\s+tables\b",
+        r"\ball\s+tables\b",
+        r"\bevery\s+table\b",
+        r"\bentire\s+cluster\b",
+        r"\bscan\s+all\b",
+    ]
+    for item in items:
+        if not isinstance(item, dict):
             continue
-        merged.append(xx)
-        seen.add(xx)
-        if len(merged) >= max_questions:
+        q = str(item.get("question", "")).strip()
+        if not q or q in seen_q:
+            continue
+        q_lower = q.lower()
+        if any(re.search(p, q_lower) for p in too_broad_patterns):
+            continue
+        q = _strip_internal_table_ids_from_question(q)
+        if len(q) < 12:
+            continue
+        if len(q) > 350:
+            q = q[:350].rsplit(" ", 1)[0] + "..."
+        cands_raw = item.get("candidate_tables")
+        cands = _normalize_candidate_tables(cands_raw if isinstance(cands_raw, list) else [], table_uids, max_tables=3)
+        if not cands:
+            cands = _rank_candidate_tables_for_question(q, table_uids, schema_string, max_tables=3)
+            cands = _normalize_candidate_tables(cands, table_uids, max_tables=3)
+        if not cands:
+            continue
+        cleaned.append({"question": q, "candidate_tables": cands})
+        seen_q.add(q)
+        if len(cleaned) >= max_questions:
             break
-    return merged[:max_questions]
+
+    return cleaned[:max_questions]
 
 
 def _fallback_atomic_questions(dpr_text: str, table_uids: List[str], max_questions: int) -> List[str]:
@@ -659,10 +1315,12 @@ def _fallback_atomic_questions(dpr_text: str, table_uids: List[str], max_questio
     if len(sentences) >= 2:
         return sentences[:max_questions]
     if table_uids:
-        return [
-            f"Summarize rows and key values in table {uid} relevant to the DPR."
-            for uid in table_uids[:max_questions]
+        generics = [
+            "What is the overall span (minimum and maximum) of time or sequence columns in the cluster that are relevant to the DPR?",
+            "What are the most frequent categorical values (e.g. roles, types, or labels) in the cluster data that inform the DPR?",
+            "How do key attributes co-occur (e.g. title with year or role): what are the main combinations that support the DPR?",
         ]
+        return generics[:max_questions]
     return [t]
 
 
@@ -725,6 +1383,24 @@ def _score_subquestion(sub_question: str, known_columns: Set[str]) -> float:
         "within",
         "earliest",
         "latest",
+        "distribution",
+        "frequency",
+        "frequencies",
+        "pattern",
+        "patterns",
+        "breakdown",
+        "ranking",
+        "rankings",
+        "co-occur",
+        "cooccur",
+        "joint",
+        "distinct",
+        "categories",
+        "how many",
+        "how often",
+        "most common",
+        "proportion",
+        "share",
     ]
     constraint_score = sum(1 for kw in constraint_keywords if kw in q_lower)
 
@@ -734,6 +1410,8 @@ def _score_subquestion(sub_question: str, known_columns: Set[str]) -> float:
         generic_penalty -= 5.0
     if re.search(r"\bwhat\s+titles?\s+are\s+in\s+t\d+\b", q_lower):
         generic_penalty -= 4.0
+    if re.search(r"\bt\d+\b", q_lower):
+        generic_penalty -= 3.0
     if "summarize rows" in q_lower:
         generic_penalty -= 2.0
     if "relevant to the dpr" in q_lower:
@@ -804,6 +1482,26 @@ def _quality_select_subquestions(
     return selected[:max_questions]
 
 
+def _quality_select_subquestion_items(
+    items: List[Dict[str, Any]],
+    schema_string: str,
+    max_questions: int,
+) -> List[Dict[str, Any]]:
+    qs = [str(x.get("question", "")).strip() for x in items if isinstance(x, dict) and str(x.get("question", "")).strip()]
+    if not qs:
+        return []
+    selected_qs = _quality_select_subquestions(qs, schema_string=schema_string, max_questions=max_questions)
+    selected_set = set(selected_qs)
+    out: List[Dict[str, Any]] = []
+    for item in items:
+        q = str(item.get("question", "")).strip() if isinstance(item, dict) else ""
+        if q in selected_set and q:
+            out.append(item)
+        if len(out) >= max_questions:
+            break
+    return out
+
+
 def generate_subquestions(
     client,
     model: str,
@@ -834,7 +1532,7 @@ Return ONLY valid JSON with exactly this shape (no markdown, no code fences, no 
 Requirements:
 - Put between {min_questions} and {max_questions} strings in "questions".
 - Each string must be ONE short sentence only (under 35 words if needed for constraints).
-- **Analytical intent:** Each question must preserve the DPR's substantive goals (time windows, metrics, comparisons, entities) **when** those can be expressed using columns that exist in the schema. Do NOT replace a complex DPR with lazy inventory questions like "What titles are in T1?" unless the DPR is only about listing titles.
+- **Analytical intent:** Each question must preserve the DPR's substantive goals (time windows, metrics, comparisons, entities) **when** those can be expressed using columns that exist in the schema. Do NOT replace a complex DPR with lazy inventory questions.
 - **Schema truth:** Only reference filters or dimensions that appear in the allowed columns for at least one cluster table. Before mentioning Year/Date/Rank/Revenue etc., verify that column exists in the list below for the table you have in mind.
 - **Data gaps:** If the DPR demands a concept no column supports (e.g. year filter but a table has no year column), ask a **specific** alternative: e.g. "What range of Year values appears in T1?" or "Which revenue-related columns exist in T8 and sample values?"—not a generic "list everything".
 - Cluster table ids (for scoping): {tables_line}
@@ -856,46 +1554,132 @@ DPR:
             messages=[{"role": "user", "content": prompt}],
             temperature=0.1,
             max_tokens=512,
+            call_site="generate_subquestions",
         )
         raw = (resp.choices[0].message.content or "").strip()
         subqs = _parse_subquestions_json(raw)
 
         if not subqs:
-            subqs = _fallback_atomic_questions(dpr_text, table_uids, max_questions)
-
-        if len(subqs) == 1:
-            one = subqs[0].replace("\n", " ").strip()
-            dpr_norm = (dpr_text or "").replace("\n", " ").strip()
-            if len(dpr_norm) > 80 and len(one) > 0.85 * len(dpr_norm):
-                subqs = _fallback_atomic_questions(dpr_text, table_uids, max_questions)
-
-        subqs = subqs[:max_questions]
-        if len(subqs) < min_questions and dpr_text:
-            fallback = _fallback_atomic_questions(dpr_text, table_uids, max_questions)[:max_questions]
-            # Keep any already-produced subqs, and top up with fallback.
-            merged: List[str] = []
-            seen: Set[str] = set()
-            for x in subqs + fallback:
-                xx = str(x).strip()
-                if not xx or xx in seen:
-                    continue
-                merged.append(xx)
-                seen.add(xx)
-                if len(merged) >= max_questions:
-                    break
-            subqs = merged[:max_questions]
-
-        return _sanitize_subquestions(subqs, dpr_text, table_uids, min_questions, max_questions)
+            raise RuntimeError("LLM did not return valid sub-question JSON.")
+        subqs = _sanitize_subquestions(subqs[:max_questions], dpr_text, table_uids, min_questions, max_questions)
+        if len(subqs) < min_questions:
+            raise RuntimeError(
+                f"Sub-question generation returned {len(subqs)} item(s); required at least {min_questions}."
+            )
+        return subqs
     except TokensPerDayExhaustedError:
         raise
-    except Exception:
-        return _sanitize_subquestions(
-            _fallback_atomic_questions(dpr_text, table_uids, max_questions)[:max_questions],
+    except Exception as e:
+        raise RuntimeError(f"Sub-question generation failed: {e}") from e
+
+
+def generate_subquestion_items(
+    client,
+    model: str,
+    dpr_text: str,
+    table_uids: Optional[List[str]] = None,
+    min_questions: int = 2,
+    max_questions: int = 3,
+    schema_string: str = "",
+    cluster_samples_hint: str = "",
+) -> List[Dict[str, Any]]:
+    """
+    Decompose DPR into local sub-questions and explicit candidate tables.
+    Each item is answerable from 1..3 tables from DPR ground-truth table_uids.
+
+    Data alignment: Stage-1 table headers are normalized to SQLite-safe column names
+    in schema_string (and in the in-memory DB). Sub-questions are natural language;
+    SQL generation uses the schema and sample rows — one consistent representation per cluster.
+    """
+    if min_questions < 1:
+        min_questions = 1
+    if max_questions < min_questions:
+        max_questions = min_questions
+
+    table_uids = list(table_uids or [])
+    tables_line = ", ".join(table_uids) if table_uids else "(not specified)"
+    allowed = _allowed_columns_text(schema_string) if schema_string else "(not provided)"
+    schema_compact = _truncate_for_llm(schema_string, 6000) if schema_string else ""
+    samples_block = (
+        _truncate_for_llm(cluster_samples_hint, 4500)
+        if (cluster_samples_hint or "").strip()
+        else "(no row samples — phrase questions without invented filter literals; prefer ranges/distributions discoverable from columns.)"
+    )
+
+    prompt = f"""You decompose a **data product request (DPR)** into {min_questions}–{max_questions} **complementary** analytical sub-questions for tabular evidence extraction.
+
+Return ONLY valid JSON with exactly this shape (no markdown, no code fences, no other keys):
+{{"items":[{{"question":"...","candidate_tables":["T1"]}},{{"question":"...","candidate_tables":["T2","T3"]}}]}}
+
+## Global rules (any DPR / any domain)
+
+1) **Question text (natural language only)**  
+   - Write each "question" as plain English **for an analyst**, not for SQL.  
+   - **Never** put table ids like T1, T1397, or the phrase "table T…" inside "question".  
+   - Table scope belongs **only** in "candidate_tables".
+
+2) **Joint coverage of the DPR**  
+   - The items **together** should address **different facets** of the same DPR (e.g. time span / key dimensions / comparisons / distributions), not three unrelated one-off probes.  
+   - Each item should state **which slice of the DPR** it supports (e.g. "…to describe career timing…", "…to compare roles across productions…") in generic terms — **without** naming T-ids.
+
+3) **candidate_tables**  
+   - Must be a **subset** of: {tables_line}  
+   - Length **1–3**. Prefer **1** or **2** tables.  
+   - Use **3 tables only** if two of them clearly share **at least one identical column name** with the third (or each other) in the schema below, so a join is justified. Otherwise stay at 1–2.
+
+4) **Schema truth — no invented specifics**  
+   - Only mention **concepts** that exist as columns in the allowed list for the tables you put in candidate_tables.  
+   - **Do not** bake in specific years, network names, country strings, dollar amounts, or other literals in the question **unless** the same literal clearly appears in the "Example rows" block below.  
+   - If the DPR implies a filter but samples do not show values, phrase the question in a **discovery-safe** way (e.g. "What is the range of years in …", "What distinct categories appear for …") using **column meanings**, not guessed values.
+
+5) **No cluster-wide scans**  
+   - Avoid "all tables", "every table", "scan the cluster". Each item is local to its candidate_tables.
+
+6) **Answerability**  
+   - Each question must be **fully answerable** using **only** its candidate_tables and their columns. If the DPR is too broad for one slice, **narrow the wording** to match the data, not the other way around.
+
+7) **Analytic job (not vague listing)**  
+   - Each item must encode a **clear analytic task** an analyst could run on those tables, e.g.: value **range** or span (MIN/MAX / extent), **distribution** or frequency of categories, **co-occurrence** of key fields, **top‑K** or ranking, **comparison** facet (e.g. how two dimensions line up), or **trend‑like** summary along a time column — using only columns that exist.  
+   - Avoid useless questions that only ask to "list rows" or "show all" without an analytic goal; prefer questions that yield **summaries** supporting the DPR.  
+   - Across items, **vary the job type** (do not ask three near‑duplicate counts on the same angle).
+
+Allowed SQL column names per table (authoritative):
+{allowed}
+
+Schema (cluster tables, truncated if long):
+{schema_compact}
+
+Example rows from this cluster (use only to justify concrete wording; otherwise avoid literals):
+{samples_block}
+
+DPR:
+\"\"\"{_truncate_for_llm(dpr_text)}\"\"\""""
+
+    try:
+        resp = _chat_with_retry(
+            client,
+            model=model,
+            messages=[{"role": "user", "content": prompt}],
+            temperature=0.1,
+            max_tokens=900,
+            call_site="generate_subquestion_items",
+        )
+        raw = (resp.choices[0].message.content or "").strip()
+        items = _parse_subquestion_items_json(raw) or []
+        if not items:
+            raise RuntimeError("LLM did not return valid sub-question items JSON.")
+        return _sanitize_subquestion_items(
+            items,
             dpr_text,
             table_uids,
             min_questions,
             max_questions,
+            schema_string,
         )
+    except TokensPerDayExhaustedError:
+        raise
+    except Exception as e:
+        raise RuntimeError(f"Sub-question generation failed: {e}") from e
 
 
 def generate_sql(
@@ -913,7 +1697,7 @@ def generate_sql(
     """
     allowed_cols = _allowed_columns_text(schema_string)
 
-    prompt = f"""You are a SQLite SQL expert. Generate exactly one SELECT query that answers the question using ONLY the tables and columns listed in the schema. Use the exact table and column names from the schema.
+    prompt = f"""You are a {SQL_DIALECT.upper()} SQL expert. Generate exactly one SELECT query that answers the question using ONLY the tables and columns listed in the schema. Use the exact table and column names from the schema.
 
 Schema:
 {schema_string}
@@ -944,6 +1728,15 @@ Rules:
 - Use LIMIT when appropriate to avoid huge result sets.
 - SQLite identifiers: use the exact spellings from the schema (snake_case). If a name had spaces it is already aliased—do not invent new names.
 
+- **Analytic depth (match the sub-question):**  
+  - If the question asks about **patterns, distributions, frequencies, counts, breakdowns, or "how often"** → use `GROUP BY` with `COUNT(*)` (and `ORDER BY` / `LIMIT` for top categories).  
+  - If it asks **what values exist / categories** → `SELECT DISTINCT` or `GROUP BY` on those columns.  
+  - If it asks **range, span, earliest/latest, min/max** → `MIN`/`MAX` or grouped min/max on relevant columns.  
+  - If it asks **ranking, top, highest, most common** → `ORDER BY` with `LIMIT`.  
+  - If it asks **co-occurrence or joint patterns** of two or more attributes → `GROUP BY` those columns with `COUNT(*)`.  
+  - Do **not** return a bare wide `SELECT col1, col2, ...` of many raw rows when the question calls for a **summary, pattern, or aggregate** — unless the question explicitly asks for raw detail rows.  
+  - Keep results readable: prefer a **small** result set of meaningful aggregates over dumping the full table.
+
 SQL:"""
 
     resp = _chat_with_retry(
@@ -951,7 +1744,8 @@ SQL:"""
         model=model,
         messages=[{"role": "user", "content": prompt}],
         temperature=0.1,
-        max_tokens=384,
+        max_tokens=512,
+        call_site="generate_sql",
     )
     raw = (resp.choices[0].message.content or "").strip()
     sql = _extract_sql_candidate(raw)
@@ -1009,7 +1803,7 @@ def refine_sql_with_error(
     exec_trace = _format_refinement_execution_trace(attempts_log)
     trace_section = f"{exec_trace}\n" if exec_trace else ""
 
-    prompt = f"""You are a SQL expert working in an iterative, self-correcting loop.
+    prompt = f"""You are a SQL expert working in an iterative, self-correcting loop for {SQL_DIALECT.upper()}.
 
 Your task is to REVISE the previous SQLite query so that it better answers the question,
 using ONLY the tables and columns listed in the schema. Use the exact table and column names.
@@ -1045,6 +1839,7 @@ Important constraints:
 - Avoid speculative fuzzy joins (`ON ... LIKE ...`); prefer a single table unless there is a clear relational key.
 - Prefer robust joins and reasonable limits.
 - After empty results, prefer discovery (MIN/MAX of time columns) or LIKE-based filters before giving up.
+- **Analytic depth:** If the question asks for distributions, patterns, counts, rankings, or comparisons, the revised SQL should use `GROUP BY`, aggregates (`COUNT`, `MIN`, `MAX`, `SUM`, `AVG` as appropriate), `DISTINCT` or `ORDER BY … LIMIT` — not a trivial unaggregated row dump unless the question explicitly asks for raw rows.
 
 Return ONLY the revised SQL statement starting with SELECT or WITH ... AS (. No English prose.
 """
@@ -1054,7 +1849,8 @@ Return ONLY the revised SQL statement starting with SELECT or WITH ... AS (. No 
         model=model,
         messages=[{"role": "user", "content": prompt}],
         temperature=0.3,
-        max_tokens=384,
+        max_tokens=512,
+        call_site="refine_sql_with_error",
     )
     raw = (resp.choices[0].message.content or "").strip()
     sql = _extract_sql_candidate(raw)
@@ -1167,6 +1963,7 @@ JSON:"""
             messages=[{"role": "user", "content": prompt}],
             temperature=0.1,
             max_tokens=160,
+            call_site="_llm_route_sql_proposal_action",
         )
         raw = (resp.choices[0].message.content or "").strip()
         obj = _parse_json_object_from_llm(raw) or {}
@@ -1178,6 +1975,71 @@ JSON:"""
     except Exception:
         pass
     return "refine_sql"
+
+
+def _llm_make_sql_plan(
+    client,
+    model: str,
+    *,
+    question: str,
+    schema_string: str,
+    samples_string: str,
+    reduced_map: Dict[str, List[str]],
+) -> Optional[Dict[str, Any]]:
+    """
+    Constrained planning step: LLM emits a small JSON plan, not full SQL.
+    The system then deterministically synthesizes SQL from the plan.
+    """
+    allowed_cols = _allowed_columns_text(schema_string)
+    tables = list(reduced_map.keys())
+    prompt = f"""You are planning a {SQL_DIALECT.upper()} query. Do NOT write SQL.
+
+Return ONLY valid JSON with this shape (no markdown, no code fences):
+{{
+  "table": "T123",
+  "select": ["colA", "colB"],
+  "group_by": ["colA"],
+  "aggregations": [{{"fn":"count"|"min"|"max"|"sum"|"avg","col":"*"|"colX","as":"alias_optional"}}],
+  "where": [{{"col":"colX","op":"="|"!="|"<"|"<="|">"|">="|"like","val":"literal_or_number"}}],
+  "order_by": [{{"col":"colA_or_alias","dir":"asc"|"desc"}}],
+  "limit": 1-200
+}}
+
+Constraints:
+- table MUST be one of: {tables}
+- You MUST use ONLY columns listed in Allowed columns per table below.
+- Prefer an aggregate/grouped plan when the question asks for patterns, distributions, counts, rankings, comparisons, or ranges.
+- Keep it simple: single-table only. No joins. No unions.
+- WHERE literals: only use values that appear in the Example rows below; otherwise omit the literal and prefer discovery (MIN/MAX, DISTINCT, GROUP BY).
+
+Schema:
+{schema_string}
+
+Allowed columns per table:
+{allowed_cols}
+
+Example rows:
+{samples_string if samples_string else "(no samples available)"}
+
+Question:
+\"\"\"{_truncate_for_llm(question, 1800)}\"\"\"
+
+JSON:"""
+    try:
+        resp = _chat_with_retry(
+            client,
+            model=model,
+            messages=[{"role": "user", "content": prompt}],
+            temperature=0.1,
+            max_tokens=260,
+            call_site="_llm_make_sql_plan",
+        )
+        raw = (resp.choices[0].message.content or "").strip()
+        return _parse_json_object_from_llm(raw)
+    except TokensPerDayExhaustedError:
+        raise
+    except Exception:
+        return None
 
 
 def summarize_subquestion_result(
@@ -1237,6 +2099,7 @@ Output ONLY those sentences. No planning, no reasoning, no tags, no "Okay" pream
             messages=[{"role": "user", "content": prompt}],
             temperature=0.2,
             max_tokens=220,
+            call_site="summarize_subquestion_result",
         )
         raw = (resp.choices[0].message.content or "").strip()
         return _clean_llm_prose_response(raw)
@@ -1279,6 +2142,7 @@ Output ONLY that paragraph. No reasoning blocks, tags, or meta-commentary.
             messages=[{"role": "user", "content": prompt}],
             temperature=0.2,
             max_tokens=320,
+            call_site="generate_final_summary",
         )
         raw = (resp.choices[0].message.content or "").strip()
         return _clean_llm_prose_response(raw)
@@ -1622,9 +2486,14 @@ class SQLLoopState(TypedDict, total=False):
 
 
 def _should_retry_sql_attempt(sql: Optional[str], ok: bool, row_count: int, err: Optional[str]) -> bool:
+    err_l = (err or "").strip().lower()
+    truncation_or_parser_error = ("incomplete input" in err_l) or ("unrecognized token" in err_l)
     return bool(
+        ((not ok) and bool(err))
+        or
         _is_schema_error(err)
         or _is_execution_timeout_error(err)
+        or truncation_or_parser_error
         or _is_cartesian_sql(sql)
         or _is_speculative_join(sql)
         or _uses_unsafe_text_metric_aggregate(sql)
@@ -1643,6 +2512,15 @@ def _execute_sql_candidate(
 ) -> Tuple[bool, List[Dict[str, Any]], Optional[str], int]:
     if not sql:
         return False, [], "Empty SQL candidate.", 0
+    ro_ok, ro_err = _is_readonly_select_sql(sql)
+    if not ro_ok:
+        return False, [], ro_err or "Only read-only SELECT SQL is allowed.", 0
+    ast_err = _ast_validate_sql(sql)
+    if ast_err:
+        return False, [], ast_err, 0
+    too_complex = _sql_too_complex(sql)
+    if too_complex:
+        return False, [], f"Complexity validation: {too_complex}", 0
     if _is_cartesian_sql(sql):
         return False, [], "Detected disallowed cartesian join pattern (e.g., ON 1=1 or CROSS JOIN).", 0
     if _is_speculative_join(sql):
@@ -1661,8 +2539,35 @@ def _execute_sql_candidate(
         )
     schema_val_err = _validate_sql_against_schema(sql, schema_string)
     if schema_val_err:
+        repaired = _deterministic_repair_sql(sql, schema_string, schema_val_err)
+        if repaired:
+            ast_err2 = _ast_validate_sql(repaired)
+            too_complex2 = _sql_too_complex(repaired)
+            if not ast_err2 and not too_complex2:
+                schema_val_err2 = _validate_sql_against_schema(repaired, schema_string)
+                if not schema_val_err2:
+                    ok2, preview2, err2, row_count2 = execute_and_validate(
+                        cursor, repaired, require_non_empty=require_non_empty
+                    )
+                    if ok2:
+                        return ok2, preview2, err2, row_count2
         return False, [], schema_val_err, 0
-    return execute_and_validate(cursor, sql, require_non_empty=require_non_empty)
+    ok, preview, err, row_count = execute_and_validate(cursor, sql, require_non_empty=require_non_empty)
+    if ok:
+        return ok, preview, err, row_count
+    repaired = _deterministic_repair_sql(sql, schema_string, err)
+    if repaired:
+        ast_err2 = _ast_validate_sql(repaired)
+        too_complex2 = _sql_too_complex(repaired)
+        if not ast_err2 and not too_complex2:
+            schema_val_err2 = _validate_sql_against_schema(repaired, schema_string)
+            if not schema_val_err2:
+                ok2, preview2, err2, row_count2 = execute_and_validate(
+                    cursor, repaired, require_non_empty=require_non_empty
+                )
+                if ok2:
+                    return ok2, preview2, err2, row_count2
+    return ok, preview, err, row_count
 
 
 def tool_execute_sql(
@@ -1770,8 +2675,31 @@ def _run_subquestion_sql_loop_langgraph(
         err_prev = state.get("last_error")
 
         if attempt_idx == 0 or not sql_prev:
-            sql_new = generate_sql(client, model, sub_q, schema_string, samples_string=samples_string)
-            return {"last_sql": sql_new}
+            # Deterministic schema retrieval: do NOT expose full cluster schema.
+            reduced_schema, reduced_map = retrieve_relevant_schema(
+                question=sub_q,
+                schema_string=schema_string,
+                candidate_tables=table_uids,
+            )
+            reduced_samples = samples_string
+
+            # Constrained plan → deterministic SQL.
+            plan = _llm_make_sql_plan(
+                client,
+                model,
+                question=sub_q,
+                schema_string=reduced_schema,
+                samples_string=reduced_samples,
+                reduced_map=reduced_map,
+            )
+            sql_new = _build_sql_from_plan(plan or {}, reduced_map) if plan else None
+            if not sql_new:
+                sql_new = generate_sql(client, model, sub_q, reduced_schema, samples_string=reduced_samples)
+            too_complex = _sql_too_complex(sql_new)
+            if too_complex:
+                # Force a safer fallback: minimal single-table query from reduced schema.
+                sql_new = _fallback_sql_from_schema(reduced_schema)
+            return {"last_sql": sql_new, "schema_string": reduced_schema, "samples_string": reduced_samples}
 
         empty_result = bool(state.get("empty_result", False))
         refine_strategy = str(state.get("refine_strategy", "discovery") or "discovery")
@@ -1801,31 +2729,34 @@ def _run_subquestion_sql_loop_langgraph(
                 client=client,
                 model=model,
                 question=sub_q,
-                schema_string=schema_string,
-                samples_string=samples_string,
+                schema_string=str(state.get("schema_string") or schema_string),
+                samples_string=str(state.get("samples_string") or samples_string),
             )
         else:
             sql_new = tool_refine_sql(
                 client=client,
                 model=model,
                 question=sub_q,
-                schema_string=schema_string,
+                schema_string=str(state.get("schema_string") or schema_string),
                 previous_sql=sql_prev or "",
                 error_message=err_prev,
                 empty_result=empty_result,
-                samples_string=samples_string,
+                samples_string=str(state.get("samples_string") or samples_string),
                 refine_strategy=refine_strategy,
                 excluded_tables=excluded_tables_set,
                 alternate_table_hint=alternate_table_hint,
                 attempts_log=log,
             )
+        too_complex = _sql_too_complex(sql_new)
+        if too_complex:
+            sql_new = _fallback_sql_from_schema(str(state.get("schema_string") or schema_string))
         return {"last_sql": sql_new}
 
     def execute_sql_node(state: SQLLoopState) -> SQLLoopState:
         sql_now = state.get("last_sql")
         ok, preview, err, row_count = tool_execute_sql(
             cursor=cursor,
-            schema_string=schema_string,
+            schema_string=str(state.get("schema_string") or schema_string),
             sql=sql_now,
             require_non_empty=require_non_empty,
         )
@@ -1970,6 +2901,12 @@ def _sql_safe_identifier(name: str) -> str:
     return s
 
 
+def _sql_quote_identifier(name: str) -> str:
+    """Return a SQLite-safe quoted identifier."""
+    s = str(name or "")
+    return '"' + s.replace('"', '""') + '"'
+
+
 def _build_cluster_sqlite_from_table_metadata(
     table_metas: Dict[str, Any]
 ) -> Tuple[sqlite3.Connection, sqlite3.Cursor, str, Dict[str, Dict[str, str]]]:
@@ -1985,6 +2922,25 @@ def _build_cluster_sqlite_from_table_metadata(
 
     schema_lines: List[str] = []
     mapping: Dict[str, Dict[str, str]] = {}
+
+    def _to_sqlite_scalar(v: Any) -> Any:
+        """Normalize nested/list-like cell payloads into SQLite-bindable scalars."""
+        if v is None:
+            return None
+        if isinstance(v, (str, int, float)):
+            return v
+        if isinstance(v, list):
+            if not v:
+                return None
+            first = v[0]
+            if isinstance(first, (str, int, float)) or first is None:
+                return first
+            return json.dumps(v, ensure_ascii=False)
+        if isinstance(v, dict):
+            if "value" in v and isinstance(v.get("value"), (str, int, float, type(None))):
+                return v.get("value")
+            return json.dumps(v, ensure_ascii=False)
+        return str(v)
 
     for table_id, meta in table_metas.items():
         cols = meta.get("columns") or []
@@ -2018,7 +2974,7 @@ def _build_cluster_sqlite_from_table_metadata(
                 col_type = "REAL"
             else:
                 col_type = "TEXT"
-            col_defs.append(f"{safe} {col_type}")
+            col_defs.append(f"{_sql_quote_identifier(safe)} {col_type}")
             schema_cols.append(f"{safe} ({col_type})")
 
         mapping[str(table_id)] = col_map
@@ -2026,8 +2982,9 @@ def _build_cluster_sqlite_from_table_metadata(
             col_defs = ["col TEXT"]
             schema_cols = ["col (TEXT)"]
 
-        cursor.execute(f"DROP TABLE IF EXISTS {table_id}")
-        cursor.execute(f"CREATE TABLE {table_id} ({', '.join(col_defs)})")
+        table_sql = _sql_quote_identifier(str(table_id))
+        cursor.execute(f"DROP TABLE IF EXISTS {table_sql}")
+        cursor.execute(f"CREATE TABLE {table_sql} ({', '.join(col_defs)})")
 
         # Small semantics hint for a common failure mode.
         note = ""
@@ -2062,18 +3019,35 @@ def _build_cluster_sqlite_from_table_metadata(
                         if isinstance(cell, dict):
                             row_obj[str(col_name)] = cell.get("value")
                     logical_rows.append(row_obj)
+            # Case 3: row is a list of cells; each cell can be [value, links...] or scalar.
+            # Common in HybridQA exports where each row is already grouped.
+            elif isinstance(sample, list) and cols:
+                for r in rows_meta:
+                    if not isinstance(r, list):
+                        continue
+                    row_obj: Dict[str, Any] = {}
+                    for col_name, cell in zip(cols, r):
+                        value: Any = None
+                        if isinstance(cell, list):
+                            value = cell[0] if cell else None
+                        elif isinstance(cell, dict):
+                            value = cell.get("value")
+                        else:
+                            value = cell
+                        row_obj[str(col_name)] = value
+                    logical_rows.append(row_obj)
 
         if logical_rows:
             safe_cols = [col_map[str(c)] for c in cols]
             placeholders = ", ".join(["?"] * len(safe_cols))
-            col_list_sql = ", ".join(safe_cols)
-            insert_sql = f"INSERT INTO {table_id} ({col_list_sql}) VALUES ({placeholders})"
+            col_list_sql = ", ".join(_sql_quote_identifier(c) for c in safe_cols)
+            insert_sql = f"INSERT INTO {table_sql} ({col_list_sql}) VALUES ({placeholders})"
             # Performance: avoid per-row execute() overhead for large tables.
             # Chunked executemany keeps memory bounded while still speeding up inserts.
             batch_values: List[List[Any]] = []
             batch_size = 500
             for r in logical_rows:
-                values = [r.get(str(c)) for c in cols]
+                values = [_to_sqlite_scalar(r.get(str(c))) for c in cols]
                 batch_values.append(values)
                 if len(batch_values) >= batch_size:
                     cursor.executemany(insert_sql, batch_values)
@@ -2117,19 +3091,72 @@ def _load_tables_meta(path: str) -> Dict[str, Any]:
     raise RuntimeError(f"Unsupported tables meta format at {path!r}. Expected dict or directory of JSON files.")
 
 
+def _load_one_table_meta_json(root_dir: str, table_uid: str) -> Optional[Dict[str, Any]]:
+    """Load a single `Txxx.json` from a tables_clean directory."""
+    fpath = os.path.join(root_dir, f"{table_uid}.json")
+    if not os.path.isfile(fpath):
+        return None
+    try:
+        with open(fpath, "r", encoding="utf-8") as f:
+            meta = json.load(f)
+        if isinstance(meta, dict):
+            return meta
+    except Exception:
+        pass
+    return None
+
+
+def _ensure_cluster_tables_in_cache(
+    *,
+    tables_meta_root: str,
+    table_uids: List[str],
+    cache: Dict[str, Any],
+) -> None:
+    """
+    For a `tables_clean/` directory, load only the JSON files needed for this DPR.
+    Avoids reading ~10k table files at startup (very slow on NFS; looks like a hang).
+    """
+    root = os.path.abspath(tables_meta_root)
+    if not os.path.isdir(root):
+        return
+    for tid in table_uids:
+        tid_s = str(tid).strip()
+        if not tid_s or tid_s in cache:
+            continue
+        meta = _load_one_table_meta_json(root, tid_s)
+        if meta is None:
+            continue
+        key = str(meta.get("table_id") or tid_s)
+        cache[key] = meta
+
+
 def _infer_tables_json(stage2_output_path: str) -> Optional[str]:
     """
-    Resolve table metadata without --tables-meta.
+    Resolve table metadata without ``--tables-meta``.
 
-    Prefers ``data/stage1_outputs/tables_clean`` (one JSON per table, full rows)
-    at the repo root, then other common layouts.
+    Order: ``STAGE3_TABLES_CLEAN`` env, ``stage-1/tables_clean`` in this repo,
+    Aarti sibling ``tables_clean``, then other common layouts.
     """
+    env_path = (os.environ.get("STAGE3_TABLES_CLEAN") or "").strip()
+    if env_path:
+        try:
+            ep = Path(os.path.expanduser(env_path)).resolve()
+            if ep.exists():
+                return str(ep)
+        except OSError:
+            pass
+
     stage2 = Path(stage2_output_path).resolve()
-    repo_root = Path(__file__).resolve().parents[2]
+    # stage-3/pipelinenew_query_copy.py → repo root is parents[1] (dpr-discovery).
+    repo_root = Path(__file__).resolve().parents[1]
     d = stage2.parent
     parent = d.parent
+    repo_clean = repo_root / "stage-1" / "tables_clean"
+    aarti_clean = repo_root.parent / "Aarti(online version)" / "stage-1" / "tables_clean"
 
     candidates: List[Path] = [
+        repo_clean,
+        aarti_clean,
         repo_root / "data" / "stage1_outputs" / "tables_clean",
         repo_root / "data" / "stage1" / "tables_clean",
         parent / "stage1_outputs" / "tables_clean",
@@ -2216,18 +3243,77 @@ def run_stage3_pipeline(
         else:
             dprs_slice = payload[start_idx:]
             dprs_list = dprs_slice[: int(limit)] if limit is not None else dprs_slice
+        preserved_prefix: List[Dict[str, Any]] = []
+        if start_idx > 0:
+            out_path = Path(output_path)
+            if out_path.is_file():
+                try:
+                    with open(out_path, "r", encoding="utf-8") as rf:
+                        existing_payload = json.load(rf)
+                    if isinstance(existing_payload, list):
+                        preserved_prefix = [
+                            x for x in existing_payload[:start_idx] if isinstance(x, dict)
+                        ]
+                        if len(preserved_prefix) < start_idx:
+                            print(
+                                f"[stage3] Resume notice: existing output has only {len(preserved_prefix)} "
+                                f"valid row(s) before offset={start_idx}; preserving available prefix only.",
+                                flush=True,
+                            )
+                    else:
+                        print(
+                            "[stage3] Resume notice: existing output is not a JSON list; "
+                            "starting fresh from offset slice.",
+                            flush=True,
+                        )
+                except Exception as e:
+                    print(
+                        f"[stage3] Resume notice: could not read existing output for prefix preservation: {e}",
+                        flush=True,
+                    )
+            else:
+                print(
+                    f"[stage3] Resume notice: output file not found at {output_path}; "
+                    "starting fresh from offset slice.",
+                    flush=True,
+                )
 
-        tables_meta_root = tables_meta_path or _infer_tables_json(input_path)
+        tables_meta_root: Optional[str] = None
+        if tables_meta_path:
+            p_meta = os.path.abspath(os.path.expanduser(tables_meta_path))
+            if os.path.isfile(p_meta) or os.path.isdir(p_meta):
+                tables_meta_root = p_meta
+            else:
+                print(
+                    f"[stage3] Warning: --tables-meta path not found: {p_meta}; "
+                    "falling back to STAGE3_TABLES_CLEAN / Aarti tables_clean inference.",
+                    flush=True,
+                )
+        if not tables_meta_root:
+            tables_meta_root = _infer_tables_json(input_path)
         if not tables_meta_root:
             raise RuntimeError(
-                "Could not infer table metadata. Pass --tables-meta <path/to/tables.json or tables_clean dir>."
+                "Could not infer table metadata. Set STAGE3_TABLES_CLEAN or pass "
+                "--tables-meta <path/to/tables.json or tables_clean dir> "
+                f"(expected Aarti dump: …/Aarti(online version)/stage-1/tables_clean)."
             )
 
-        tables_meta_all = _load_tables_meta(tables_meta_root)
-        print(
-            f"Using LLM: {model} | tables_meta: {tables_meta_root} "
-            f"| loaded {len(tables_meta_all)} table JSON(s) | DPRs to run: {len(dprs_list)}"
-        )
+        tables_meta_root_abs = os.path.abspath(tables_meta_root)
+        tables_meta_cache: Dict[str, Any] = {}
+        if os.path.isdir(tables_meta_root_abs):
+            print(
+                f"Using LLM: {model} | tables_meta: {tables_meta_root} "
+                f"| table JSONs: lazy-load per DPR cluster (skip full {tables_meta_root} scan) "
+                f"| DPRs to run: {len(dprs_list)}",
+                flush=True,
+            )
+        else:
+            tables_meta_cache = _load_tables_meta(tables_meta_root)
+            print(
+                f"Using LLM: {model} | tables_meta: {tables_meta_root} "
+                f"| loaded {len(tables_meta_cache)} table entries | DPRs to run: {len(dprs_list)}",
+                flush=True,
+            )
         if not LANGGRAPH_AVAILABLE or StateGraph is None:
             raise RuntimeError(
                 "pipelinenew.py requires LangGraph for the SQL agentic loop. "
@@ -2239,7 +3325,7 @@ def run_stage3_pipeline(
             flush=True,
         )
 
-        out: List[Dict[str, Any]] = []
+        out: List[Dict[str, Any]] = list(preserved_prefix)
         n_dprs = len(dprs_list)
         for i, d in enumerate(dprs_list):
             dpr_id = d.get("dpr_id")
@@ -2256,11 +3342,18 @@ def run_stage3_pipeline(
                 flush=True,
             )
 
-            per_tables_meta = {tid: tables_meta_all.get(tid) for tid in table_uids if tables_meta_all.get(tid)}
+            if os.path.isdir(tables_meta_root_abs):
+                _ensure_cluster_tables_in_cache(
+                    tables_meta_root=tables_meta_root,
+                    table_uids=table_uids,
+                    cache=tables_meta_cache,
+                )
+            per_tables_meta = {tid: tables_meta_cache.get(tid) for tid in table_uids if tables_meta_cache.get(tid)}
             conn, cursor, schema_string, name_mapping = _build_cluster_sqlite_from_table_metadata(per_tables_meta)
 
             # Defaults so a late LLM failure (e.g. 429) does not wipe decomposition / partial results.
             sub_questions: List[str] = []
+            subquestion_items: List[Dict[str, Any]] = []
             subquery_results: List[Dict[str, Any]] = []
             all_mini_summaries: List[str] = []
             final_summary = ""
@@ -2278,7 +3371,11 @@ def run_stage3_pipeline(
                 else:
                     min_q, max_q = 2, 3
 
-                sub_questions = generate_subquestions(
+                # Sample rows ground decomposition (same DB as SQL stage; avoids invented years/networks in sub-questions).
+                samples_string = _fetch_table_samples(cursor, table_uids, limit=LLM_SAMPLE_ROWS_PER_TABLE)
+                samples_for_decompose = samples_string
+
+                subquestion_items = generate_subquestion_items(
                     client,
                     model,
                     dpr_text,
@@ -2286,30 +3383,53 @@ def run_stage3_pipeline(
                     min_questions=min_q,
                     max_questions=max_q,
                     schema_string=schema_string,
+                    cluster_samples_hint=samples_for_decompose,
                 )
                 # Cheap rule-based scoring to reduce low-quality / generic sub-questions.
-                sub_questions = _quality_select_subquestions(sub_questions, schema_string=schema_string, max_questions=max_q)
-                if len(sub_questions) < min_q:
+                subquestion_items = _quality_select_subquestion_items(
+                    subquestion_items,
+                    schema_string=schema_string,
+                    max_questions=max_q,
+                )
+                if len(subquestion_items) < min_q:
                     # Safety fallback if the quality selector prunes too aggressively.
-                    sub_questions = _fallback_atomic_questions(dpr_text, table_uids, max_q)[:max_q]
+                    fallback_qs = _fallback_atomic_questions(dpr_text, table_uids, max_q)[:max_q]
+                    subquestion_items = _sanitize_subquestion_items(
+                        [{"question": q, "candidate_tables": []} for q in fallback_qs],
+                        dpr_text,
+                        table_uids,
+                        min_q,
+                        max_q,
+                        schema_string,
+                    )
+                sub_questions = [str(x.get("question", "")).strip() for x in subquestion_items if str(x.get("question", "")).strip()]
 
                 subquery_results = []
                 all_mini_summaries = []
 
                 any_success = False
-                first_success_preview: List[Dict[str, Any]] = []
-                first_success_row_count = 0
+                representative_preview: List[Dict[str, Any]] = []
+                representative_row_count = 0
                 representative_sql: Optional[str] = None
+                representative_score: Tuple[int, int, int] = (-1, -1, -1)
                 last_error: Optional[str] = None
-
-                # Sample rows are identical for every sub-question (same cluster DB); fetch once per DPR.
-                samples_string = _fetch_table_samples(cursor, table_uids, limit=LLM_SAMPLE_ROWS_PER_TABLE)
 
                 success_subq_count = 0
 
-                for sub_idx, sub_q in enumerate(sub_questions, start=1):
+                for sub_idx, sub_item in enumerate(subquestion_items, start=1):
+                    sub_q = str(sub_item.get("question", "")).strip()
+                    scoped_tables = _normalize_candidate_tables(
+                        list(sub_item.get("candidate_tables") or []),
+                        table_uids,
+                        max_tables=3,
+                    )
+                    if not scoped_tables:
+                        scoped_tables = [table_uids[0]] if table_uids else []
+                    scoped_schema_string = _build_subset_schema_string(schema_string, scoped_tables) or schema_string
+                    scoped_samples_string = _filter_samples_string_by_tables(samples_string, scoped_tables) or samples_string
+
                     feasibility_warning = ""
-                    if _question_references_unknown_risk_columns(sub_q, schema_string):
+                    if _question_references_unknown_risk_columns(sub_q, scoped_schema_string):
                         # Soft warning only: do NOT skip. Let SQL generation/refinement try to pivot.
                         feasibility_warning = (
                             "Feasibility warning: question references risky concepts (e.g. year/date/rank) "
@@ -2326,9 +3446,9 @@ def run_stage3_pipeline(
                         model=model,
                         cursor=cursor,
                         sub_q=sub_q,
-                        schema_string=schema_string,
-                        samples_string=samples_string,
-                        table_uids=table_uids,
+                        schema_string=scoped_schema_string,
+                        samples_string=scoped_samples_string,
+                        table_uids=scoped_tables,
                         require_non_empty=require_non_empty,
                     )
 
@@ -2342,10 +3462,16 @@ def run_stage3_pipeline(
                     if best_ok:
                         any_success = True
                         success_subq_count += 1
-                        if representative_sql is None:
+                        non_null_cells = 0
+                        for row in best_preview:
+                            if isinstance(row, dict):
+                                non_null_cells += sum(1 for v in row.values() if v is not None and str(v).strip() != "")
+                        candidate_score = (non_null_cells, best_row_count, -len(attempts))
+                        if representative_sql is None or candidate_score > representative_score:
                             representative_sql = best_sql
-                            first_success_preview = best_preview
-                            first_success_row_count = best_row_count
+                            representative_preview = best_preview
+                            representative_row_count = best_row_count
+                            representative_score = candidate_score
 
                         mini_summary = summarize_subquestion_result(
                             client,
@@ -2364,6 +3490,7 @@ def run_stage3_pipeline(
                     subquery_results.append(
                         {
                             "sub_question": sub_q,
+                            "candidate_tables": scoped_tables,
                             "feasibility_warning": feasibility_warning,
                             "attempts": attempts,
                             "final_sql": best_sql,
@@ -2384,8 +3511,8 @@ def run_stage3_pipeline(
 
                 if success_subq_count >= required_successes:
                     ok = True
-                    preview = first_success_preview
-                    row_count = first_success_row_count
+                    preview = representative_preview
+                    row_count = representative_row_count
                     err = None
                     sql = representative_sql
                 else:
@@ -2422,6 +3549,7 @@ def run_stage3_pipeline(
                     flush=True,
                 )
                 _write_stage3_outputs(out, output_path, partial=True)
+                _write_stage3_token_usage(output_path)
                 raise
             except Exception as e:
                 ok = False
@@ -2483,6 +3611,7 @@ def run_stage3_pipeline(
                 time.sleep(DPR_PROCESS_DELAY_SEC)
 
         _write_stage3_outputs(out, output_path, partial=False)
+        _write_stage3_token_usage(output_path)
         return out
 
     raise RuntimeError(

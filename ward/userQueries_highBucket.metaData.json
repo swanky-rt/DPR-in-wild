@@ -1,0 +1,228 @@
+{
+  "meta": {
+    "description": "Evaluation set: 20 user queries in the HIGH DPR-coverage bucket.",
+    "coverage_bucket": "high",
+    "coverage_metric": "num_dprs_in_cluster (DPBench DPRs grouped in the Ward cluster)",
+    "bucket_definition": "11–35 DPRs per cluster (inclusive)",
+    "all_bucket_definitions": {
+      "low": "2–5 DPRs per cluster (inclusive)",
+      "medium": "6–10 DPRs per cluster (inclusive)",
+      "high": "11–35 DPRs per cluster (inclusive)"
+    },
+    "cluster_size_range_in_full_corpus": {
+      "min": 2,
+      "max": 35
+    },
+    "count_in_pool": 152,
+    "count_sampled": 20,
+    "per_bucket_target": 20,
+    "random_seed": 42,
+    "source_ward_json": "/project/pi_dagarwal_umass_edu/project_18/ashi/dpr-discovery/ward_qwen_embeddings/ward_euclidean_t_1p2143515164.json",
+    "source_queries_json": "/project/pi_dagarwal_umass_edu/project_18/ashi/dpr-discovery/ward_qwen_embeddings/user_queries_report.json",
+    "figure_reference": "analysis/figures/cluster_size_distribution_ward_euclidean_t_1p2143515164.png"
+  },
+  "sampled_cluster_ids": [
+    26,
+    46,
+    268,
+    298,
+    301,
+    302,
+    308,
+    316,
+    317,
+    323,
+    328,
+    340,
+    345,
+    378,
+    393,
+    411,
+    451,
+    485,
+    534,
+    569
+  ],
+  "evaluation_queries": [
+    {
+      "eval_index_in_bucket": 0,
+      "eval_index_global": 40,
+      "coverage_bucket": "high",
+      "cluster_id": 26,
+      "num_dprs_in_cluster": 17,
+      "user_query": "What are the most historically and culturally significant sites, buildings, and forests around the world, and how are they distributed geographically?",
+      "cluster_topic": "sites, forests, historical, cultural, locations, geographical, significance, transit, entities, distribution, buildings, state, places, architectural"
+    },
+    {
+      "eval_index_in_bucket": 1,
+      "eval_index_global": 41,
+      "coverage_bucket": "high",
+      "cluster_id": 46,
+      "num_dprs_in_cluster": 18,
+      "user_query": "What are the historical, geographic, athletic, and organizational details of colleges and universities in the U.S. and globally, including their founding dates, enrollment, affiliations, and connections to cities or regions?",
+      "cluster_topic": "institutions, athletic, enrollment, institution, founding, colleges, universities, city, conference, schools, state, religious, affiliations, name"
+    },
+    {
+      "eval_index_in_bucket": 2,
+      "eval_index_global": 42,
+      "coverage_bucket": "high",
+      "cluster_id": 268,
+      "num_dprs_in_cluster": 14,
+      "user_query": "How do geography, demographics, economics, history, and environmental factors interact to shape the characteristics and development of different regions and locations?",
+      "cluster_topic": "economic, integrates, cultural, locations, demographic, environmental, between, factors, characteristics, geographical, task, historical, conservation, gdp"
+    },
+    {
+      "eval_index_in_bucket": 3,
+      "eval_index_global": 43,
+      "coverage_bucket": "high",
+      "cluster_id": 298,
+      "num_dprs_in_cluster": 17,
+      "user_query": "What are the trends, relationships, and cultural impacts of museums, public art, historical sites, and notable artists across different regions and time periods?",
+      "cluster_topic": "art, cultural, museum, visitor, tunnel, historical, artists, operational, museums, trends, publication, locations, worldwide, vessels"
+    },
+    {
+      "eval_index_in_bucket": 4,
+      "eval_index_global": 44,
+      "coverage_bucket": "high",
+      "cluster_id": 301,
+      "num_dprs_in_cluster": 16,
+      "user_query": "What are the historical trends, achievements, and connections of notable individuals across different fields like politics, education, entertainment, and dynasties, and how have their backgrounds influenced their impact over time?",
+      "cluster_topic": "individuals, university, domains, fields, notable, patterns, achievements, historical, alumni, contributions, dynasties, integrates, succession, professional"
+    },
+    {
+      "eval_index_in_bucket": 5,
+      "eval_index_global": 45,
+      "coverage_bucket": "high",
+      "cluster_id": 302,
+      "num_dprs_in_cluster": 11,
+      "user_query": "What factors contribute to the success of contestants in beauty pageants, song contests, and competitions like Indian Idol or Project Runway, and how do demographics, hometowns, and performance trends influence their outcomes or careers?",
+      "cluster_topic": "contestants, contestant, analyze, manga, pageant, pageants, between, factors, trends, song, success, performance, teen, notable"
+    },
+    {
+      "eval_index_in_bucket": 6,
+      "eval_index_global": 46,
+      "coverage_bucket": "high",
+      "cluster_id": 308,
+      "num_dprs_in_cluster": 22,
+      "user_query": "What are the historical, geographic, and demographic details of places, people, events, and cultural landmarks across different regions and time periods?",
+      "cluster_topic": "product, name, year, city, geographic, unified, any, historical, status, all, compare, retrieve, historic, type"
+    },
+    {
+      "eval_index_in_bucket": 7,
+      "eval_index_global": 47,
+      "coverage_bucket": "high",
+      "cluster_id": 316,
+      "num_dprs_in_cluster": 15,
+      "user_query": "What are the connections between notable people, places, organizations, awards, and historical events across sports, politics, entertainment, education, and geography?",
+      "cluster_topic": "year, name, club, product, league, any, country, political, award, notable, unified, city, rank, founding"
+    },
+    {
+      "eval_index_in_bucket": 8,
+      "eval_index_global": 48,
+      "coverage_bucket": "high",
+      "cluster_id": 317,
+      "num_dprs_in_cluster": 12,
+      "user_query": "What are the names, locations, and key details of universities, sports venues, historical sites, and cultural landmarks across different regions, along with their surrounding population, geographic, and demographic context?",
+      "cluster_topic": "name, city, county, product, venue, geographic, any, population, year, state, unified, camp, demographic, capacity"
+    },
+    {
+      "eval_index_in_bucket": 9,
+      "eval_index_global": 49,
+      "coverage_bucket": "high",
+      "cluster_id": 323,
+      "num_dprs_in_cluster": 13,
+      "user_query": "What are the capacities, locations, and features of football stadiums across different leagues and how do they relate to team performance, club history, and regional demographics?",
+      "cluster_topic": "stadium, capacities, team, stadiums, league, football, teams, leagues, player, club, locations, performance, turf, data"
+    },
+    {
+      "eval_index_in_bucket": 10,
+      "eval_index_global": 50,
+      "coverage_bucket": "high",
+      "cluster_id": 328,
+      "num_dprs_in_cluster": 13,
+      "user_query": "What are the architectural styles, historical significance, and preservation trends of historic buildings and landmarks across different regions, and how do they relate to demographics and cultural heritage over time?",
+      "cluster_topic": "architectural, sites, historical, historic, site, construction, styles, landmarks, demographic, preservation, buildings, cultural, data, significance"
+    },
+    {
+      "eval_index_in_bucket": 11,
+      "eval_index_global": 51,
+      "coverage_bucket": "high",
+      "cluster_id": 340,
+      "num_dprs_in_cluster": 13,
+      "user_query": "Which music artists have had the most success across different genres, charts, and awards, and how do factors like their demographics, record labels, and release dates influence their achievements?",
+      "cluster_topic": "artist, sales, music, songs, artists, chart, singles, album, song, weeks, charts, release, selling, award"
+    },
+    {
+      "eval_index_in_bucket": 12,
+      "eval_index_global": 52,
+      "coverage_bucket": "high",
+      "cluster_id": 345,
+      "num_dprs_in_cluster": 14,
+      "user_query": "How have artists, genres, record labels, and collaborations shaped the evolution of music, influenced sales and awards, and impacted cultural trends across different eras?",
+      "cluster_topic": "music, artist, label, sales, artists, labels, jazz, album, musical, composers, genre, chart, works, record"
+    },
+    {
+      "eval_index_in_bucket": 13,
+      "eval_index_global": 53,
+      "coverage_bucket": "high",
+      "cluster_id": 378,
+      "num_dprs_in_cluster": 18,
+      "user_query": "Can you show me detailed information about films, including their titles, directors, cast, genres, box office performance, awards, release dates, and production details, along with trends in the film industry over time?",
+      "cluster_topic": "film, films, directors, director, production, cast, title, award, genre, gross, release, box, language, office"
+    },
+    {
+      "eval_index_in_bucket": 14,
+      "eval_index_global": 54,
+      "coverage_bucket": "high",
+      "cluster_id": 393,
+      "num_dprs_in_cluster": 11,
+      "user_query": "What are the roles, projects, and creative teams behind the careers of actors and actresses across film and TV, including details like release dates, settings, and collaborations?",
+      "cluster_topic": "roles, production, role, title, film, harris, release, creative, films, appearances, notes, actors, producer, setting"
+    },
+    {
+      "eval_index_in_bucket": 15,
+      "eval_index_global": 55,
+      "coverage_bucket": "high",
+      "cluster_id": 411,
+      "num_dprs_in_cluster": 17,
+      "user_query": "What are the career highlights, match outcomes, championship histories, and hall of fame inductions of professional wrestlers across different events and promotions?",
+      "cluster_topic": "wrestler, wrestling, wrestlers, match, stipulations, professional, hall, event, career, fame, championship, events, matches, promotions"
+    },
+    {
+      "eval_index_in_bucket": 16,
+      "eval_index_global": 56,
+      "coverage_bucket": "high",
+      "cluster_id": 451,
+      "num_dprs_in_cluster": 13,
+      "user_query": "What factors influence the performance and success of women cyclists and their teams in international road cycling events, and how do demographics, geography, and historical trends play a role?",
+      "cluster_topic": "cycling, road, uci, women, race, championships, cyclists, athlete, events, event, cup, team, world, performance"
+    },
+    {
+      "eval_index_in_bucket": 17,
+      "eval_index_global": 57,
+      "coverage_bucket": "high",
+      "cluster_id": 485,
+      "num_dprs_in_cluster": 12,
+      "user_query": "What factors influence the performance of athletes and teams from different countries in international sports events, and how do these vary across sports, championships, and time periods?",
+      "cluster_topic": "athletes, performance, countries, events, sports, marathon, championships, jump, analyze, data, international, factors, teams, country"
+    },
+    {
+      "eval_index_in_bucket": 18,
+      "eval_index_global": 58,
+      "coverage_bucket": "high",
+      "cluster_id": 534,
+      "num_dprs_in_cluster": 13,
+      "user_query": "Can you give me detailed information about football clubs around the world, including their cities, stadiums, founding years, achievements, and how they compare in terms of history, performance, and cultural significance?",
+      "cluster_topic": "club, stadium, clubs, name, league, city, year, football, capacity, founding, titles, any, competition, season"
+    },
+    {
+      "eval_index_in_bucket": 19,
+      "eval_index_global": 59,
+      "coverage_bucket": "high",
+      "cluster_id": 569,
+      "num_dprs_in_cluster": 13,
+      "user_query": "What factors influence athlete and team performance across different sports, events, and venues worldwide, and how do demographics, historical records, and geographic trends play a role?",
+      "cluster_topic": "event, sports, athlete, olympics, performance, team, world, events, medal, sport, demographic, winter, factors, venues"
+    }
+  ]
+}

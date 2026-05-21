@@ -1,0 +1,12 @@
+{
+  "group": "online",
+  "pipeline_module": "pipelinenew_query_copy",
+  "input_file": "/Users/amitkumar/PycharmProjects/698DS/stage-2/data/output-online-full/online_dprs_all.jsonl",
+  "output_file": "/Users/amitkumar/PycharmProjects/698DS/stage-3/data/output-online-full/online_dprs_all_stage3_output.json",
+  "rows_written": 5,
+  "tables_meta": "/Users/amitkumar/PycharmProjects/698DS/stage-1/tables_clean",
+  "pipeline_limit": null,
+  "pipeline_offset": 0,
+  "max_dprs_per_query": null,
+  "effective_input_file": "/Users/amitkumar/PycharmProjects/698DS/stage-2/data/output-online-full/online_dprs_all.jsonl"
+}

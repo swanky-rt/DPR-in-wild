@@ -1,0 +1,228 @@
+{
+  "meta": {
+    "description": "Evaluation set: 20 user queries in the LOW DPR-coverage bucket.",
+    "coverage_bucket": "low",
+    "coverage_metric": "num_dprs_in_cluster (DPBench DPRs grouped in the Ward cluster)",
+    "bucket_definition": "2–5 DPRs per cluster (inclusive)",
+    "all_bucket_definitions": {
+      "low": "2–5 DPRs per cluster (inclusive)",
+      "medium": "6–10 DPRs per cluster (inclusive)",
+      "high": "11–35 DPRs per cluster (inclusive)"
+    },
+    "cluster_size_range_in_full_corpus": {
+      "min": 2,
+      "max": 35
+    },
+    "count_in_pool": 244,
+    "count_sampled": 20,
+    "per_bucket_target": 20,
+    "random_seed": 42,
+    "source_ward_json": "/project/pi_dagarwal_umass_edu/project_18/ashi/dpr-discovery/ward_qwen_embeddings/ward_euclidean_t_1p2143515164.json",
+    "source_queries_json": "/project/pi_dagarwal_umass_edu/project_18/ashi/dpr-discovery/ward_qwen_embeddings/user_queries_report.json",
+    "figure_reference": "analysis/figures/cluster_size_distribution_ward_euclidean_t_1p2143515164.png"
+  },
+  "sampled_cluster_ids": [
+    27,
+    50,
+    85,
+    98,
+    129,
+    130,
+    131,
+    140,
+    208,
+    216,
+    257,
+    265,
+    272,
+    304,
+    337,
+    339,
+    395,
+    468,
+    470,
+    577
+  ],
+  "evaluation_queries": [
+    {
+      "eval_index_in_bucket": 0,
+      "eval_index_global": 0,
+      "coverage_bucket": "low",
+      "cluster_id": 27,
+      "num_dprs_in_cluster": 4,
+      "user_query": "What are the oldest buildings in Scotland and the most significant hoards discovered in Great Britain and Romania, including their locations, historical importance, and cultural context?",
+      "cluster_topic": "discovery, scotland, hoards, buildings, oldest, discovered, contents, significance, locations, historical, britain, great, romania, council"
+    },
+    {
+      "eval_index_in_bucket": 1,
+      "eval_index_global": 1,
+      "coverage_bucket": "low",
+      "cluster_id": 50,
+      "num_dprs_in_cluster": 4,
+      "user_query": "What are the key details and comparisons of medical and dental schools in the US, UK, and India, including their locations, founding years, university affiliations, student enrollment, research funding, and rankings?",
+      "cluster_topic": "dental, student, medical, schools, establishment, research, india, enrollment, united, institutional, funding, university, affiliated, campus"
+    },
+    {
+      "eval_index_in_bucket": 2,
+      "eval_index_global": 2,
+      "coverage_bucket": "low",
+      "cluster_id": 85,
+      "num_dprs_in_cluster": 3,
+      "user_query": "What are the historical achievements and contributions of sports teams, players, and landmarks across different leagues, competitions, and regions, including Maryland and Indiana?",
+      "cluster_topic": "champions, cup, maryland, sports, markers, data, clubs, baseball, european, hardaker, prvaliga, cerh, concacaf, historical"
+    },
+    {
+      "eval_index_in_bucket": 3,
+      "eval_index_global": 3,
+      "coverage_bucket": "low",
+      "cluster_id": 98,
+      "num_dprs_in_cluster": 4,
+      "user_query": "What are the historical details of New Zealand Parliament members and their electorates from the 1st to 8th Parliaments, and what is the history and current status of Hawaiian royal residences?",
+      "cluster_topic": "electorates, residences, members, royal, hawaiian, election, occupants, zealand, electorate, parliaments, current, new, parliament, member"
+    },
+    {
+      "eval_index_in_bucket": 4,
+      "eval_index_global": 4,
+      "coverage_bucket": "low",
+      "cluster_id": 129,
+      "num_dprs_in_cluster": 5,
+      "user_query": "Which countries have signed maritime boundary treaties, how do their total land areas compare, and what future stadium projects are planned in those countries?",
+      "cluster_topic": "treaty, treaties, boundary, maritime, signed, agreements, countries, total, smaller, stadium, larger, future, country, agreement"
+    },
+    {
+      "eval_index_in_bucket": 5,
+      "eval_index_global": 5,
+      "coverage_bucket": "low",
+      "cluster_id": 130,
+      "num_dprs_in_cluster": 5,
+      "user_query": "What are the rankings, ages, birthplaces, and doping histories of athletes from major international championships, and how do the populations and sizes of their countries compare?",
+      "cluster_topic": "doping, countries, country, gymnastics, athlete, area, athletes, cases, points, championships, national, deceased, population, athletics"
+    },
+    {
+      "eval_index_in_bucket": 6,
+      "eval_index_global": 6,
+      "coverage_bucket": "low",
+      "cluster_id": 131,
+      "num_dprs_in_cluster": 5,
+      "user_query": "What are the country codes, currency details, vehicle registration codes, and telephone dialing information for different countries, along with their historical, geographical, and demographic context?",
+      "cluster_topic": "codes, iso, currencies, registration, telephone, vehicle, currency, country, usage, areas, countries, international, code, issuers"
+    },
+    {
+      "eval_index_in_bucket": 7,
+      "eval_index_global": 7,
+      "coverage_bucket": "low",
+      "cluster_id": 140,
+      "num_dprs_in_cluster": 3,
+      "user_query": "What are the historical trends, cultural themes, and performance records of football teams and athletic institutions, including their nicknames, colors, and notable achievements in tournaments and events?",
+      "cluster_topic": "qualification, team, colors, football, nicknames, themes, institutions, champions, dates, athletic, teams, tournaments, stereotypes, appearances"
+    },
+    {
+      "eval_index_in_bucket": 8,
+      "eval_index_global": 8,
+      "coverage_bucket": "low",
+      "cluster_id": 208,
+      "num_dprs_in_cluster": 3,
+      "user_query": "What are the historical trends and patterns in leadership changes, endorsements, sponsorships, and rule violations across politics, sports, and athletics, and how have these influenced outcomes over time?",
+      "cluster_topic": "twelfth, labor, commissioners, legislature, violation, endorsements, sanctions, senators, presidents, texas, oregon, kit, doping, changes"
+    },
+    {
+      "eval_index_in_bucket": 9,
+      "eval_index_global": 9,
+      "coverage_bucket": "low",
+      "cluster_id": 216,
+      "num_dprs_in_cluster": 2,
+      "user_query": "What are the release dates, platforms, developers, publishers, and unique features of all Bomberman and Tom Clancy's Rainbow Six games, and how do their platforms' technical specs, regional launches, and company ownership compare?",
+      "cluster_topic": "game, platform, franchises, wireless, bomberman, rainbow, clancy, release, tom, console, six, title, publisher, developer"
+    },
+    {
+      "eval_index_in_bucket": 10,
+      "eval_index_global": 10,
+      "coverage_bucket": "low",
+      "cluster_id": 257,
+      "num_dprs_in_cluster": 5,
+      "user_query": "What were the major laws passed by the 113th U.S. Congress and how have landmark Supreme Court decisions interpreted or impacted them?",
+      "cluster_topic": "court, decisions, acts, legislative, enactment, landmark, law, congress, legal, judicial, public, official, united, statute"
+    },
+    {
+      "eval_index_in_bucket": 11,
+      "eval_index_global": 11,
+      "coverage_bucket": "low",
+      "cluster_id": 265,
+      "num_dprs_in_cluster": 5,
+      "user_query": "What are the origins, ingredients, nutritional benefits, and cultural significance of different foods like German, Jewish, and Spanish dishes, cheeses, dairy products, pastries, raw fish, B vitamins, and Capsicum peppers?",
+      "cluster_topic": "dishes, items, vitamins, cheeses, pastries, raw, fish, nutritional, dairy, jewish, food, culinary, products, capsicum"
+    },
+    {
+      "eval_index_in_bucket": 12,
+      "eval_index_global": 12,
+      "coverage_bucket": "low",
+      "cluster_id": 272,
+      "num_dprs_in_cluster": 3,
+      "user_query": "What are the most popular radio and TV programs, their hosts, networks, audience sizes, and production companies, and how do these compare to the popularity and attendance of top amusement parks and their attractions?",
+      "cluster_topic": "attractions, programs, program, hosts, popular, audience, radio, sizes, parks, networks, companies, media, popularity, television"
+    },
+    {
+      "eval_index_in_bucket": 13,
+      "eval_index_global": 13,
+      "coverage_bucket": "low",
+      "cluster_id": 304,
+      "num_dprs_in_cluster": 5,
+      "user_query": "What are the historical, structural, and geographic details of bridges and highways in Canada, including their lengths, types, construction dates, usage, and connections to surrounding areas?",
+      "cluster_topic": "bridge, bridges, county, highways, spans, lengths, calgary, carry, stone, construction, historical, connecting, usage, provincial"
+    },
+    {
+      "eval_index_in_bucket": 14,
+      "eval_index_global": 14,
+      "coverage_bucket": "low",
+      "cluster_id": 337,
+      "num_dprs_in_cluster": 5,
+      "user_query": "What are the top-performing songs and artists across different countries and music charts over the years, and how do factors like demographics, collaborations, and competitions impact their success?",
+      "cluster_topic": "song, artist, music, singles, top, one, chart, sales, artists, performance, collaborators, number, charts, performing"
+    },
+    {
+      "eval_index_in_bucket": 15,
+      "eval_index_global": 15,
+      "coverage_bucket": "low",
+      "cluster_id": 339,
+      "num_dprs_in_cluster": 4,
+      "user_query": "What are the trends in album sales, chart performance, and music awards over time for different genres, artists, and regions, including details about British and post-grunge acts, their collaborations, and the impact of record labels and copyright cases?",
+      "cluster_topic": "music, label, album, sales, artists, chart, copyright, grunge, albums, awards, band, artist, year, performance"
+    },
+    {
+      "eval_index_in_bucket": 16,
+      "eval_index_global": 16,
+      "coverage_bucket": "low",
+      "cluster_id": 395,
+      "num_dprs_in_cluster": 5,
+      "user_query": "How have actors' careers evolved across different TV shows and films, including their roles, co-stars, networks, genres, and the impact of settings, languages, and premiere dates on their success?",
+      "cluster_topic": "shows, actors, networks, films, settings, roles, channels, appeared, stars, television, premiere, genres, trajectories, careers"
+    },
+    {
+      "eval_index_in_bucket": 17,
+      "eval_index_global": 17,
+      "coverage_bucket": "low",
+      "cluster_id": 468,
+      "num_dprs_in_cluster": 3,
+      "user_query": "What are the performance trends and medal counts of Olympic weightlifters and cyclists from different countries, including their birth details, event locations, and how factors like weight categories or demographics influenced their achievements?",
+      "cluster_topic": "weightlifter, weightlifters, olympic, winners, medal, iwf, athletes, awardees, months, world, birth, uci, last, common"
+    },
+    {
+      "eval_index_in_bucket": 18,
+      "eval_index_global": 18,
+      "coverage_bucket": "low",
+      "cluster_id": 470,
+      "num_dprs_in_cluster": 3,
+      "user_query": "How do the career timelines, medal records, and performance scores of male K1 canoeists in the Canoe Slalom World Cup compare to the Total Free Program (TFP) scores of figure skaters at the 1998 Winter Olympics?",
+      "cluster_topic": "tfp, figure, skaters, canoeists, slalom, canoe, free, competed, program, total, comparison, winter, scores, timelines"
+    },
+    {
+      "eval_index_in_bucket": 19,
+      "eval_index_global": 19,
+      "coverage_bucket": "low",
+      "cluster_id": 577,
+      "num_dprs_in_cluster": 5,
+      "user_query": "What are the historical attendance trends, playoff appearances, championship wins, and ownership changes for NFL, NHL, and other sports teams?",
+      "cluster_topic": "attendance, team, nfl, playoff, average, league, football, teams, arena, nhl, appearances, marrara, championship, ownership"
+    }
+  ]
+}

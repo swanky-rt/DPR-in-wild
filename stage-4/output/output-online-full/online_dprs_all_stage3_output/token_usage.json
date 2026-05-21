@@ -1,0 +1,280 @@
+{
+  "summary": {
+    "total_llm_calls": 45,
+    "total_prompt_tokens": 11782,
+    "total_completion_tokens": 1380,
+    "total_tokens": 13162
+  },
+  "per_call": [
+    {
+      "call_site": "llm_judge",
+      "prompt_tokens": 484,
+      "completion_tokens": 49,
+      "total_tokens": 533
+    },
+    {
+      "call_site": "llm_summary_relevance",
+      "prompt_tokens": 304,
+      "completion_tokens": 51,
+      "total_tokens": 355
+    },
+    {
+      "call_site": "llm_judge",
+      "prompt_tokens": 519,
+      "completion_tokens": 63,
+      "total_tokens": 582
+    },
+    {
+      "call_site": "llm_summary_relevance",
+      "prompt_tokens": 245,
+      "completion_tokens": 59,
+      "total_tokens": 304
+    },
+    {
+      "call_site": "llm_judge",
+      "prompt_tokens": 352,
+      "completion_tokens": 46,
+      "total_tokens": 398
+    },
+    {
+      "call_site": "llm_summary_relevance",
+      "prompt_tokens": 283,
+      "completion_tokens": 63,
+      "total_tokens": 346
+    },
+    {
+      "call_site": "llm_judge",
+      "prompt_tokens": 488,
+      "completion_tokens": 53,
+      "total_tokens": 541
+    },
+    {
+      "call_site": "llm_summary_relevance",
+      "prompt_tokens": 318,
+      "completion_tokens": 50,
+      "total_tokens": 368
+    },
+    {
+      "call_site": "llm_judge",
+      "prompt_tokens": 525,
+      "completion_tokens": 52,
+      "total_tokens": 577
+    },
+    {
+      "call_site": "llm_summary_relevance",
+      "prompt_tokens": 307,
+      "completion_tokens": 51,
+      "total_tokens": 358
+    },
+    {
+      "call_site": "llm_belief_surprisal",
+      "prompt_tokens": 239,
+      "completion_tokens": 12,
+      "total_tokens": 251
+    },
+    {
+      "call_site": "llm_belief_surprisal",
+      "prompt_tokens": 239,
+      "completion_tokens": 12,
+      "total_tokens": 251
+    },
+    {
+      "call_site": "llm_belief_surprisal",
+      "prompt_tokens": 239,
+      "completion_tokens": 12,
+      "total_tokens": 251
+    },
+    {
+      "call_site": "llm_belief_surprisal",
+      "prompt_tokens": 239,
+      "completion_tokens": 12,
+      "total_tokens": 251
+    },
+    {
+      "call_site": "llm_belief_surprisal",
+      "prompt_tokens": 239,
+      "completion_tokens": 12,
+      "total_tokens": 251
+    },
+    {
+      "call_site": "llm_belief_surprisal",
+      "prompt_tokens": 187,
+      "completion_tokens": 12,
+      "total_tokens": 199
+    },
+    {
+      "call_site": "llm_belief_surprisal",
+      "prompt_tokens": 187,
+      "completion_tokens": 12,
+      "total_tokens": 199
+    },
+    {
+      "call_site": "llm_belief_surprisal",
+      "prompt_tokens": 187,
+      "completion_tokens": 12,
+      "total_tokens": 199
+    },
+    {
+      "call_site": "llm_belief_surprisal",
+      "prompt_tokens": 187,
+      "completion_tokens": 12,
+      "total_tokens": 199
+    },
+    {
+      "call_site": "llm_belief_surprisal",
+      "prompt_tokens": 187,
+      "completion_tokens": 12,
+      "total_tokens": 199
+    },
+    {
+      "call_site": "llm_belief_surprisal",
+      "prompt_tokens": 213,
+      "completion_tokens": 12,
+      "total_tokens": 225
+    },
+    {
+      "call_site": "llm_belief_surprisal",
+      "prompt_tokens": 213,
+      "completion_tokens": 12,
+      "total_tokens": 225
+    },
+    {
+      "call_site": "llm_belief_surprisal",
+      "prompt_tokens": 213,
+      "completion_tokens": 12,
+      "total_tokens": 225
+    },
+    {
+      "call_site": "llm_belief_surprisal",
+      "prompt_tokens": 213,
+      "completion_tokens": 12,
+      "total_tokens": 225
+    },
+    {
+      "call_site": "llm_belief_surprisal",
+      "prompt_tokens": 213,
+      "completion_tokens": 12,
+      "total_tokens": 225
+    },
+    {
+      "call_site": "llm_belief_surprisal",
+      "prompt_tokens": 249,
+      "completion_tokens": 12,
+      "total_tokens": 261
+    },
+    {
+      "call_site": "llm_belief_surprisal",
+      "prompt_tokens": 249,
+      "completion_tokens": 12,
+      "total_tokens": 261
+    },
+    {
+      "call_site": "llm_belief_surprisal",
+      "prompt_tokens": 249,
+      "completion_tokens": 12,
+      "total_tokens": 261
+    },
+    {
+      "call_site": "llm_belief_surprisal",
+      "prompt_tokens": 249,
+      "completion_tokens": 8,
+      "total_tokens": 257
+    },
+    {
+      "call_site": "llm_belief_surprisal",
+      "prompt_tokens": 249,
+      "completion_tokens": 12,
+      "total_tokens": 261
+    },
+    {
+      "call_site": "llm_belief_surprisal",
+      "prompt_tokens": 243,
+      "completion_tokens": 12,
+      "total_tokens": 255
+    },
+    {
+      "call_site": "llm_belief_surprisal",
+      "prompt_tokens": 243,
+      "completion_tokens": 12,
+      "total_tokens": 255
+    },
+    {
+      "call_site": "llm_belief_surprisal",
+      "prompt_tokens": 243,
+      "completion_tokens": 12,
+      "total_tokens": 255
+    },
+    {
+      "call_site": "llm_belief_surprisal",
+      "prompt_tokens": 243,
+      "completion_tokens": 12,
+      "total_tokens": 255
+    },
+    {
+      "call_site": "llm_belief_surprisal",
+      "prompt_tokens": 243,
+      "completion_tokens": 12,
+      "total_tokens": 255
+    },
+    {
+      "call_site": "query_dpr_relevance",
+      "prompt_tokens": 208,
+      "completion_tokens": 64,
+      "total_tokens": 272
+    },
+    {
+      "call_site": "query_summary_relevance",
+      "prompt_tokens": 268,
+      "completion_tokens": 56,
+      "total_tokens": 324
+    },
+    {
+      "call_site": "query_dpr_relevance",
+      "prompt_tokens": 214,
+      "completion_tokens": 53,
+      "total_tokens": 267
+    },
+    {
+      "call_site": "query_summary_relevance",
+      "prompt_tokens": 238,
+      "completion_tokens": 49,
+      "total_tokens": 287
+    },
+    {
+      "call_site": "query_dpr_relevance",
+      "prompt_tokens": 213,
+      "completion_tokens": 55,
+      "total_tokens": 268
+    },
+    {
+      "call_site": "query_summary_relevance",
+      "prompt_tokens": 274,
+      "completion_tokens": 48,
+      "total_tokens": 322
+    },
+    {
+      "call_site": "query_dpr_relevance",
+      "prompt_tokens": 209,
+      "completion_tokens": 55,
+      "total_tokens": 264
+    },
+    {
+      "call_site": "query_summary_relevance",
+      "prompt_tokens": 264,
+      "completion_tokens": 55,
+      "total_tokens": 319
+    },
+    {
+      "call_site": "query_dpr_relevance",
+      "prompt_tokens": 202,
+      "completion_tokens": 61,
+      "total_tokens": 263
+    },
+    {
+      "call_site": "query_summary_relevance",
+      "prompt_tokens": 212,
+      "completion_tokens": 51,
+      "total_tokens": 263
+    }
+  ]
+}

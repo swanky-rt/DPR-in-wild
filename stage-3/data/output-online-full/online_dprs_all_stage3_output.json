@@ -1,0 +1,1205 @@
+[
+  {
+    "dpr_id": "LOW_Q1_C450_v1",
+    "DPR": "Create a comparative dataset that contrasts the oldest buildings in Scotland, New Jersey, Halifax, and globally, including their locations, construction dates, uses, and historical significance to analyze patterns and relationships across regions and cultures.",
+    "sub_questions": [
+      "What are the oldest buildings in Scotland, their locations, construction dates, uses, and historical significance?",
+      "What are the oldest buildings in New Jersey and Halifax, including their locations, construction dates, uses, and historical significance?"
+    ],
+    "subquery_results": [
+      {
+        "sub_question": "What are the oldest buildings in Scotland, their locations, construction dates, uses, and historical significance?",
+        "candidate_tables": [
+          "T4975",
+          "T7740"
+        ],
+        "feasibility_warning": "Feasibility warning: question references risky concepts (e.g. year/date/rank) that may not exist in this cluster schema.",
+        "attempts": [
+          {
+            "sql": "SELECT Building, Location, Year_Built, Use, Notes, MIN(Year_Built) AS Oldest_Year FROM T4975 GROUP BY Building, Location, Year_Built, Use, Notes ORDER BY Oldest_Year ASC LIMIT 10",
+            "execution_status": true,
+            "error": null,
+            "row_count": 10,
+            "retry_phase": "generate",
+            "explicit_join": false,
+            "tables": [
+              "T4975"
+            ]
+          }
+        ],
+        "final_sql": "SELECT Building, Location, Year_Built, Use, Notes, MIN(Year_Built) AS Oldest_Year FROM T4975 GROUP BY Building, Location, Year_Built, Use, Notes ORDER BY Oldest_Year ASC LIMIT 10",
+        "final_execution_status": true,
+        "final_row_count": 10,
+        "mini_summary": "The oldest buildings in Scotland listed are the Brechin Cathedral Round Tower (Brechin, built in 1012, used as a round tower), St Rule's Tower (St Andrews, built in 1123, used as a priory), St Margaret's Chapel (Edinburgh Castle, built in 1130, used as a chapel), Glasgow Cathedral (Glasgow, built in 1150, used as a cathedral), and Dirleton Castle (Dirleton, built in 1240, used as a castle). Their historical significance includes being the oldest structures in their respective locations or having notable architectural features."
+      },
+      {
+        "sub_question": "What are the oldest buildings in New Jersey and Halifax, including their locations, construction dates, uses, and historical significance?",
+        "candidate_tables": [
+          "T7912",
+          "T6373"
+        ],
+        "feasibility_warning": "",
+        "attempts": [
+          {
+            "sql": "SELECT Building, Location, First_Built, Use, Notes FROM T7912 WHERE Location LIKE 'New Jersey' ORDER BY First_Built ASC LIMIT 200",
+            "execution_status": true,
+            "error": null,
+            "row_count": 0,
+            "retry_phase": "generate",
+            "explicit_join": false,
+            "tables": [
+              "T7912"
+            ]
+          },
+          {
+            "sql": "SELECT Building, Location, First_Built, Use, Notes \nFROM T7912 \nWHERE Location LIKE '%New Jersey%' \nORDER BY CAST(First_Built AS REAL) ASC \nLIMIT 200;",
+            "execution_status": true,
+            "error": null,
+            "row_count": 0,
+            "retry_phase": "simplify_drop_join",
+            "explicit_join": false,
+            "tables": [
+              "T7912"
+            ]
+          },
+          {
+            "sql": "SELECT Building, Location, First_Built, Use, Notes\nFROM T7912\nWHERE Location IN ('Trenton', 'Hackensack')\nORDER BY CAST(First_Built AS REAL) ASC\nLIMIT 1;",
+            "execution_status": true,
+            "error": null,
+            "row_count": 1,
+            "retry_phase": "alternate_table",
+            "explicit_join": false,
+            "tables": [
+              "T7912"
+            ]
+          }
+        ],
+        "final_sql": "SELECT Building, Location, First_Built, Use, Notes\nFROM T7912\nWHERE Location IN ('Trenton', 'Hackensack')\nORDER BY CAST(First_Built AS REAL) ASC\nLIMIT 1;",
+        "final_execution_status": true,
+        "final_row_count": 1,
+        "mini_summary": "The result set identifies the First Reformed Dutch Church in Hackensack, New Jersey, built in 1781, as a religious building and notes it as the oldest Dutch Reformed Church. The result set does not show information about the oldest building in Halifax."
+      }
+    ],
+    "mini_summaries": [
+      "The oldest buildings in Scotland listed are the Brechin Cathedral Round Tower (Brechin, built in 1012, used as a round tower), St Rule's Tower (St Andrews, built in 1123, used as a priory), St Margaret's Chapel (Edinburgh Castle, built in 1130, used as a chapel), Glasgow Cathedral (Glasgow, built in 1150, used as a cathedral), and Dirleton Castle (Dirleton, built in 1240, used as a castle). Their historical significance includes being the oldest structures in their respective locations or having notable architectural features.",
+      "The result set identifies the First Reformed Dutch Church in Hackensack, New Jersey, built in 1781, as a religious building and notes it as the oldest Dutch Reformed Church. The result set does not show information about the oldest building in Halifax."
+    ],
+    "final_summary": "The dataset highlights the oldest buildings in Scotland, including notable structures such as Brechin Cathedral Round Tower, St Rule's Tower, St Margaret's Chapel, Glasgow Cathedral, and Dirleton Castle, each significant for their age, architectural features, or historical roles like religious or defensive uses. In New Jersey, the First Reformed Dutch Church in Hackensack is identified as the oldest Dutch Reformed Church and serves as a religious building. However, information about the oldest building in Halifax and global comparisons is not provided, leaving gaps in the analysis.",
+    "tables": [
+      "T4975",
+      "T6053",
+      "T6373",
+      "T6652",
+      "T7740",
+      "T7912",
+      "T8080",
+      "T8115",
+      "T9542",
+      "T9567",
+      "T10492"
+    ],
+    "ground_truth": {
+      "table_uids": [
+        "T4975",
+        "T6053",
+        "T6373",
+        "T6652",
+        "T7740",
+        "T7912",
+        "T8080",
+        "T8115",
+        "T9542",
+        "T9567",
+        "T10492"
+      ]
+    },
+    "generated_sql": "SELECT Building, Location, Year_Built, Use, Notes, MIN(Year_Built) AS Oldest_Year FROM T4975 GROUP BY Building, Location, Year_Built, Use, Notes ORDER BY Oldest_Year ASC LIMIT 10",
+    "execution_status": true,
+    "result": {
+      "validation": "Success",
+      "row_count": 10,
+      "preview": [
+        {
+          "Building": "Brechin Cathedral Round Tower",
+          "Location": "Brechin",
+          "Year_Built": 1012.0,
+          "Use": "Round Tower",
+          "Notes": "The tower probably predates the cathedral itself",
+          "Oldest_Year": 1012.0
+        },
+        {
+          "Building": "St Rule 's Tower",
+          "Location": "St Andrews",
+          "Year_Built": 1123.0,
+          "Use": "Priory",
+          "Notes": "Constructed by the Culdees prior to the granting of the church to the Augustinian order",
+          "Oldest_Year": 1123.0
+        },
+        {
+          "Building": "St Margaret 's Chapel",
+          "Location": "Edinburgh Castle",
+          "Year_Built": 1130.0,
+          "Use": "Chapel",
+          "Notes": "The oldest building in Edinburgh",
+          "Oldest_Year": 1130.0
+        },
+        {
+          "Building": "Glasgow Cathedral",
+          "Location": "Glasgow",
+          "Year_Built": 1150.0,
+          "Use": "Cathedral",
+          "Notes": "Large cathedral in Glasgow City Centre",
+          "Oldest_Year": 1150.0
+        },
+        {
+          "Building": "Dirleton Castle",
+          "Location": "Dirleton",
+          "Year_Built": 1240.0,
+          "Use": "Castle",
+          "Notes": "The de Vaux towers are the oldest extant structures",
+          "Oldest_Year": 1240.0
+        }
+      ]
+    },
+    "schema_mapping": {
+      "T4975": {
+        "Building": "Building",
+        "Location": "Location",
+        "Council area": "Council_area",
+        "Year Built": "Year_Built",
+        "Use": "Use",
+        "Notes": "Notes"
+      },
+      "T6053": {
+        "Building": "Building",
+        "Location": "Location",
+        "First built": "First_built",
+        "Use": "Use",
+        "Notes": "Notes"
+      },
+      "T6373": {
+        "Place": "Place",
+        "Address": "Address",
+        "Description": "Description",
+        "Date": "Date"
+      },
+      "T6652": {
+        "Building": "Building",
+        "Country": "Country",
+        "Continent": "Continent",
+        "First Built": "First_Built",
+        "Use": "Use",
+        "Notes": "Notes"
+      },
+      "T7740": {
+        "Building": "Building",
+        "Location": "Location",
+        "Council Area": "Council_Area",
+        "First Built": "First_Built",
+        "Use": "Use",
+        "Notes": "Notes"
+      },
+      "T7912": {
+        "Building": "Building",
+        "Location": "Location",
+        "First Built": "First_Built",
+        "Use": "Use",
+        "Notes": "Notes"
+      },
+      "T8080": {
+        "Building": "Building",
+        "Location": "Location",
+        "First Built": "First_Built",
+        "Use": "Use",
+        "Notes": "Notes"
+      },
+      "T8115": {
+        "Building": "Building",
+        "Place": "Place",
+        "Year": "Year",
+        "Purpose": "Purpose",
+        "Notes": "Notes"
+      },
+      "T9542": {
+        "Building": "Building",
+        "Location": "Location",
+        "Council Area": "Council_Area",
+        "First Built": "First_Built",
+        "Use": "Use",
+        "Notes": "Notes"
+      },
+      "T9567": {
+        "Building": "Building",
+        "Location": "Location",
+        "Council area": "Council_area",
+        "First built": "First_built",
+        "Use": "Use",
+        "Notes": "Notes"
+      },
+      "T10492": {
+        "Building": "Building",
+        "Country": "Country",
+        "Continent": "Continent",
+        "First Built": "First_Built",
+        "Use": "Use",
+        "Notes": "Notes"
+      }
+    },
+    "query_id": "LOW_Q1",
+    "query_text": "What are the oldest buildings in Scotland and the most significant hoards discovered in Great Britain and Romania, including their locations, historical importance, and cultural context?",
+    "cluster_id": "450",
+    "cluster_key": null,
+    "sample_idx": null,
+    "source": null,
+    "user_report": null,
+    "llm_model": "gpt4o",
+    "llm_model_summaries": "gpt4o",
+    "upstream_model": null
+  },
+  {
+    "dpr_id": "LOW_Q1_C413_v1",
+    "DPR": "Create a data product that compares and contrasts the historical significance, cultural context, geographical distribution, and temporal details of human evolution fossils and hoards discovered in Great Britain and Romania.",
+    "sub_questions": [
+      "What are the temporal details and geographical distribution of human evolution fossils discovered in Great Britain and Romania?",
+      "What are the temporal details, geographical distribution, and cultural context of hoards discovered in Great Britain and Romania?",
+      "How do the cultural contexts and temporal details of human evolution fossils compare to those of hoards in Great Britain and Romania?"
+    ],
+    "subquery_results": [
+      {
+        "sub_question": "What are the temporal details and geographical distribution of human evolution fossils discovered in Great Britain and Romania?",
+        "candidate_tables": [
+          "T4409",
+          "T4410",
+          "T4411"
+        ],
+        "feasibility_warning": "",
+        "attempts": [
+          {
+            "sql": "SELECT Year_discovered, Country, Age, Species FROM T4411 WHERE Country LIKE 'Great Britain' AND Country LIKE 'Romania' ORDER BY Year_discovered ASC LIMIT 200",
+            "execution_status": true,
+            "error": null,
+            "row_count": 0,
+            "retry_phase": "generate",
+            "explicit_join": false,
+            "tables": [
+              "T4411"
+            ]
+          },
+          {
+            "sql": "SELECT Year_discovered, Country, Age, Species \nFROM T4411 \nWHERE Country IN ('Great Britain', 'Romania') \nORDER BY Year_discovered ASC \nLIMIT 200;",
+            "execution_status": true,
+            "error": null,
+            "row_count": 0,
+            "retry_phase": "simplify_drop_join",
+            "explicit_join": false,
+            "tables": [
+              "T4411"
+            ]
+          },
+          {
+            "sql": "SELECT Year_discovered, Species, Name, Country, Age\nFROM T4411\nWHERE LOWER(Country) IN ('great britain', 'romania');",
+            "execution_status": true,
+            "error": null,
+            "row_count": 0,
+            "retry_phase": "alternate_table",
+            "explicit_join": false,
+            "tables": [
+              "T4411"
+            ]
+          }
+        ],
+        "final_sql": null,
+        "final_execution_status": false,
+        "final_row_count": 0,
+        "mini_summary": ""
+      },
+      {
+        "sub_question": "What are the temporal details, geographical distribution, and cultural context of hoards discovered in Great Britain and Romania?",
+        "candidate_tables": [
+          "T7564",
+          "T9304",
+          "T9538"
+        ],
+        "feasibility_warning": "",
+        "attempts": [
+          {
+            "sql": "SELECT Place_of_discovery, COUNT(*) AS hoard_count, MIN(Year_of_discovery) AS earliest_discovery, MAX(Year_of_discovery) AS latest_discovery FROM T9538 WHERE Place_of_discovery LIKE '%Great Britain%' AND Place_of_discovery LIKE '%Romania%' GROUP BY Place_of_discovery ORDER BY hoard_count DESC LIMIT 100",
+            "execution_status": true,
+            "error": null,
+            "row_count": 0,
+            "retry_phase": "generate",
+            "explicit_join": false,
+            "tables": [
+              "T9538"
+            ]
+          },
+          {
+            "sql": "SELECT Place_of_discovery, COUNT(*) AS hoard_count, MIN(Year_of_discovery) AS earliest_discovery, MAX(Year_of_discovery) AS latest_discovery \nFROM T9538 \nWHERE Place_of_discovery LIKE '%Great Britain%' OR Place_of_discovery LIKE '%Romania%' \nGROUP BY Place_of_discovery \nORDER BY hoard_count DESC \nLIMIT 100",
+            "execution_status": true,
+            "error": null,
+            "row_count": 0,
+            "retry_phase": "simplify_drop_join",
+            "explicit_join": false,
+            "tables": [
+              "T9538"
+            ]
+          },
+          {
+            "sql": "SELECT \n    Year_of_discovery, \n    Place_of_discovery, \n    Date, \n    Current_Location, \n    Contents \nFROM \n    T9304 \nWHERE \n    LOWER(Place_of_discovery) LIKE '%great britain%' \n    OR LOWER(Place_of_discovery) LIKE '%romania%' \nUNION ALL\nSELECT \n    Year_of_discovery, \n    Place_of_discovery, \n    Date, \n    Current_Location, \n    Contents \nFROM \n    T9538 \nWHERE \n    LOWER(Place_of_discovery) LIKE '%great britain%' \n    OR LOWER(Place_of_discovery) LIKE '%romania%';",
+            "execution_status": true,
+            "error": null,
+            "row_count": 0,
+            "retry_phase": "alternate_table",
+            "explicit_join": false,
+            "tables": [
+              "T9304",
+              "T9538"
+            ]
+          }
+        ],
+        "final_sql": null,
+        "final_execution_status": false,
+        "final_row_count": 0,
+        "mini_summary": ""
+      },
+      {
+        "sub_question": "How do the cultural contexts and temporal details of human evolution fossils compare to those of hoards in Great Britain and Romania?",
+        "candidate_tables": [
+          "T4413",
+          "T7564",
+          "T9304"
+        ],
+        "feasibility_warning": "",
+        "attempts": [
+          {
+            "sql": "SELECT Date, COUNT(*) AS hoard_count FROM T9304 GROUP BY Date ORDER BY Date ASC LIMIT 100",
+            "execution_status": true,
+            "error": null,
+            "row_count": 8,
+            "retry_phase": "generate",
+            "explicit_join": false,
+            "tables": [
+              "T9304"
+            ]
+          }
+        ],
+        "final_sql": "SELECT Date, COUNT(*) AS hoard_count FROM T9304 GROUP BY Date ORDER BY Date ASC LIMIT 100",
+        "final_execution_status": true,
+        "final_row_count": 8,
+        "mini_summary": "The result set provides temporal details for hoards, showing occurrences from the 15th century to the early 19th century, but it does not include any information about the cultural contexts or temporal details of human evolution fossils."
+      }
+    ],
+    "mini_summaries": [
+      "The result set provides temporal details for hoards, showing occurrences from the 15th century to the early 19th century, but it does not include any information about the cultural contexts or temporal details of human evolution fossils."
+    ],
+    "final_summary": "The available evidence provides temporal details for hoards, indicating occurrences spanning several centuries, but it does not include information about the cultural contexts or the temporal details of human evolution fossils. This leaves gaps in comparing and contrasting the historical significance, cultural context, and geographical distribution of these findings.",
+    "tables": [
+      "T4409",
+      "T4410",
+      "T4411",
+      "T4412",
+      "T4413",
+      "T7564",
+      "T9304",
+      "T9538",
+      "T9539",
+      "T9540",
+      "T9541"
+    ],
+    "ground_truth": {
+      "table_uids": [
+        "T4409",
+        "T4410",
+        "T4411",
+        "T4412",
+        "T4413",
+        "T7564",
+        "T9304",
+        "T9538",
+        "T9539",
+        "T9540",
+        "T9541"
+      ]
+    },
+    "generated_sql": "SELECT Date, COUNT(*) AS hoard_count FROM T9304 GROUP BY Date ORDER BY Date ASC LIMIT 100",
+    "execution_status": false,
+    "result": {
+      "validation": "Failed",
+      "error": "Insufficient successful sub-questions: 1/3 (required=2). Last error: n/a"
+    },
+    "schema_mapping": {
+      "T4409": {
+        "Name": "Name",
+        "Age": "Age",
+        "Species": "Species",
+        "Year discovered": "Year_discovered",
+        "Country": "Country",
+        "Discovered by": "Discovered_by"
+      },
+      "T4410": {
+        "Name": "Name",
+        "Age": "Age",
+        "Species": "Species",
+        "Date discovered": "Date_discovered",
+        "Country": "Country",
+        "Discovered by": "Discovered_by"
+      },
+      "T4411": {
+        "Name": "Name",
+        "Age": "Age",
+        "Species": "Species",
+        "Year discovered": "Year_discovered",
+        "Country": "Country",
+        "Discovered by": "Discovered_by"
+      },
+      "T4412": {
+        "Name": "Name",
+        "Age": "Age",
+        "Species": "Species",
+        "Date discovered": "Date_discovered",
+        "Country": "Country"
+      },
+      "T4413": {
+        "Name": "Name",
+        "Age": "Age",
+        "Culture / association": "Culture_association",
+        "Year discovered": "Year_discovered",
+        "Country": "Country"
+      },
+      "T7564": {
+        "Hoard": "Hoard",
+        "Date": "Date",
+        "Place of discovery": "Place_of_discovery",
+        "Year of discovery": "Year_of_discovery",
+        "Current Location": "Current_Location",
+        "Contents": "Contents"
+      },
+      "T9304": {
+        "Hoard": "Hoard",
+        "Date": "Date",
+        "Place of discovery": "Place_of_discovery",
+        "Year of discovery": "Year_of_discovery",
+        "Current Location": "Current_Location",
+        "Contents": "Contents"
+      },
+      "T9538": {
+        "Hoard": "Hoard",
+        "Date": "Date",
+        "Place of discovery": "Place_of_discovery",
+        "Year of discovery": "Year_of_discovery",
+        "Current Location": "Current_Location",
+        "Contents": "Contents"
+      },
+      "T9539": {
+        "Hoard": "Hoard",
+        "Date": "Date",
+        "Place of discovery": "Place_of_discovery",
+        "Year of discovery": "Year_of_discovery",
+        "Current Location": "Current_Location",
+        "Contents": "Contents"
+      },
+      "T9540": {
+        "Hoard": "Hoard",
+        "Date": "Date",
+        "Place of discovery": "Place_of_discovery",
+        "Year of discovery": "Year_of_discovery",
+        "Current Location": "Current_Location",
+        "Contents": "Contents"
+      },
+      "T9541": {
+        "Hoard": "Hoard",
+        "Date": "Date",
+        "Place of discovery": "Place_of_discovery",
+        "Year of discovery": "Year_of_discovery",
+        "Current Location": "Current_Location",
+        "Contents": "Contents"
+      }
+    },
+    "query_id": "LOW_Q1",
+    "query_text": "What are the oldest buildings in Scotland and the most significant hoards discovered in Great Britain and Romania, including their locations, historical importance, and cultural context?",
+    "cluster_id": "413",
+    "cluster_key": null,
+    "sample_idx": null,
+    "source": null,
+    "user_report": null,
+    "llm_model": "gpt4o",
+    "llm_model_summaries": "gpt4o",
+    "upstream_model": null
+  },
+  {
+    "dpr_id": "LOW_Q1_C345_v1",
+    "DPR": "Provide a dataset that contrasts the oldest buildings in Canada with those in Scotland, Great Britain, and Romania, including their names, construction dates, locations, associated architects, and historical significance to enable comparative analysis of architectural heritage and cultural context.",
+    "sub_questions": [
+      "What are the oldest buildings in Canada, including their names, construction dates, and locations, to identify architectural heritage within the country?",
+      "What are the distinct architects associated with the oldest buildings in Canada, and how frequently do they appear in the dataset?"
+    ],
+    "subquery_results": [
+      {
+        "sub_question": "What are the oldest buildings in Canada, including their names, construction dates, and locations, to identify architectural heritage within the country?",
+        "candidate_tables": [
+          "T4012",
+          "T7606"
+        ],
+        "feasibility_warning": "Feasibility warning: question references risky concepts (e.g. year/date/rank) that may not exist in this cluster schema.",
+        "attempts": [
+          {
+            "sql": "SELECT Building, Built, City FROM T4012 ORDER BY Built ASC LIMIT 10",
+            "execution_status": true,
+            "error": null,
+            "row_count": 10,
+            "retry_phase": "generate",
+            "explicit_join": false,
+            "tables": [
+              "T4012"
+            ]
+          }
+        ],
+        "final_sql": "SELECT Building, Built, City FROM T4012 ORDER BY Built ASC LIMIT 10",
+        "final_execution_status": true,
+        "final_row_count": 10,
+        "mini_summary": "The oldest buildings in Canada listed are Maison Puiseaux (1637) in Quebec City, Maison de madame de La Peltrie (1644) in Quebec City, Maison Delisle (1648) in Deschambault-Grondines, Maison du Duc-de-Kent (1648) in Quebec City, and 7363 avenue Royale (1668) in Ch\u00e2teau-Richer."
+      },
+      {
+        "sub_question": "What are the distinct architects associated with the oldest buildings in Canada, and how frequently do they appear in the dataset?",
+        "candidate_tables": [
+          "T3133"
+        ],
+        "feasibility_warning": "",
+        "attempts": [
+          {
+            "sql": "SELECT Architect, COUNT(*) AS frequency FROM T3133 WHERE Built = 1805.0 GROUP BY Architect ORDER BY frequency DESC LIMIT 200",
+            "execution_status": true,
+            "error": null,
+            "row_count": 1,
+            "retry_phase": "generate",
+            "explicit_join": false,
+            "tables": [
+              "T3133"
+            ]
+          }
+        ],
+        "final_sql": "SELECT Architect, COUNT(*) AS frequency FROM T3133 WHERE Built = 1805.0 GROUP BY Architect ORDER BY frequency DESC LIMIT 200",
+        "final_execution_status": true,
+        "final_row_count": 1,
+        "mini_summary": "The distinct architect associated with the oldest buildings in Canada, as shown in the result set, is James Anderson, who appears once in the dataset."
+      }
+    ],
+    "mini_summaries": [
+      "The oldest buildings in Canada listed are Maison Puiseaux (1637) in Quebec City, Maison de madame de La Peltrie (1644) in Quebec City, Maison Delisle (1648) in Deschambault-Grondines, Maison du Duc-de-Kent (1648) in Quebec City, and 7363 avenue Royale (1668) in Ch\u00e2teau-Richer.",
+      "The distinct architect associated with the oldest buildings in Canada, as shown in the result set, is James Anderson, who appears once in the dataset."
+    ],
+    "final_summary": "The dataset identifies several of the oldest buildings in Canada, including structures located in Quebec City, Deschambault-Grondines, and Ch\u00e2teau-Richer, with one architect, James Anderson, explicitly associated with these buildings. However, the evidence does not provide information on comparable buildings in Scotland, Great Britain, or Romania, nor does it elaborate on the historical significance or broader cultural context of the listed Canadian buildings.",
+    "tables": [
+      "T3132",
+      "T3133",
+      "T3134",
+      "T4012",
+      "T7605",
+      "T7606"
+    ],
+    "ground_truth": {
+      "table_uids": [
+        "T3132",
+        "T3133",
+        "T3134",
+        "T4012",
+        "T7605",
+        "T7606"
+      ]
+    },
+    "generated_sql": "SELECT Building, Built, City FROM T4012 ORDER BY Built ASC LIMIT 10",
+    "execution_status": true,
+    "result": {
+      "validation": "Success",
+      "row_count": 10,
+      "preview": [
+        {
+          "Building": "Maison Puiseaux",
+          "Built": 1637.0,
+          "City": "Quebec City"
+        },
+        {
+          "Building": "Maison de madame de La Peltrie",
+          "Built": 1644.0,
+          "City": "Quebec City"
+        },
+        {
+          "Building": "Maison Delisle",
+          "Built": 1648.0,
+          "City": "Deschambault-Grondines"
+        },
+        {
+          "Building": "Maison du Duc-de-Kent",
+          "Built": 1648.0,
+          "City": "Quebec City"
+        },
+        {
+          "Building": "7363 avenue Royale",
+          "Built": 1668.0,
+          "City": "Ch\u00e2teau-Richer"
+        }
+      ]
+    },
+    "schema_mapping": {
+      "T3132": {
+        "Building": "Building",
+        "Built": "Built",
+        "City": "City"
+      },
+      "T3133": {
+        "Building": "Building",
+        "Built": "Built",
+        "City": "City",
+        "Architect": "Architect"
+      },
+      "T3134": {
+        "Building": "Building",
+        "Built": "Built",
+        "City": "City"
+      },
+      "T4012": {
+        "Building": "Building",
+        "Built": "Built",
+        "City": "City"
+      },
+      "T7605": {
+        "Building": "Building",
+        "Built": "Built",
+        "City": "City"
+      },
+      "T7606": {
+        "Building": "Building",
+        "Built": "Built",
+        "City": "City"
+      }
+    },
+    "query_id": "LOW_Q1",
+    "query_text": "What are the oldest buildings in Scotland and the most significant hoards discovered in Great Britain and Romania, including their locations, historical importance, and cultural context?",
+    "cluster_id": "345",
+    "cluster_key": null,
+    "sample_idx": null,
+    "source": null,
+    "user_report": null,
+    "llm_model": "gpt4o",
+    "llm_model_summaries": "gpt4o",
+    "upstream_model": null
+  },
+  {
+    "dpr_id": "LOW_Q1_C450_v2",
+    "DPR": "Create a data product that analyzes the oldest buildings across Scotland, New Jersey, Halifax, Nova Scotia, and globally, identifying trends in construction dates, uses, and preservation efforts over time to reveal patterns in architectural evolution and cultural significance.",
+    "sub_questions": [
+      "What are the oldest buildings in Scotland, New Jersey, Halifax, Nova Scotia, and globally, and what are their construction dates and uses?",
+      "How do the uses of the oldest buildings vary across Scotland, New Jersey, Halifax, Nova Scotia, and globally?",
+      "What patterns can be observed in the preservation efforts or historical notes of the oldest buildings across these regions?"
+    ],
+    "subquery_results": [
+      {
+        "sub_question": "What are the oldest buildings in Scotland, New Jersey, Halifax, Nova Scotia, and globally, and what are their construction dates and uses?",
+        "candidate_tables": [
+          "T4975",
+          "T6053",
+          "T6652"
+        ],
+        "feasibility_warning": "Feasibility warning: question references risky concepts (e.g. year/date/rank) that may not exist in this cluster schema.",
+        "attempts": [
+          {
+            "sql": "SELECT Building, First_Built, Use, Country, Continent, MIN(First_Built) AS Oldest_Construction_Date FROM T6652 GROUP BY Building, First_Built, Use, Country, Continent ORDER BY Oldest_Construction_Date ASC LIMIT 5",
+            "execution_status": true,
+            "error": null,
+            "row_count": 5,
+            "retry_phase": "generate",
+            "explicit_join": false,
+            "tables": [
+              "T6652"
+            ]
+          }
+        ],
+        "final_sql": "SELECT Building, First_Built, Use, Country, Continent, MIN(First_Built) AS Oldest_Construction_Date FROM T6652 GROUP BY Building, First_Built, Use, Country, Continent ORDER BY Oldest_Construction_Date ASC LIMIT 5",
+        "final_execution_status": true,
+        "final_row_count": 5,
+        "mini_summary": "The result set identifies the oldest buildings in Scotland as the Unstan Chambered Cairn (3450 BC), Knowe of Yarso Chambered Cairn (3350 BC), and Quanterness Chambered Cairn (3250 BC), all used as tombs. No information is provided about the oldest buildings in New Jersey, Halifax, Nova Scotia, or globally."
+      },
+      {
+        "sub_question": "How do the uses of the oldest buildings vary across Scotland, New Jersey, Halifax, Nova Scotia, and globally?",
+        "candidate_tables": [
+          "T4975",
+          "T6652"
+        ],
+        "feasibility_warning": "",
+        "attempts": [
+          {
+            "sql": "SELECT Use, Country, Continent, MIN(First_Built) AS Oldest_Building FROM T6652 GROUP BY Use, Country, Continent ORDER BY Oldest_Building ASC LIMIT 50",
+            "execution_status": true,
+            "error": null,
+            "row_count": 15,
+            "retry_phase": "generate",
+            "explicit_join": false,
+            "tables": [
+              "T6652"
+            ]
+          }
+        ],
+        "final_sql": "SELECT Use, Country, Continent, MIN(First_Built) AS Oldest_Building FROM T6652 GROUP BY Use, Country, Continent ORDER BY Oldest_Building ASC LIMIT 50",
+        "final_execution_status": true,
+        "final_row_count": 15,
+        "mini_summary": "The uses of the oldest buildings shown in the result set include tombs in Scotland, Ireland, and England, a passage grave in Jersey, and a plaza in Peru. The result set does not show information about the uses of the oldest buildings in New Jersey, Halifax, Nova Scotia, or globally."
+      },
+      {
+        "sub_question": "What patterns can be observed in the preservation efforts or historical notes of the oldest buildings across these regions?",
+        "candidate_tables": [
+          "T4975",
+          "T6053",
+          "T6652"
+        ],
+        "feasibility_warning": "",
+        "attempts": [
+          {
+            "sql": "SELECT First_Built, MIN(First_Built) AS Oldest_Building FROM T6652 GROUP BY First_Built ORDER BY Oldest_Building ASC LIMIT 10",
+            "execution_status": true,
+            "error": null,
+            "row_count": 10,
+            "retry_phase": "generate",
+            "explicit_join": false,
+            "tables": [
+              "T6652"
+            ]
+          }
+        ],
+        "final_sql": "SELECT First_Built, MIN(First_Built) AS Oldest_Building FROM T6652 GROUP BY First_Built ORDER BY Oldest_Building ASC LIMIT 10",
+        "final_execution_status": true,
+        "final_row_count": 10,
+        "mini_summary": "The result set does not show any information about preservation efforts or historical notes of the oldest buildings across the regions. It only provides data on construction dates."
+      }
+    ],
+    "mini_summaries": [
+      "The result set identifies the oldest buildings in Scotland as the Unstan Chambered Cairn (3450 BC), Knowe of Yarso Chambered Cairn (3350 BC), and Quanterness Chambered Cairn (3250 BC), all used as tombs. No information is provided about the oldest buildings in New Jersey, Halifax, Nova Scotia, or globally.",
+      "The uses of the oldest buildings shown in the result set include tombs in Scotland, Ireland, and England, a passage grave in Jersey, and a plaza in Peru. The result set does not show information about the uses of the oldest buildings in New Jersey, Halifax, Nova Scotia, or globally.",
+      "The result set does not show any information about preservation efforts or historical notes of the oldest buildings across the regions. It only provides data on construction dates."
+    ],
+    "final_summary": "The data identifies several of the oldest buildings in Scotland, all of which were used as tombs, but provides no information about the oldest buildings in New Jersey, Halifax, Nova Scotia, or globally. The uses of the oldest buildings mentioned include tombs in Scotland, Ireland, and England, a passage grave in Jersey, and a plaza in Peru, though no details are available for New Jersey, Halifax, Nova Scotia, or other global locations. Additionally, there is no information on preservation efforts or historical context for any of the buildings listed, limiting the ability to analyze broader trends or patterns.",
+    "tables": [
+      "T4975",
+      "T6053",
+      "T6373",
+      "T6652",
+      "T7740",
+      "T7912",
+      "T8080",
+      "T8115",
+      "T9542",
+      "T9567",
+      "T10492"
+    ],
+    "ground_truth": {
+      "table_uids": [
+        "T4975",
+        "T6053",
+        "T6373",
+        "T6652",
+        "T7740",
+        "T7912",
+        "T8080",
+        "T8115",
+        "T9542",
+        "T9567",
+        "T10492"
+      ]
+    },
+    "generated_sql": "SELECT Building, First_Built, Use, Country, Continent, MIN(First_Built) AS Oldest_Construction_Date FROM T6652 GROUP BY Building, First_Built, Use, Country, Continent ORDER BY Oldest_Construction_Date ASC LIMIT 5",
+    "execution_status": true,
+    "result": {
+      "validation": "Success",
+      "row_count": 5,
+      "preview": [
+        {
+          "Building": "Quanterness chambered cairn",
+          "First_Built": "3250 BC",
+          "Use": "Tomb",
+          "Country": "Scotland",
+          "Continent": "Europe",
+          "Oldest_Construction_Date": "3250 BC"
+        },
+        {
+          "Building": "Knowe of Yarso chambered cairn",
+          "First_Built": "3350 BC",
+          "Use": "Tomb",
+          "Country": "Scotland",
+          "Continent": "Europe",
+          "Oldest_Construction_Date": "3350 BC"
+        },
+        {
+          "Building": "Loughcrew",
+          "First_Built": "3400 BC",
+          "Use": "Tomb",
+          "Country": "Ireland",
+          "Continent": "Europe",
+          "Oldest_Construction_Date": "3400 BC"
+        },
+        {
+          "Building": "Unstan Chambered Cairn",
+          "First_Built": "3450 BC",
+          "Use": "Tomb",
+          "Country": "Scotland",
+          "Continent": "Europe",
+          "Oldest_Construction_Date": "3450 BC"
+        },
+        {
+          "Building": "Wayland 's Smithy",
+          "First_Built": "3460 BC",
+          "Use": "Chamber tomb",
+          "Country": "England",
+          "Continent": "Europe",
+          "Oldest_Construction_Date": "3460 BC"
+        }
+      ]
+    },
+    "schema_mapping": {
+      "T4975": {
+        "Building": "Building",
+        "Location": "Location",
+        "Council area": "Council_area",
+        "Year Built": "Year_Built",
+        "Use": "Use",
+        "Notes": "Notes"
+      },
+      "T6053": {
+        "Building": "Building",
+        "Location": "Location",
+        "First built": "First_built",
+        "Use": "Use",
+        "Notes": "Notes"
+      },
+      "T6373": {
+        "Place": "Place",
+        "Address": "Address",
+        "Description": "Description",
+        "Date": "Date"
+      },
+      "T6652": {
+        "Building": "Building",
+        "Country": "Country",
+        "Continent": "Continent",
+        "First Built": "First_Built",
+        "Use": "Use",
+        "Notes": "Notes"
+      },
+      "T7740": {
+        "Building": "Building",
+        "Location": "Location",
+        "Council Area": "Council_Area",
+        "First Built": "First_Built",
+        "Use": "Use",
+        "Notes": "Notes"
+      },
+      "T7912": {
+        "Building": "Building",
+        "Location": "Location",
+        "First Built": "First_Built",
+        "Use": "Use",
+        "Notes": "Notes"
+      },
+      "T8080": {
+        "Building": "Building",
+        "Location": "Location",
+        "First Built": "First_Built",
+        "Use": "Use",
+        "Notes": "Notes"
+      },
+      "T8115": {
+        "Building": "Building",
+        "Place": "Place",
+        "Year": "Year",
+        "Purpose": "Purpose",
+        "Notes": "Notes"
+      },
+      "T9542": {
+        "Building": "Building",
+        "Location": "Location",
+        "Council Area": "Council_Area",
+        "First Built": "First_Built",
+        "Use": "Use",
+        "Notes": "Notes"
+      },
+      "T9567": {
+        "Building": "Building",
+        "Location": "Location",
+        "Council area": "Council_area",
+        "First built": "First_built",
+        "Use": "Use",
+        "Notes": "Notes"
+      },
+      "T10492": {
+        "Building": "Building",
+        "Country": "Country",
+        "Continent": "Continent",
+        "First Built": "First_Built",
+        "Use": "Use",
+        "Notes": "Notes"
+      }
+    },
+    "query_id": "LOW_Q1",
+    "query_text": "What are the oldest buildings in Scotland and the most significant hoards discovered in Great Britain and Romania, including their locations, historical importance, and cultural context?",
+    "cluster_id": "450",
+    "cluster_key": null,
+    "sample_idx": null,
+    "source": null,
+    "user_report": null,
+    "llm_model": "gpt4o",
+    "llm_model_summaries": "gpt4o",
+    "upstream_model": null
+  },
+  {
+    "dpr_id": "LOW_Q1_C413_v2",
+    "DPR": "Create a data product that analyzes the chronological trends and geographical distribution of human evolution fossils and significant hoards discovered in Great Britain and Romania, highlighting key milestones, cultural associations, and historical progressions over time.",
+    "sub_questions": [
+      "What are the chronological trends in the discovery of human evolution fossils, including their ages and years of discovery?",
+      "What is the geographical distribution of significant hoards discovered in Great Britain and Romania, including their places of discovery and current locations?",
+      "What are the cultural associations and historical progressions of human evolution fossils and significant hoards over time?"
+    ],
+    "subquery_results": [
+      {
+        "sub_question": "What are the chronological trends in the discovery of human evolution fossils, including their ages and years of discovery?",
+        "candidate_tables": [
+          "T4409",
+          "T4410",
+          "T4411"
+        ],
+        "feasibility_warning": "Feasibility warning: question references risky concepts (e.g. year/date/rank) that may not exist in this cluster schema.",
+        "attempts": [
+          {
+            "sql": "SELECT Year_discovered, COUNT(*) AS fossil_count FROM T4411 GROUP BY Year_discovered ORDER BY Year_discovered ASC LIMIT 200",
+            "execution_status": true,
+            "error": null,
+            "row_count": 17,
+            "retry_phase": "generate",
+            "explicit_join": false,
+            "tables": [
+              "T4411"
+            ]
+          }
+        ],
+        "final_sql": "SELECT Year_discovered, COUNT(*) AS fossil_count FROM T4411 GROUP BY Year_discovered ORDER BY Year_discovered ASC LIMIT 200",
+        "final_execution_status": true,
+        "final_row_count": 17,
+        "mini_summary": "The chronological trends in the discovery of human evolution fossils, based on the provided data, show discoveries in the years 1925, 1929, 1931, 1932, and 1960, with one fossil found in each of these years. The result set does not show information about the ages of the fossils."
+      },
+      {
+        "sub_question": "What is the geographical distribution of significant hoards discovered in Great Britain and Romania, including their places of discovery and current locations?",
+        "candidate_tables": [
+          "T7564",
+          "T9304",
+          "T9538"
+        ],
+        "feasibility_warning": "",
+        "attempts": [
+          {
+            "sql": "SELECT Place_of_discovery, Current_Location, COUNT(*) AS hoard_count FROM T9538 GROUP BY Place_of_discovery, Current_Location ORDER BY hoard_count DESC LIMIT 200",
+            "execution_status": true,
+            "error": null,
+            "row_count": 14,
+            "retry_phase": "generate",
+            "explicit_join": false,
+            "tables": [
+              "T9538"
+            ]
+          }
+        ],
+        "final_sql": "SELECT Place_of_discovery, Current_Location, COUNT(*) AS hoard_count FROM T9538 GROUP BY Place_of_discovery, Current_Location ORDER BY hoard_count DESC LIMIT 200",
+        "final_execution_status": true,
+        "final_row_count": 14,
+        "mini_summary": "The geographical distribution of significant hoards includes discoveries in Appledore (Kent), Bamburgh (Northumberland), Beeston Tor (Staffordshire), Brantham (Suffolk), and Canterbury (Kent). Their current locations are the British Museum in London, the Museum of Antiquities in Newcastle, the Fitzwilliam Museum in Cambridge, and the World Museum in Liverpool."
+      },
+      {
+        "sub_question": "What are the cultural associations and historical progressions of human evolution fossils and significant hoards over time?",
+        "candidate_tables": [
+          "T4413",
+          "T7564",
+          "T9304"
+        ],
+        "feasibility_warning": "",
+        "attempts": [
+          {
+            "sql": "SELECT Year_of_discovery, COUNT(*) AS hoard_count FROM T9304 GROUP BY Year_of_discovery ORDER BY Year_of_discovery ASC LIMIT 200",
+            "execution_status": true,
+            "error": null,
+            "row_count": 17,
+            "retry_phase": "generate",
+            "explicit_join": false,
+            "tables": [
+              "T9304"
+            ]
+          }
+        ],
+        "final_sql": "SELECT Year_of_discovery, COUNT(*) AS hoard_count FROM T9304 GROUP BY Year_of_discovery ORDER BY Year_of_discovery ASC LIMIT 200",
+        "final_execution_status": true,
+        "final_row_count": 17,
+        "mini_summary": "The result set shows the years of discovery for five hoards (1912, 1962, 1964, 1971, and 1993) but does not provide information on cultural associations or historical progressions of human evolution fossils and significant hoards over time."
+      }
+    ],
+    "mini_summaries": [
+      "The chronological trends in the discovery of human evolution fossils, based on the provided data, show discoveries in the years 1925, 1929, 1931, 1932, and 1960, with one fossil found in each of these years. The result set does not show information about the ages of the fossils.",
+      "The geographical distribution of significant hoards includes discoveries in Appledore (Kent), Bamburgh (Northumberland), Beeston Tor (Staffordshire), Brantham (Suffolk), and Canterbury (Kent). Their current locations are the British Museum in London, the Museum of Antiquities in Newcastle, the Fitzwilliam Museum in Cambridge, and the World Museum in Liverpool.",
+      "The result set shows the years of discovery for five hoards (1912, 1962, 1964, 1971, and 1993) but does not provide information on cultural associations or historical progressions of human evolution fossils and significant hoards over time."
+    ],
+    "final_summary": "The data highlights chronological trends in the discovery of human evolution fossils, with individual finds recorded across specific years, though no information is available on the ages of these fossils. Significant hoards have been geographically distributed across various locations in Great Britain, with their current holdings in major museums such as the British Museum, the Museum of Antiquities, the Fitzwilliam Museum, and the World Museum. While the years of discovery for these hoards are documented, the evidence does not provide insights into cultural associations or historical progressions related to either the fossils or the hoards.",
+    "tables": [
+      "T4409",
+      "T4410",
+      "T4411",
+      "T4412",
+      "T4413",
+      "T7564",
+      "T9304",
+      "T9538",
+      "T9539",
+      "T9540",
+      "T9541"
+    ],
+    "ground_truth": {
+      "table_uids": [
+        "T4409",
+        "T4410",
+        "T4411",
+        "T4412",
+        "T4413",
+        "T7564",
+        "T9304",
+        "T9538",
+        "T9539",
+        "T9540",
+        "T9541"
+      ]
+    },
+    "generated_sql": "SELECT Place_of_discovery, Current_Location, COUNT(*) AS hoard_count FROM T9538 GROUP BY Place_of_discovery, Current_Location ORDER BY hoard_count DESC LIMIT 200",
+    "execution_status": true,
+    "result": {
+      "validation": "Success",
+      "row_count": 14,
+      "preview": [
+        {
+          "Place_of_discovery": "Appledore Kent 51\u00b001\u203252\u2033N 0\u00b047\u203224\u2033E / 51.031\u00b0N 0.790\u00b0E / 51.031 ; 0.790 ( Appledore Hoard )",
+          "Current_Location": "British Museum , London",
+          "hoard_count": 1
+        },
+        {
+          "Place_of_discovery": "Bamburgh Northumberland 55\u00b036\u203214\u2033N 1\u00b043\u203219\u2033W / 55.604\u00b0N 1.722\u00b0W / 55.604 ; -1.722 ( Bamburgh Hoard )",
+          "Current_Location": "Museum of Antiquities , Newcastle",
+          "hoard_count": 1
+        },
+        {
+          "Place_of_discovery": "Beeston Tor Staffordshire 53\u00b004\u203259\u2033N 1\u00b050\u203241\u2033W / 53.08312\u00b0N 1.84470\u00b0W / 53.08312 ; -1.84470 ( Beeston Tor Hoard )",
+          "Current_Location": "British Museum , London",
+          "hoard_count": 1
+        },
+        {
+          "Place_of_discovery": "Brantham Suffolk 51\u00b058\u203208\u2033N 1\u00b003\u203247\u2033E / 51.969\u00b0N 1.063\u00b0E / 51.969 ; 1.063 ( Brantham Hoard )",
+          "Current_Location": "Fitzwilliam Museum , Cambridge",
+          "hoard_count": 1
+        },
+        {
+          "Place_of_discovery": "Canterbury Kent 51\u00b016\u203241\u2033N 1\u00b005\u203238\u2033E / 51.278\u00b0N 1.094\u00b0E / 51.278 ; 1.094 ( Canterbury-St Martin 's hoard )",
+          "Current_Location": "World Museum , Liverpool",
+          "hoard_count": 1
+        }
+      ]
+    },
+    "schema_mapping": {
+      "T4409": {
+        "Name": "Name",
+        "Age": "Age",
+        "Species": "Species",
+        "Year discovered": "Year_discovered",
+        "Country": "Country",
+        "Discovered by": "Discovered_by"
+      },
+      "T4410": {
+        "Name": "Name",
+        "Age": "Age",
+        "Species": "Species",
+        "Date discovered": "Date_discovered",
+        "Country": "Country",
+        "Discovered by": "Discovered_by"
+      },
+      "T4411": {
+        "Name": "Name",
+        "Age": "Age",
+        "Species": "Species",
+        "Year discovered": "Year_discovered",
+        "Country": "Country",
+        "Discovered by": "Discovered_by"
+      },
+      "T4412": {
+        "Name": "Name",
+        "Age": "Age",
+        "Species": "Species",
+        "Date discovered": "Date_discovered",
+        "Country": "Country"
+      },
+      "T4413": {
+        "Name": "Name",
+        "Age": "Age",
+        "Culture / association": "Culture_association",
+        "Year discovered": "Year_discovered",
+        "Country": "Country"
+      },
+      "T7564": {
+        "Hoard": "Hoard",
+        "Date": "Date",
+        "Place of discovery": "Place_of_discovery",
+        "Year of discovery": "Year_of_discovery",
+        "Current Location": "Current_Location",
+        "Contents": "Contents"
+      },
+      "T9304": {
+        "Hoard": "Hoard",
+        "Date": "Date",
+        "Place of discovery": "Place_of_discovery",
+        "Year of discovery": "Year_of_discovery",
+        "Current Location": "Current_Location",
+        "Contents": "Contents"
+      },
+      "T9538": {
+        "Hoard": "Hoard",
+        "Date": "Date",
+        "Place of discovery": "Place_of_discovery",
+        "Year of discovery": "Year_of_discovery",
+        "Current Location": "Current_Location",
+        "Contents": "Contents"
+      },
+      "T9539": {
+        "Hoard": "Hoard",
+        "Date": "Date",
+        "Place of discovery": "Place_of_discovery",
+        "Year of discovery": "Year_of_discovery",
+        "Current Location": "Current_Location",
+        "Contents": "Contents"
+      },
+      "T9540": {
+        "Hoard": "Hoard",
+        "Date": "Date",
+        "Place of discovery": "Place_of_discovery",
+        "Year of discovery": "Year_of_discovery",
+        "Current Location": "Current_Location",
+        "Contents": "Contents"
+      },
+      "T9541": {
+        "Hoard": "Hoard",
+        "Date": "Date",
+        "Place of discovery": "Place_of_discovery",
+        "Year of discovery": "Year_of_discovery",
+        "Current Location": "Current_Location",
+        "Contents": "Contents"
+      }
+    },
+    "query_id": "LOW_Q1",
+    "query_text": "What are the oldest buildings in Scotland and the most significant hoards discovered in Great Britain and Romania, including their locations, historical importance, and cultural context?",
+    "cluster_id": "413",
+    "cluster_key": null,
+    "sample_idx": null,
+    "source": null,
+    "user_report": null,
+    "llm_model": "gpt4o",
+    "llm_model_summaries": "gpt4o",
+    "upstream_model": null
+  }
+]

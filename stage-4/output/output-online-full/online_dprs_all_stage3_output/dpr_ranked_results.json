@@ -1,0 +1,638 @@
+{
+  "summary": {
+    "total_dprs": 5,
+    "total_ranked": 5,
+    "unique_count": 5,
+    "multi_table_count": 5,
+    "llm_model": "gpt4o",
+    "llm_api_base": "https://thekeymaker.umass.edu/v1",
+    "weights_used": {
+      "coverage": 0.2143,
+      "complexity": 0.1429,
+      "diversity": 0.1429,
+      "surprisal": 0.1429,
+      "uniqueness": 0.1429,
+      "llm_quality": 0.1071,
+      "summary_relevance": 0.1071
+    },
+    "formulas": {
+      "coverage": "|tables_used \u2229 ground_truth| / |ground_truth|",
+      "complexity": "mean(multi_table, join, agg, subquery, multi_entity, halstead_norm); halstead_norm = min(Halstead Volume / 200, 1.0)",
+      "diversity": "1 - avg_cosine_sim(DPR_i, all other DPRs)",
+      "surprisal": "|1 - mu_prior|  where mu_prior = alpha/k, alpha = sum of LLM beliefs, k=5 samples",
+      "uniqueness": "1 if no near-duplicate (cosine > 0.85), else 0",
+      "llm_scores": "GPT-4 scores: 0 / 0.5 / 0.75 / 1.0"
+    }
+  },
+  "ranked_dprs": [
+    {
+      "rank": 1,
+      "dpr_id": "LOW_Q1_C413_v2",
+      "combined_score": 0.5319,
+      "dpr_text": "Create a data product that analyzes the chronological trends and geographical distribution of human evolution fossils and significant hoards discovered in Great Britain and Romania, highlighting key milestones, cultural associations, and historical progressions over time.",
+      "query_id": "LOW_Q1",
+      "query_text": "What are the oldest buildings in Scotland and the most significant hoards discovered in Great Britain and Romania, including their locations, historical importance, and cultural context?",
+      "user_report": null,
+      "tables_used": [
+        "T4409",
+        "T4410",
+        "T4411",
+        "T4412",
+        "T4413",
+        "T7564",
+        "T9304",
+        "T9538",
+        "T9539",
+        "T9540",
+        "T9541"
+      ],
+      "ground_truth": [
+        "T4409",
+        "T4410",
+        "T4411",
+        "T4412",
+        "T4413",
+        "T7564",
+        "T9304",
+        "T9538",
+        "T9539",
+        "T9540",
+        "T9541"
+      ],
+      "summary_source": "stage3_output",
+      "final_summary": "The data highlights chronological trends in the discovery of human evolution fossils, with individual finds recorded across specific years, though no information is available on the ages of these fossils. Significant hoards have been geographically distributed across various locations in Great Britain, with their current holdings in major museums such as the British Museum, the Museum of Antiquities, the Fitzwilliam Museum, and the World Museum. While the years of discovery for these hoards are documented, the evidence does not provide insights into cultural associations or historical progressions related to either the fossils or the hoards.",
+      "metrics": {
+        "coverage": 0.2727,
+        "complexity": 0.3899,
+        "complexity_breakdown": {
+          "multi_table": 0.0,
+          "join": 0.0,
+          "agg": 1.0,
+          "subquery": 0.0,
+          "multi_entity": 1.0,
+          "halstead_volume_raw": 67.8967,
+          "halstead_norm": 0.3395
+        },
+        "diversity": 0.6864,
+        "surprisal": 0.3,
+        "uniqueness": 1.0,
+        "llm_quality": 0.75,
+        "llm_reasoning": "The DPR is analytical with clear goals and multi-dimensional questions, but it is somewhat vague in specifying how to integrate cultural associations and historical progressions with the available schema.",
+        "summary_relevance": 0.5,
+        "summary_relevance_reasoning": "The summary partially addresses the DPR by mentioning chronological trends and geographical distribution but fails to analyze key milestones, cultural associations, and historical progressions as requested.",
+        "query_dpr_relevance": 0.5,
+        "query_dpr_reasoning": "The DPR partially aligns by addressing significant hoards in Great Britain and Romania but diverges by focusing on human evolution fossils and omitting the oldest buildings in Scotland, as well as detailed historical and cultural context.",
+        "query_summary_relevance": 0.0,
+        "query_summary_reasoning": "The summary is completely unrelated to the query, as it discusses fossils and museum holdings without addressing the oldest buildings in Scotland, significant hoards in Great Britain and Romania, or their historical and cultural contexts."
+      },
+      "sub_queries": [
+        {
+          "sub_query_index": 1,
+          "sub_question": "What are the chronological trends in the discovery of human evolution fossils, including their ages and years of discovery?",
+          "sql": "SELECT Year_discovered, COUNT(*) AS fossil_count FROM T4411 GROUP BY Year_discovered ORDER BY Year_discovered ASC LIMIT 200",
+          "summary_source": "stage3_output",
+          "mini_summary": "The chronological trends in the discovery of human evolution fossils, based on the provided data, show discoveries in the years 1925, 1929, 1931, 1932, and 1960, with one fossil found in each of these years. The result set does not show information about the ages of the fossils.",
+          "metrics": {
+            "execution_status": 1.0,
+            "complexity": 0.3873,
+            "complexity_breakdown": {
+              "multi_table": 0.0,
+              "join": 0.0,
+              "agg": 1.0,
+              "subquery": 0.0,
+              "multi_entity": 1.0,
+              "halstead_volume_raw": 64.73,
+              "halstead_norm": 0.3236
+            },
+            "attempt_success_rate": 1.0,
+            "n_attempts": 1,
+            "rows_returned": 17
+          }
+        },
+        {
+          "sub_query_index": 2,
+          "sub_question": "What is the geographical distribution of significant hoards discovered in Great Britain and Romania, including their places of discovery and current locations?",
+          "sql": "SELECT Place_of_discovery, Current_Location, COUNT(*) AS hoard_count FROM T9538 GROUP BY Place_of_discovery, Current_Location ORDER BY hoard_count DESC LIMIT 200",
+          "summary_source": "stage3_output",
+          "mini_summary": "The geographical distribution of significant hoards includes discoveries in Appledore (Kent), Bamburgh (Northumberland), Beeston Tor (Staffordshire), Brantham (Suffolk), and Canterbury (Kent). Their current locations are the British Museum in London, the Museum of Antiquities in Newcastle, the Fitzwilliam Museum in Cambridge, and the World Museum in Liverpool.",
+          "metrics": {
+            "execution_status": 1.0,
+            "complexity": 0.3952,
+            "complexity_breakdown": {
+              "multi_table": 0.0,
+              "join": 0.0,
+              "agg": 1.0,
+              "subquery": 0.0,
+              "multi_entity": 1.0,
+              "halstead_volume_raw": 74.23,
+              "halstead_norm": 0.3712
+            },
+            "attempt_success_rate": 1.0,
+            "n_attempts": 1,
+            "rows_returned": 14
+          }
+        },
+        {
+          "sub_query_index": 3,
+          "sub_question": "What are the cultural associations and historical progressions of human evolution fossils and significant hoards over time?",
+          "sql": "SELECT Year_of_discovery, COUNT(*) AS hoard_count FROM T9304 GROUP BY Year_of_discovery ORDER BY Year_of_discovery ASC LIMIT 200",
+          "summary_source": "stage3_output",
+          "mini_summary": "The result set shows the years of discovery for five hoards (1912, 1962, 1964, 1971, and 1993) but does not provide information on cultural associations or historical progressions of human evolution fossils and significant hoards over time.",
+          "metrics": {
+            "execution_status": 1.0,
+            "complexity": 0.3873,
+            "complexity_breakdown": {
+              "multi_table": 0.0,
+              "join": 0.0,
+              "agg": 1.0,
+              "subquery": 0.0,
+              "multi_entity": 1.0,
+              "halstead_volume_raw": 64.73,
+              "halstead_norm": 0.3236
+            },
+            "attempt_success_rate": 1.0,
+            "n_attempts": 1,
+            "rows_returned": 17
+          }
+        }
+      ],
+      "user_query": "What are the oldest buildings in Scotland and the most significant hoards discovered in Great Britain and Romania, including their locations, historical importance, and cultural context?"
+    },
+    {
+      "rank": 2,
+      "dpr_id": "LOW_Q1_C345_v1",
+      "combined_score": 0.5194,
+      "dpr_text": "Provide a dataset that contrasts the oldest buildings in Canada with those in Scotland, Great Britain, and Romania, including their names, construction dates, locations, associated architects, and historical significance to enable comparative analysis of architectural heritage and cultural context.",
+      "query_id": "LOW_Q1",
+      "query_text": "What are the oldest buildings in Scotland and the most significant hoards discovered in Great Britain and Romania, including their locations, historical importance, and cultural context?",
+      "user_report": null,
+      "tables_used": [
+        "T3132",
+        "T3133",
+        "T3134",
+        "T4012",
+        "T7605",
+        "T7606"
+      ],
+      "ground_truth": [
+        "T3132",
+        "T3133",
+        "T3134",
+        "T4012",
+        "T7605",
+        "T7606"
+      ],
+      "summary_source": "stage3_output",
+      "final_summary": "The dataset identifies several of the oldest buildings in Canada, including structures located in Quebec City, Deschambault-Grondines, and Ch\u00e2teau-Richer, with one architect, James Anderson, explicitly associated with these buildings. However, the evidence does not provide information on comparable buildings in Scotland, Great Britain, or Romania, nor does it elaborate on the historical significance or broader cultural context of the listed Canadian buildings.",
+      "metrics": {
+        "coverage": 0.3333,
+        "complexity": 0.3063,
+        "complexity_breakdown": {
+          "multi_table": 0.0,
+          "join": 0.0,
+          "agg": 0.5,
+          "subquery": 0.0,
+          "multi_entity": 1.0,
+          "halstead_volume_raw": 67.48,
+          "halstead_norm": 0.3375
+        },
+        "diversity": 0.6792,
+        "surprisal": 0.4,
+        "uniqueness": 1.0,
+        "llm_quality": 0.5,
+        "llm_reasoning": "The DPR has analytical intent but is poorly scoped, as the schema lacks columns for historical significance and country-specific filtering, limiting its feasibility.",
+        "summary_relevance": 0.5,
+        "summary_relevance_reasoning": "The summary partially addresses the DPR by providing information on some of the oldest buildings in Canada but fails to include data on Scotland, Great Britain, or Romania, and omits historical significance and cultural context, which are key analytical goals.",
+        "query_dpr_relevance": 0.5,
+        "query_dpr_reasoning": "The DPR partially aligns by addressing the oldest buildings in Scotland but diverges by including Canada and omitting hoards, their locations, and cultural context.",
+        "query_summary_relevance": 0.0,
+        "query_summary_reasoning": "The summary is completely unrelated to the query, as it discusses buildings in Canada instead of addressing the oldest buildings in Scotland or significant hoards in Great Britain and Romania."
+      },
+      "sub_queries": [
+        {
+          "sub_query_index": 1,
+          "sub_question": "What are the oldest buildings in Canada, including their names, construction dates, and locations, to identify architectural heritage within the country?",
+          "sql": "SELECT Building, Built, City FROM T4012 ORDER BY Built ASC LIMIT 10",
+          "summary_source": "stage3_output",
+          "mini_summary": "The oldest buildings in Canada listed are Maison Puiseaux (1637) in Quebec City, Maison de madame de La Peltrie (1644) in Quebec City, Maison Delisle (1648) in Deschambault-Grondines, Maison du Duc-de-Kent (1648) in Quebec City, and 7363 avenue Royale (1668) in Ch\u00e2teau-Richer.",
+          "metrics": {
+            "execution_status": 1.0,
+            "complexity": 0.2013,
+            "complexity_breakdown": {
+              "multi_table": 0.0,
+              "join": 0.0,
+              "agg": 0.0,
+              "subquery": 0.0,
+              "multi_entity": 1.0,
+              "halstead_volume_raw": 41.51,
+              "halstead_norm": 0.2076
+            },
+            "attempt_success_rate": 1.0,
+            "n_attempts": 1,
+            "rows_returned": 10
+          }
+        },
+        {
+          "sub_query_index": 2,
+          "sub_question": "What are the distinct architects associated with the oldest buildings in Canada, and how frequently do they appear in the dataset?",
+          "sql": "SELECT Architect, COUNT(*) AS frequency FROM T3133 WHERE Built = 1805.0 GROUP BY Architect ORDER BY frequency DESC LIMIT 200",
+          "summary_source": "stage3_output",
+          "mini_summary": "The distinct architect associated with the oldest buildings in Canada, as shown in the result set, is James Anderson, who appears once in the dataset.",
+          "metrics": {
+            "execution_status": 1.0,
+            "complexity": 0.4112,
+            "complexity_breakdown": {
+              "multi_table": 0.0,
+              "join": 0.0,
+              "agg": 1.0,
+              "subquery": 0.0,
+              "multi_entity": 1.0,
+              "halstead_volume_raw": 93.45,
+              "halstead_norm": 0.4673
+            },
+            "attempt_success_rate": 1.0,
+            "n_attempts": 1,
+            "rows_returned": 1
+          }
+        }
+      ],
+      "user_query": "What are the oldest buildings in Scotland and the most significant hoards discovered in Great Britain and Romania, including their locations, historical importance, and cultural context?"
+    },
+    {
+      "rank": 3,
+      "dpr_id": "LOW_Q1_C450_v2",
+      "combined_score": 0.5194,
+      "dpr_text": "Create a data product that analyzes the oldest buildings across Scotland, New Jersey, Halifax, Nova Scotia, and globally, identifying trends in construction dates, uses, and preservation efforts over time to reveal patterns in architectural evolution and cultural significance.",
+      "query_id": "LOW_Q1",
+      "query_text": "What are the oldest buildings in Scotland and the most significant hoards discovered in Great Britain and Romania, including their locations, historical importance, and cultural context?",
+      "user_report": null,
+      "tables_used": [
+        "T4975",
+        "T6053",
+        "T6373",
+        "T6652",
+        "T7740",
+        "T7912",
+        "T8080",
+        "T8115",
+        "T9542",
+        "T9567",
+        "T10492"
+      ],
+      "ground_truth": [
+        "T4975",
+        "T6053",
+        "T6373",
+        "T6652",
+        "T7740",
+        "T7912",
+        "T8080",
+        "T8115",
+        "T9542",
+        "T9567",
+        "T10492"
+      ],
+      "summary_source": "stage3_output",
+      "final_summary": "The data identifies several of the oldest buildings in Scotland, all of which were used as tombs, but provides no information about the oldest buildings in New Jersey, Halifax, Nova Scotia, or globally. The uses of the oldest buildings mentioned include tombs in Scotland, Ireland, and England, a passage grave in Jersey, and a plaza in Peru, though no details are available for New Jersey, Halifax, Nova Scotia, or other global locations. Additionally, there is no information on preservation efforts or historical context for any of the buildings listed, limiting the ability to analyze broader trends or patterns.",
+      "metrics": {
+        "coverage": 0.0909,
+        "complexity": 0.4025,
+        "complexity_breakdown": {
+          "multi_table": 0.0,
+          "join": 0.0,
+          "agg": 1.0,
+          "subquery": 0.0,
+          "multi_entity": 1.0,
+          "halstead_volume_raw": 83.0333,
+          "halstead_norm": 0.4151
+        },
+        "diversity": 0.6587,
+        "surprisal": 0.5,
+        "uniqueness": 1.0,
+        "llm_quality": 0.75,
+        "llm_reasoning": "The DPR is analytical with clear goals and multi-dimensional questions, but its global scope may be overly ambitious given the schema's focus on specific regions and potential data inconsistencies.",
+        "summary_relevance": 0.5,
+        "summary_relevance_reasoning": "The summary partially addresses the DPR by mentioning some oldest buildings and their uses, but it misses key analytical goals such as trends, preservation efforts, and comprehensive global coverage.",
+        "query_dpr_relevance": 0.5,
+        "query_dpr_reasoning": "The DPR partially aligns by addressing the oldest buildings in Scotland but diverges significantly by including unrelated locations and omitting hoards, their locations, and cultural context.",
+        "query_summary_relevance": 0.0,
+        "query_summary_reasoning": "The summary does not address the user's query about the oldest buildings in Scotland or significant hoards in Great Britain and Romania, focusing instead on unrelated locations and topics."
+      },
+      "sub_queries": [
+        {
+          "sub_query_index": 1,
+          "sub_question": "What are the oldest buildings in Scotland, New Jersey, Halifax, Nova Scotia, and globally, and what are their construction dates and uses?",
+          "sql": "SELECT Building, First_Built, Use, Country, Continent, MIN(First_Built) AS Oldest_Construction_Date FROM T6652 GROUP BY Building, First_Built, Use, Country, Continent ORDER BY Oldest_Construction_Date ASC LIMIT 5",
+          "summary_source": "stage3_output",
+          "mini_summary": "The result set identifies the oldest buildings in Scotland as the Unstan Chambered Cairn (3450 BC), Knowe of Yarso Chambered Cairn (3350 BC), and Quanterness Chambered Cairn (3250 BC), all used as tombs. No information is provided about the oldest buildings in New Jersey, Halifax, Nova Scotia, or globally.",
+          "metrics": {
+            "execution_status": 1.0,
+            "complexity": 0.4185,
+            "complexity_breakdown": {
+              "multi_table": 0.0,
+              "join": 0.0,
+              "agg": 1.0,
+              "subquery": 0.0,
+              "multi_entity": 1.0,
+              "halstead_volume_raw": 102.19,
+              "halstead_norm": 0.5109
+            },
+            "attempt_success_rate": 1.0,
+            "n_attempts": 1,
+            "rows_returned": 5
+          }
+        },
+        {
+          "sub_query_index": 2,
+          "sub_question": "How do the uses of the oldest buildings vary across Scotland, New Jersey, Halifax, Nova Scotia, and globally?",
+          "sql": "SELECT Use, Country, Continent, MIN(First_Built) AS Oldest_Building FROM T6652 GROUP BY Use, Country, Continent ORDER BY Oldest_Building ASC LIMIT 50",
+          "summary_source": "stage3_output",
+          "mini_summary": "The uses of the oldest buildings shown in the result set include tombs in Scotland, Ireland, and England, a passage grave in Jersey, and a plaza in Peru. The result set does not show information about the uses of the oldest buildings in New Jersey, Halifax, Nova Scotia, or globally.",
+          "metrics": {
+            "execution_status": 1.0,
+            "complexity": 0.4033,
+            "complexity_breakdown": {
+              "multi_table": 0.0,
+              "join": 0.0,
+              "agg": 1.0,
+              "subquery": 0.0,
+              "multi_entity": 1.0,
+              "halstead_volume_raw": 84.0,
+              "halstead_norm": 0.42
+            },
+            "attempt_success_rate": 1.0,
+            "n_attempts": 1,
+            "rows_returned": 15
+          }
+        },
+        {
+          "sub_query_index": 3,
+          "sub_question": "What patterns can be observed in the preservation efforts or historical notes of the oldest buildings across these regions?",
+          "sql": "SELECT First_Built, MIN(First_Built) AS Oldest_Building FROM T6652 GROUP BY First_Built ORDER BY Oldest_Building ASC LIMIT 10",
+          "summary_source": "stage3_output",
+          "mini_summary": "The result set does not show any information about preservation efforts or historical notes of the oldest buildings across the regions. It only provides data on construction dates.",
+          "metrics": {
+            "execution_status": 1.0,
+            "complexity": 0.3857,
+            "complexity_breakdown": {
+              "multi_table": 0.0,
+              "join": 0.0,
+              "agg": 1.0,
+              "subquery": 0.0,
+              "multi_entity": 1.0,
+              "halstead_volume_raw": 62.91,
+              "halstead_norm": 0.3145
+            },
+            "attempt_success_rate": 1.0,
+            "n_attempts": 1,
+            "rows_returned": 10
+          }
+        }
+      ],
+      "user_query": "What are the oldest buildings in Scotland and the most significant hoards discovered in Great Britain and Romania, including their locations, historical importance, and cultural context?"
+    },
+    {
+      "rank": 4,
+      "dpr_id": "LOW_Q1_C450_v1",
+      "combined_score": 0.5192,
+      "dpr_text": "Create a comparative dataset that contrasts the oldest buildings in Scotland, New Jersey, Halifax, and globally, including their locations, construction dates, uses, and historical significance to analyze patterns and relationships across regions and cultures.",
+      "query_id": "LOW_Q1",
+      "query_text": "What are the oldest buildings in Scotland and the most significant hoards discovered in Great Britain and Romania, including their locations, historical importance, and cultural context?",
+      "user_report": null,
+      "tables_used": [
+        "T4975",
+        "T6053",
+        "T6373",
+        "T6652",
+        "T7740",
+        "T7912",
+        "T8080",
+        "T8115",
+        "T9542",
+        "T9567",
+        "T10492"
+      ],
+      "ground_truth": [
+        "T4975",
+        "T6053",
+        "T6373",
+        "T6652",
+        "T7740",
+        "T7912",
+        "T8080",
+        "T8115",
+        "T9542",
+        "T9567",
+        "T10492"
+      ],
+      "summary_source": "stage3_output",
+      "final_summary": "The dataset highlights the oldest buildings in Scotland, including notable structures such as Brechin Cathedral Round Tower, St Rule's Tower, St Margaret's Chapel, Glasgow Cathedral, and Dirleton Castle, each significant for their age, architectural features, or historical roles like religious or defensive uses. In New Jersey, the First Reformed Dutch Church in Hackensack is identified as the oldest Dutch Reformed Church and serves as a religious building. However, information about the oldest building in Halifax and global comparisons is not provided, leaving gaps in the analysis.",
+      "metrics": {
+        "coverage": 0.1818,
+        "complexity": 0.3322,
+        "complexity_breakdown": {
+          "multi_table": 0.0,
+          "join": 0.0,
+          "agg": 0.5,
+          "subquery": 0.0,
+          "multi_entity": 1.0,
+          "halstead_volume_raw": 98.635,
+          "halstead_norm": 0.4931
+        },
+        "diversity": 0.7415,
+        "surprisal": 0.35,
+        "uniqueness": 1.0,
+        "llm_quality": 0.75,
+        "llm_reasoning": "The DPR has clear analytical goals and multi-dimensional questions, but its global scope may be overly ambitious given the schema's regional focus and potential data limitations.",
+        "summary_relevance": 0.5,
+        "summary_relevance_reasoning": "The summary partially addresses the DPR by providing details on Scotland and New Jersey but omits Halifax, global comparisons, and the analysis of patterns and relationships across regions and cultures.",
+        "query_dpr_relevance": 0.5,
+        "query_dpr_reasoning": "The DPR partially aligns by addressing the oldest buildings in Scotland but diverges significantly by including unrelated regions and omitting hoards, their locations, and cultural context.",
+        "query_summary_relevance": 0.5,
+        "query_summary_reasoning": "The summary partially addresses the query by mentioning some of Scotland's oldest buildings but fails to cover significant hoards in Great Britain and Romania, their locations, historical importance, and cultural context."
+      },
+      "sub_queries": [
+        {
+          "sub_query_index": 1,
+          "sub_question": "What are the oldest buildings in Scotland, their locations, construction dates, uses, and historical significance?",
+          "sql": "SELECT Building, Location, Year_Built, Use, Notes, MIN(Year_Built) AS Oldest_Year FROM T4975 GROUP BY Building, Location, Year_Built, Use, Notes ORDER BY Oldest_Year ASC LIMIT 10",
+          "summary_source": "stage3_output",
+          "mini_summary": "The oldest buildings in Scotland listed are the Brechin Cathedral Round Tower (Brechin, built in 1012, used as a round tower), St Rule's Tower (St Andrews, built in 1123, used as a priory), St Margaret's Chapel (Edinburgh Castle, built in 1130, used as a chapel), Glasgow Cathedral (Glasgow, built in 1150, used as a cathedral), and Dirleton Castle (Dirleton, built in 1240, used as a castle). Their historical significance includes being the oldest structures in their respective locations or having notable architectural features.",
+          "metrics": {
+            "execution_status": 1.0,
+            "complexity": 0.4185,
+            "complexity_breakdown": {
+              "multi_table": 0.0,
+              "join": 0.0,
+              "agg": 1.0,
+              "subquery": 0.0,
+              "multi_entity": 1.0,
+              "halstead_volume_raw": 102.19,
+              "halstead_norm": 0.5109
+            },
+            "attempt_success_rate": 1.0,
+            "n_attempts": 1,
+            "rows_returned": 10
+          }
+        },
+        {
+          "sub_query_index": 2,
+          "sub_question": "What are the oldest buildings in New Jersey and Halifax, including their locations, construction dates, uses, and historical significance?",
+          "sql": "SELECT Building, Location, First_Built, Use, Notes\nFROM T7912\nWHERE Location IN ('Trenton', 'Hackensack')\nORDER BY CAST(First_Built AS REAL) ASC\nLIMIT 1;",
+          "summary_source": "stage3_output",
+          "mini_summary": "The result set identifies the First Reformed Dutch Church in Hackensack, New Jersey, built in 1781, as a religious building and notes it as the oldest Dutch Reformed Church. The result set does not show information about the oldest building in Halifax.",
+          "metrics": {
+            "execution_status": 1.0,
+            "complexity": 0.2459,
+            "complexity_breakdown": {
+              "multi_table": 0.0,
+              "join": 0.0,
+              "agg": 0.0,
+              "subquery": 0.0,
+              "multi_entity": 1.0,
+              "halstead_volume_raw": 95.08,
+              "halstead_norm": 0.4754
+            },
+            "attempt_success_rate": 1.0,
+            "n_attempts": 3,
+            "rows_returned": 1
+          }
+        }
+      ],
+      "user_query": "What are the oldest buildings in Scotland and the most significant hoards discovered in Great Britain and Romania, including their locations, historical importance, and cultural context?"
+    },
+    {
+      "rank": 5,
+      "dpr_id": "LOW_Q1_C413_v1",
+      "combined_score": 0.4643,
+      "dpr_text": "Create a data product that compares and contrasts the historical significance, cultural context, geographical distribution, and temporal details of human evolution fossils and hoards discovered in Great Britain and Romania.",
+      "query_id": "LOW_Q1",
+      "query_text": "What are the oldest buildings in Scotland and the most significant hoards discovered in Great Britain and Romania, including their locations, historical importance, and cultural context?",
+      "user_report": null,
+      "tables_used": [
+        "T4409",
+        "T4410",
+        "T4411",
+        "T4412",
+        "T4413",
+        "T7564",
+        "T9304",
+        "T9538",
+        "T9539",
+        "T9540",
+        "T9541"
+      ],
+      "ground_truth": [
+        "T4409",
+        "T4410",
+        "T4411",
+        "T4412",
+        "T4413",
+        "T7564",
+        "T9304",
+        "T9538",
+        "T9539",
+        "T9540",
+        "T9541"
+      ],
+      "summary_source": "stage3_output",
+      "final_summary": "The available evidence provides temporal details for hoards, indicating occurrences spanning several centuries, but it does not include information about the cultural contexts or the temporal details of human evolution fossils. This leaves gaps in comparing and contrasting the historical significance, cultural context, and geographical distribution of these findings.",
+      "metrics": {
+        "coverage": 0.0909,
+        "complexity": 0.2402,
+        "complexity_breakdown": {
+          "multi_table": 0.0,
+          "join": 0.0,
+          "agg": 0.3333,
+          "subquery": 0.0,
+          "multi_entity": 1.0,
+          "halstead_volume_raw": 21.5767,
+          "halstead_norm": 0.1079
+        },
+        "diversity": 0.7231,
+        "surprisal": 0.4,
+        "uniqueness": 1.0,
+        "llm_quality": 0.5,
+        "llm_reasoning": "The DPR demonstrates analytical intent by requesting a comparison of multiple dimensions, but it is vague and poorly scoped, lacking clarity on how to operationalize 'historical significance' and 'cultural context' with the given schema.",
+        "summary_relevance": 0.5,
+        "summary_relevance_reasoning": "The summary partially addresses the DPR by mentioning temporal details for hoards but fails to provide a comprehensive comparison or analysis of the historical significance, cultural context, and geographical distribution of both human evolution fossils and hoards.",
+        "query_dpr_relevance": 0.5,
+        "query_dpr_reasoning": "The DPR partially aligns by addressing hoards in Great Britain and Romania but diverges by focusing on human evolution fossils instead of the oldest buildings in Scotland and omitting detailed historical and cultural context.",
+        "query_summary_relevance": 0.0,
+        "query_summary_reasoning": "The summary does not address the user's query about the oldest buildings in Scotland or significant hoards in Great Britain and Romania, including their locations, historical importance, and cultural context."
+      },
+      "sub_queries": [
+        {
+          "sub_query_index": 1,
+          "sub_question": "What are the temporal details and geographical distribution of human evolution fossils discovered in Great Britain and Romania?",
+          "sql": "",
+          "summary_source": "stage3_output",
+          "mini_summary": "",
+          "metrics": {
+            "execution_status": 0.0,
+            "complexity": 0.1667,
+            "complexity_breakdown": {
+              "multi_table": 0.0,
+              "join": 0.0,
+              "agg": 0.0,
+              "subquery": 0.0,
+              "multi_entity": 1.0,
+              "halstead_volume_raw": 0.0,
+              "halstead_norm": 0.0
+            },
+            "attempt_success_rate": 1.0,
+            "n_attempts": 3,
+            "rows_returned": 0
+          }
+        },
+        {
+          "sub_query_index": 2,
+          "sub_question": "What are the temporal details, geographical distribution, and cultural context of hoards discovered in Great Britain and Romania?",
+          "sql": "",
+          "summary_source": "stage3_output",
+          "mini_summary": "",
+          "metrics": {
+            "execution_status": 0.0,
+            "complexity": 0.1667,
+            "complexity_breakdown": {
+              "multi_table": 0.0,
+              "join": 0.0,
+              "agg": 0.0,
+              "subquery": 0.0,
+              "multi_entity": 1.0,
+              "halstead_volume_raw": 0.0,
+              "halstead_norm": 0.0
+            },
+            "attempt_success_rate": 1.0,
+            "n_attempts": 3,
+            "rows_returned": 0
+          }
+        },
+        {
+          "sub_query_index": 3,
+          "sub_question": "How do the cultural contexts and temporal details of human evolution fossils compare to those of hoards in Great Britain and Romania?",
+          "sql": "SELECT Date, COUNT(*) AS hoard_count FROM T9304 GROUP BY Date ORDER BY Date ASC LIMIT 100",
+          "summary_source": "stage3_output",
+          "mini_summary": "The result set provides temporal details for hoards, showing occurrences from the 15th century to the early 19th century, but it does not include any information about the cultural contexts or temporal details of human evolution fossils.",
+          "metrics": {
+            "execution_status": 1.0,
+            "complexity": 0.3873,
+            "complexity_breakdown": {
+              "multi_table": 0.0,
+              "join": 0.0,
+              "agg": 1.0,
+              "subquery": 0.0,
+              "multi_entity": 1.0,
+              "halstead_volume_raw": 64.73,
+              "halstead_norm": 0.3236
+            },
+            "attempt_success_rate": 1.0,
+            "n_attempts": 1,
+            "rows_returned": 8
+          }
+        }
+      ],
+      "user_query": "What are the oldest buildings in Scotland and the most significant hoards discovered in Great Britain and Romania, including their locations, historical importance, and cultural context?"
+    }
+  ]
+}

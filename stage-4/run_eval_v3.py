@@ -34,6 +34,22 @@ import argparse
 from dotenv import load_dotenv
 load_dotenv()
 
+# ─────────────────────────────────────────────────────────────────────────────
+#  TOKEN USAGE TRACKING
+# ─────────────────────────────────────────────────────────────────────────────
+
+TOKEN_LOG: list = []   # one entry per LLM call, appended globally
+
+def _track_tokens(resp_json: dict, call_site: str) -> None:
+    """Append one token-usage record per LLM call."""
+    usage = resp_json.get("usage", {})
+    TOKEN_LOG.append({
+        "call_site":         call_site,
+        "prompt_tokens":     usage.get("prompt_tokens",     0),
+        "completion_tokens": usage.get("completion_tokens", 0),
+        "total_tokens":      usage.get("total_tokens",      0),
+    })
+
 # ── Optional: real LLM judge ──────────────────────────────────────────────────
 try:
     import requests
@@ -208,8 +224,10 @@ def _llm_belief(hypothesis: str, api_key: str, api_base: str, model: str) -> flo
             timeout=30,
         )
         resp.raise_for_status()
+        resp_data = resp.json()
+        _track_tokens(resp_data, "llm_belief_surprisal")
         content = re.sub(r"```json|```", "",
-                         resp.json()["choices"][0]["message"]["content"].strip()).strip()
+                         resp_data["choices"][0]["message"]["content"].strip()).strip()
         label = json.loads(content).get("belief", "uncertain").strip().lower()
         return BELIEF_TO_VALUE.get(label, 0.5)
     except Exception:
@@ -359,7 +377,9 @@ def llm_judge(dpr_text, schema_mapping, api_key="",
             timeout=30,
         )
         resp.raise_for_status()
-        content = resp.json()["choices"][0]["message"]["content"].strip()
+        resp_data = resp.json()
+        _track_tokens(resp_data, "llm_judge")
+        content = resp_data["choices"][0]["message"]["content"].strip()
         content = re.sub(r"```json|```", "", content).strip()
         scores = json.loads(content)
         def snap(v):
@@ -428,7 +448,9 @@ def llm_summary_relevance(
             timeout=30,
         )
         resp.raise_for_status()
-        content = resp.json()["choices"][0]["message"]["content"].strip()
+        resp_data = resp.json()
+        _track_tokens(resp_data, "llm_summary_relevance")
+        content = resp_data["choices"][0]["message"]["content"].strip()
         content = re.sub(r"```json|```", "", content).strip()
         scores = json.loads(content)
 
@@ -544,12 +566,16 @@ def run_pipeline(raw_data, output_dir, llm_api_key, llm_api_base, llm_model, top
 
     print("\n[2/4] Computing pool-wide metrics (Diversity, Surprisal, Uniqueness)...")
     n     = len(records)
-    texts = [r["dpr_text"] for r in records]
+    # Use final_summary for diversity if available; fall back to dpr_text
+    texts = [
+        r["final_summary"] if r.get("final_summary", "").strip() else r["dpr_text"]
+        for r in records
+    ]
 
     non_empty_texts = [t for t in texts if str(t).strip()]
     if non_empty_texts:
         vect = TfidfVectorizer().fit(texts)
-        emb  = vect.transform(texts).toarray()
+        emb = vect.transform(texts).toarray()
     else:
         emb = np.zeros((n, 1))
 
@@ -666,6 +692,26 @@ def run_pipeline(raw_data, output_dir, llm_api_key, llm_api_base, llm_model, top
 
     return output
 
+def _write_token_usage(path: str) -> None:
+    """
+    Write TOKEN_LOG to JSON.
+    Each entry is one LLM call: {call_site, prompt_tokens, completion_tokens, total_tokens}.
+    Aggregate totals are also written for convenience.
+    """
+    total_prompt     = sum(e["prompt_tokens"]     for e in TOKEN_LOG)
+    total_completion = sum(e["completion_tokens"] for e in TOKEN_LOG)
+    total_all        = sum(e["total_tokens"]       for e in TOKEN_LOG)
+    data = {
+        "summary": {
+            "total_llm_calls":    len(TOKEN_LOG),
+            "total_prompt_tokens":     total_prompt,
+            "total_completion_tokens": total_completion,
+            "total_tokens":            total_all,
+        },
+        "per_call": TOKEN_LOG,
+    }
+    with open(path, "w", encoding="utf-8") as f:
+        json.dump(data, f, indent=2)
 
 def _save_and_print(output, output_dir, ranked=None):
     """Write all output files and print the console ranking table.
@@ -684,13 +730,17 @@ def _save_and_print(output, output_dir, ranked=None):
         json.dump(output, f, indent=2)
     print(f"      Saved JSON      → {json_path}")
 
-    ranking_path = os.path.join(output_dir, "dpr_ranking_summary.txt")
-    _write_ranking_summary(output, ranking_path)
+    ranking_path = os.path.join(output_dir, "dpr_ranking_summary.json")
+    _write_ranking_summary_json(output, ranking_path)
     print(f"      Saved ranking   → {ranking_path}")
 
-    stats_path = os.path.join(output_dir, "metrics_stats.txt")
-    _write_metrics_stats(output, stats_path)
+    stats_path = os.path.join(output_dir, "metrics_stats.json")
+    _write_metrics_stats_json(output, stats_path)
     print(f"      Saved stats     → {stats_path}")
+
+    token_path = os.path.join(output_dir, "token_usage.json")
+    _write_token_usage(token_path)
+    print(f"      Saved tokens    → {token_path}")
 
     # Console summary
     print("\n" + "=" * 72)
@@ -742,92 +792,173 @@ def _wrap(text, width=74, indent=2):
     return "\n".join(lines)
 
 
-def _write_ranking_summary(output: dict, path: str):
-    lines = []
-    SEP   = "=" * 60
-    DASH  = "-" * 60
+# def _write_ranking_summary(output: dict, path: str):
+#     lines = []
+#     SEP   = "=" * 60
+#     DASH  = "-" * 60
+#
+#     for r in output["ranked_dprs"]:
+#         m = r["metrics"]
+#
+#         # ── Header ────────────────────────────────────────────────────────────
+#         lines.append(f"Rank #{r['rank']}  |  DPR: {r['dpr_id']}  |  Combined Score: {r['combined_score']:.4f}\n")
+#         lines.append(SEP + "\n")
+#
+#         # ── Original DPR text ─────────────────────────────────────────────────
+#         lines.append("  Original DPR:\n")
+#         lines.append(_wrap(r["dpr_text"], width=72, indent=4) + "\n\n")
+#
+#         # ── Metrics table ─────────────────────────────────────────────────────
+#         for label, key in [
+#             ("Coverage",             "coverage"),
+#             ("Complexity",           "complexity"),
+#             ("Diversity",            "diversity"),
+#             ("Surprisal",            "surprisal"),
+#             ("Uniqueness",           "uniqueness"),
+#             ("LLM Quality",          "llm_quality"),
+#             ("DPR-Summary Rel.",     "summary_relevance"),
+#             ("Query-DPR Rel.",       "query_dpr_relevance"),
+#             ("Query-Summary Rel.",   "query_summary_relevance"),
+#         ]:
+#             val = m.get(key)
+#             if val is not None:
+#                 lines.append(f"  {label:<22} {float(val):.4f}\n")
+#
+#         lines.append("\n")
+#
+#         # ── Relevance reasoning block ─────────────────────────────────────────
+#         # LLM Quality reasoning
+#         if m.get("llm_reasoning"):
+#             lines.append("  LLM Reasoning:          "
+#                          + _wrap(m["llm_reasoning"], width=72, indent=26).lstrip() + "\n")
+#
+#         # DPR → Summary relevance reasoning
+#         sum_rel_reason = m.get("summary_relevance_reasoning", "")
+#         if sum_rel_reason:
+#             lines.append("  DPR-Summary Reasoning:  "
+#                          + _wrap(sum_rel_reason, width=72, indent=26).lstrip() + "\n")
+#
+#         # Query → DPR relevance reasoning
+#         qdpr_reason = m.get("query_dpr_reasoning", "")
+#         if qdpr_reason and "No matching user query" not in qdpr_reason:
+#             lines.append("  Query-DPR Reasoning:    "
+#                          + _wrap(qdpr_reason, width=72, indent=26).lstrip() + "\n")
+#
+#         # Query → Summary relevance reasoning
+#         qsum_reason = m.get("query_summary_reasoning", "")
+#         if qsum_reason and "No matching user query" not in qsum_reason:
+#             lines.append("  Query-Summary Reasoning: "
+#                          + _wrap(qsum_reason, width=72, indent=26).lstrip() + "\n")
+#
+#         # User query (if enriched)
+#         user_query = r.get("user_query", "")
+#         if user_query:
+#             lines.append(f"\n  User Query: {user_query}\n")
+#         lines.append("\n")
+#         lines.append("  Summary:\n")
+#         lines.append(_wrap(r["final_summary"], width=72, indent=4) + "\n\n")
+#
+#         # ── Sub-queries: SQL only (skip any with no valid SQL) ───────────────
+#         sub_queries = [sq for sq in r.get("sub_queries", [])
+#                        if (sq.get("sql") or "").strip() not in ("", "N/A")]
+#         if sub_queries:
+#             lines.append(f"  Sub-Queries ({len(sub_queries)} total):\n")
+#             lines.append(DASH + "\n")
+#             for idx, sq in enumerate(sub_queries, start=1):
+#                 lines.append(f"  [{idx}] SQL:\n")
+#                 sql_text = sq["sql"].strip()
+#                 for sql_line in sql_text.splitlines():
+#                     lines.append(f"        {sql_line}\n")
+#                 lines.append("\n")
+#             lines.append(DASH + "\n")
+#
+#         lines.append(SEP + "\n\n")
+#
+#     with open(path, "w") as f:
+#         f.writelines(lines)
 
+def _write_ranking_summary_json(output: dict, path: str):
+    """Write dpr_ranking_summary.json — structured list of ranked DPRs."""
+    result = []
     for r in output["ranked_dprs"]:
         m = r["metrics"]
+        result.append({
+            "rank":           r["rank"],
+            "dpr_id":         r["dpr_id"],
+            "combined_score": r["combined_score"],
+            "dpr_text":       r["dpr_text"],
+            "user_query":     r.get("user_query", ""),
+            "query_id":       r.get("query_id", ""),
+            "query_text":     r.get("query_text", ""),
+            "final_summary":  r.get("final_summary", ""),
+            "tables_used":    r.get("tables_used", []),
+            "ground_truth":   r.get("ground_truth", []),
+            "metrics": {
+                "coverage":                    m.get("coverage"),
+                "complexity":                  m.get("complexity"),
+                "complexity_breakdown":        m.get("complexity_breakdown"),
+                "diversity":                   m.get("diversity"),
+                "surprisal":                   m.get("surprisal"),
+                "uniqueness":                  m.get("uniqueness"),
+                "llm_quality":                 m.get("llm_quality"),
+                "llm_reasoning":               m.get("llm_reasoning"),
+                "summary_relevance":           m.get("summary_relevance"),
+                "summary_relevance_reasoning": m.get("summary_relevance_reasoning"),
+                "query_dpr_relevance":         m.get("query_dpr_relevance"),
+                "query_dpr_reasoning":         m.get("query_dpr_reasoning"),
+                "query_summary_relevance":     m.get("query_summary_relevance"),
+                "query_summary_reasoning":     m.get("query_summary_reasoning"),
+            },
+            "sub_queries": [
+                {
+                    "sub_query_index": sq["sub_query_index"],
+                    "sub_question":    sq.get("sub_question", ""),
+                    "sql":             sq.get("sql", ""),
+                    "mini_summary":    sq.get("mini_summary", ""),
+                    "metrics":         sq.get("metrics", {}),
+                }
+                for sq in r.get("sub_queries", [])
+                if (sq.get("sql") or "").strip() not in ("", "N/A")
+            ],
+        })
+    with open(path, "w", encoding="utf-8") as f:
+        json.dump(result, f, indent=2, ensure_ascii=False)
 
-        # ── Header ────────────────────────────────────────────────────────────
-        lines.append(f"Rank #{r['rank']}  |  DPR: {r['dpr_id']}  |  Combined Score: {r['combined_score']:.4f}\n")
-        lines.append(SEP + "\n")
+def _write_metrics_stats_json(output: dict, path: str):
+    """Write metrics_stats.json — per-metric min/max/mean."""
+    metric_keys = [
+        ("coverage",          "Coverage"),
+        ("complexity",        "Complexity"),
+        ("diversity",         "Diversity"),
+        ("surprisal",         "Surprisal"),
+        ("uniqueness",        "Uniqueness"),
+        ("llm_quality",       "LLM Quality"),
+        ("summary_relevance", "Summary Relevance"),
+    ]
+    vals   = {key: [] for key, _ in metric_keys}
+    scores = []
+    for r in output["ranked_dprs"]:
+        scores.append(r["combined_score"])
+        for key, _ in metric_keys:
+            v = r["metrics"].get(key)
+            if isinstance(v, (int, float)):
+                vals[key].append(float(v))
 
-        # ── Original DPR text ─────────────────────────────────────────────────
-        lines.append("  Original DPR:\n")
-        lines.append(_wrap(r["dpr_text"], width=72, indent=4) + "\n\n")
+    def _stats(v):
+        if not v:
+            return {"min": 0.0, "max": 0.0, "mean": 0.0}
+        return {
+            "min":  round(min(v), 4),
+            "max":  round(max(v), 4),
+            "mean": round(sum(v) / len(v), 4),
+        }
 
-        # ── Metrics table ─────────────────────────────────────────────────────
-        for label, key in [
-            ("Coverage",             "coverage"),
-            ("Complexity",           "complexity"),
-            ("Diversity",            "diversity"),
-            ("Surprisal",            "surprisal"),
-            ("Uniqueness",           "uniqueness"),
-            ("LLM Quality",          "llm_quality"),
-            ("DPR-Summary Rel.",     "summary_relevance"),
-            ("Query-DPR Rel.",       "query_dpr_relevance"),
-            ("Query-Summary Rel.",   "query_summary_relevance"),
-        ]:
-            val = m.get(key)
-            if val is not None:
-                lines.append(f"  {label:<22} {float(val):.4f}\n")
-
-        lines.append("\n")
-
-        # ── Relevance reasoning block ─────────────────────────────────────────
-        # LLM Quality reasoning
-        if m.get("llm_reasoning"):
-            lines.append("  LLM Reasoning:          "
-                         + _wrap(m["llm_reasoning"], width=72, indent=26).lstrip() + "\n")
-
-        # DPR → Summary relevance reasoning
-        sum_rel_reason = m.get("summary_relevance_reasoning", "")
-        if sum_rel_reason:
-            lines.append("  DPR-Summary Reasoning:  "
-                         + _wrap(sum_rel_reason, width=72, indent=26).lstrip() + "\n")
-
-        # Query → DPR relevance reasoning
-        qdpr_reason = m.get("query_dpr_reasoning", "")
-        if qdpr_reason and "No matching user query" not in qdpr_reason:
-            lines.append("  Query-DPR Reasoning:    "
-                         + _wrap(qdpr_reason, width=72, indent=26).lstrip() + "\n")
-
-        # Query → Summary relevance reasoning
-        qsum_reason = m.get("query_summary_reasoning", "")
-        if qsum_reason and "No matching user query" not in qsum_reason:
-            lines.append("  Query-Summary Reasoning: "
-                         + _wrap(qsum_reason, width=72, indent=26).lstrip() + "\n")
-
-        # User query (if enriched)
-        user_query = r.get("user_query", "")
-        if user_query:
-            lines.append(f"\n  User Query: {user_query}\n")
-        lines.append("\n")
-        lines.append("  Summary:\n")
-        lines.append(_wrap(r["final_summary"], width=72, indent=4) + "\n\n")
-
-        # ── Sub-queries: SQL only (skip any with no valid SQL) ───────────────
-        sub_queries = [sq for sq in r.get("sub_queries", [])
-                       if (sq.get("sql") or "").strip() not in ("", "N/A")]
-        if sub_queries:
-            lines.append(f"  Sub-Queries ({len(sub_queries)} total):\n")
-            lines.append(DASH + "\n")
-            for idx, sq in enumerate(sub_queries, start=1):
-                lines.append(f"  [{idx}] SQL:\n")
-                sql_text = sq["sql"].strip()
-                for sql_line in sql_text.splitlines():
-                    lines.append(f"        {sql_line}\n")
-                lines.append("\n")
-            lines.append(DASH + "\n")
-
-        lines.append(SEP + "\n\n")
-
-    with open(path, "w") as f:
-        f.writelines(lines)
-
-
+    result = {
+        "metrics":       {label: _stats(vals[key]) for key, label in metric_keys},
+        "combined_score": _stats(scores),
+    }
+    with open(path, "w", encoding="utf-8") as f:
+        json.dump(result, f, indent=2, ensure_ascii=False)
 # ─────────────────────────────────────────────────────────────────────────────
 #  FILE 2: metrics_stats.txt
 # ─────────────────────────────────────────────────────────────────────────────

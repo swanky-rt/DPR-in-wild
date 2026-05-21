@@ -219,8 +219,27 @@ def load_user_queries(path: str, num_queries: Optional[int] = None) -> List[Dict
             else:
                 qid = str(item.get("query_id") or item.get("dpr_id") or f"Q{idx}")
                 qtext = str(item.get("query_text") or item.get("user_query") or item.get("query") or "")
+            # if qtext.strip():
+            #     queries.append({"query_id": qid, "query_text": qtext.strip()})
             if qtext.strip():
-                queries.append({"query_id": qid, "query_text": qtext.strip()})
+                record = {
+                    "query_id": qid,
+                    "query_text": qtext.strip(),
+                }
+
+                if isinstance(item, dict):
+                    for extra_key in [
+                        "cluster_id",
+                        "coverage_bucket",
+                        "num_dprs_in_cluster",
+                        "cluster_topic",
+                        "source_file",
+                        "matched_clusters",
+                    ]:
+                        if extra_key in item:
+                            record[extra_key] = item[extra_key]
+
+                queries.append(record)
     else:
         for idx, line in enumerate(text.splitlines(), start=1):
             line = line.strip()
@@ -775,10 +794,41 @@ def main() -> None:
         query_text = str(q["query_text"])
         user_report_for_query = user_report_lookup.get(query_id)
 
+        # ------------------------------------------------------------
+        # Filter cluster pool using matched_clusters from
+        # query_table_cluster_matches.filtered.json
+        # ------------------------------------------------------------
+        query_cluster_pool = cluster_pool
+
+        matched_clusters = q.get("matched_clusters", [])
+
+        if matched_clusters:
+            matched_ids = [str(c["cluster_id"]) for c in matched_clusters]
+
+            query_cluster_pool = {
+                cid: cluster_pool[cid]
+                for cid in matched_ids
+                if cid in cluster_pool
+            }
+
+        elif q.get("cluster_id") is not None:
+            matched_cluster_id = str(q.get("cluster_id"))
+
+            if matched_cluster_id in cluster_pool:
+                query_cluster_pool = {
+                    matched_cluster_id: cluster_pool[matched_cluster_id]
+                }
+
+        print(
+            f"[INFO] Query {query_id}: "
+            f"matched_clusters={len(matched_clusters)} | "
+            f"filtered_clusters={len(query_cluster_pool)} / {len(cluster_pool)}"
+        )
+
         results = run_iterative_generation(
             query_id=query_id,
             query_text=query_text,
-            cluster_pool=cluster_pool,
+            cluster_pool=query_cluster_pool,
             table_metadata=table_metadata,
             cot_b=cot_b,
             user_report_for_query=user_report_for_query,
@@ -794,7 +844,7 @@ def main() -> None:
             query_id=query_id,
             query_text=query_text,
             results=results,
-            cluster_pool=cluster_pool,
+            cluster_pool=query_cluster_pool,
         )
 
         safe_qid = re.sub(r"[^A-Za-z0-9_.-]+", "_", query_id)

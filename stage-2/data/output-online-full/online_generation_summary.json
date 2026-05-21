@@ -1,0 +1,359 @@
+{
+  "num_queries": 1,
+  "total_dprs": 5,
+  "queries": {
+    "LOW_Q1": {
+      "query_id": "LOW_Q1",
+      "query_text": "What are the oldest buildings in Scotland and the most significant hoards discovered in Great Britain and Romania, including their locations, historical importance, and cultural context?",
+      "total_dprs_collected": 5,
+      "overall_avg_relevance": 2.4,
+      "cluster_stats": {
+        "450": {
+          "visits": 2,
+          "avg_score": 2.5,
+          "scores": [
+            3,
+            2
+          ],
+          "table_ids": [
+            "T4975",
+            "T6053",
+            "T6373",
+            "T6652",
+            "T7740",
+            "T7912",
+            "T8080",
+            "T8115",
+            "T9542",
+            "T9567",
+            "T10492"
+          ]
+        },
+        "413": {
+          "visits": 2,
+          "avg_score": 2.5,
+          "scores": [
+            3,
+            2
+          ],
+          "table_ids": [
+            "T4409",
+            "T4410",
+            "T4411",
+            "T4412",
+            "T4413",
+            "T7564",
+            "T9304",
+            "T9538",
+            "T9539",
+            "T9540",
+            "T9541"
+          ]
+        },
+        "345": {
+          "visits": 1,
+          "avg_score": 2.0,
+          "scores": [
+            2
+          ],
+          "table_ids": [
+            "T3132",
+            "T3133",
+            "T3134",
+            "T4012",
+            "T7605",
+            "T7606"
+          ]
+        }
+      },
+      "dprs": [
+        {
+          "query_id": "LOW_Q1",
+          "query_text": "What are the oldest buildings in Scotland and the most significant hoards discovered in Great Britain and Romania, including their locations, historical importance, and cultural context?",
+          "cluster_id": "450",
+          "dpr_id": "LOW_Q1_C450_v1",
+          "variant": 1,
+          "temperature": 0.0,
+          "DPR": "Create a comparative dataset that contrasts the oldest buildings in Scotland, New Jersey, Halifax, and globally, including their locations, construction dates, uses, and historical significance to analyze patterns and relationships across regions and cultures.",
+          "reasoning": "The cluster contains tables listing the oldest buildings in Scotland, New Jersey, Halifax, and globally, with details such as location, construction date, use, and historical notes. The perspective emphasizes relationships and comparisons, which suggests analyzing patterns across regions, construction periods, and cultural significance. While the user query also mentions hoards, the cluster does not include data on them, so the focus will remain on the buildings. A data product request should aim to compare and contrast the architectural heritage and historical significance of these structures across different regions, highlighting similarities and differences in their cultural contexts.",
+          "ground_truth": {
+            "table_uids": [
+              "T4975",
+              "T6053",
+              "T6373",
+              "T6652",
+              "T7740",
+              "T7912",
+              "T8080",
+              "T8115",
+              "T9542",
+              "T9567",
+              "T10492"
+            ]
+          },
+          "num_tables": 11,
+          "dpr_number": 1,
+          "attempt": 1,
+          "phase": "bootstrap",
+          "visit_number": 1,
+          "total_trials": 1,
+          "relevance_score": 3,
+          "avg_cluster_score_so_far": 3.0,
+          "ucb_scores_before": {
+            "450": 0.0,
+            "413": 0.0,
+            "345": 0.0
+          },
+          "all_visit_counts": {
+            "450": 1,
+            "413": 0,
+            "345": 0
+          },
+          "tables": [
+            "T4975",
+            "T6053",
+            "T6373",
+            "T6652",
+            "T7740",
+            "T7912",
+            "T8080",
+            "T8115",
+            "T9542",
+            "T9567",
+            "T10492"
+          ],
+          "user_report": null
+        },
+        {
+          "query_id": "LOW_Q1",
+          "query_text": "What are the oldest buildings in Scotland and the most significant hoards discovered in Great Britain and Romania, including their locations, historical importance, and cultural context?",
+          "cluster_id": "413",
+          "dpr_id": "LOW_Q1_C413_v1",
+          "variant": 1,
+          "temperature": 0.0,
+          "DPR": "Create a data product that compares and contrasts the historical significance, cultural context, geographical distribution, and temporal details of human evolution fossils and hoards discovered in Great Britain and Romania.",
+          "reasoning": "The cluster contains tables detailing fossils related to human evolution and hoards discovered in Great Britain and Romania, with information on their names, ages, discovery details, locations, and cultural or historical significance. While the user query specifically asks about the oldest buildings in Scotland, the provided tables do not include data on buildings but focus on archaeological finds. To align with the perspective of relationships and comparisons, the data product request should emphasize contrasting and correlating the historical and cultural significance, geographical distribution, and temporal context of the hoards in Great Britain and Romania, as well as the fossils related to human evolution.",
+          "ground_truth": {
+            "table_uids": [
+              "T4409",
+              "T4410",
+              "T4411",
+              "T4412",
+              "T4413",
+              "T7564",
+              "T9304",
+              "T9538",
+              "T9539",
+              "T9540",
+              "T9541"
+            ]
+          },
+          "num_tables": 11,
+          "dpr_number": 2,
+          "attempt": 2,
+          "phase": "bootstrap",
+          "visit_number": 1,
+          "total_trials": 2,
+          "relevance_score": 3,
+          "avg_cluster_score_so_far": 3.0,
+          "ucb_scores_before": {
+            "450": 4.1774,
+            "413": 372.3297,
+            "345": 372.3297
+          },
+          "all_visit_counts": {
+            "450": 1,
+            "413": 1,
+            "345": 0
+          },
+          "tables": [
+            "T4409",
+            "T4410",
+            "T4411",
+            "T4412",
+            "T4413",
+            "T7564",
+            "T9304",
+            "T9538",
+            "T9539",
+            "T9540",
+            "T9541"
+          ],
+          "user_report": null
+        },
+        {
+          "query_id": "LOW_Q1",
+          "query_text": "What are the oldest buildings in Scotland and the most significant hoards discovered in Great Britain and Romania, including their locations, historical importance, and cultural context?",
+          "cluster_id": "345",
+          "dpr_id": "LOW_Q1_C345_v1",
+          "variant": 1,
+          "temperature": 0.0,
+          "DPR": "Provide a dataset that contrasts the oldest buildings in Canada with those in Scotland, Great Britain, and Romania, including their names, construction dates, locations, associated architects, and historical significance to enable comparative analysis of architectural heritage and cultural context.",
+          "reasoning": "The cluster contains tables listing the oldest buildings in Canada, detailing their names, construction dates, cities, and in one case, associated architects. While the user query focuses on Scotland, Great Britain, and Romania, the cluster data is specific to Canada. To align with the perspective of relationships and comparisons, the data product request should emphasize contrasting architectural heritage across regions, highlighting the historical significance and cultural context of the buildings. This approach allows for a comparative analysis of architectural evolution and preservation across different countries.",
+          "ground_truth": {
+            "table_uids": [
+              "T3132",
+              "T3133",
+              "T3134",
+              "T4012",
+              "T7605",
+              "T7606"
+            ]
+          },
+          "num_tables": 6,
+          "dpr_number": 3,
+          "attempt": 3,
+          "phase": "bootstrap",
+          "visit_number": 1,
+          "total_trials": 3,
+          "relevance_score": 2,
+          "avg_cluster_score_so_far": 2.0,
+          "ucb_scores_before": {
+            "450": 4.4823,
+            "413": 4.4823,
+            "345": 468.7456
+          },
+          "all_visit_counts": {
+            "450": 1,
+            "413": 1,
+            "345": 1
+          },
+          "tables": [
+            "T3132",
+            "T3133",
+            "T3134",
+            "T4012",
+            "T7605",
+            "T7606"
+          ],
+          "user_report": null
+        },
+        {
+          "query_id": "LOW_Q1",
+          "query_text": "What are the oldest buildings in Scotland and the most significant hoards discovered in Great Britain and Romania, including their locations, historical importance, and cultural context?",
+          "cluster_id": "450",
+          "dpr_id": "LOW_Q1_C450_v2",
+          "variant": 2,
+          "temperature": 0.0,
+          "DPR": "Create a data product that analyzes the oldest buildings across Scotland, New Jersey, Halifax, Nova Scotia, and globally, identifying trends in construction dates, uses, and preservation efforts over time to reveal patterns in architectural evolution and cultural significance.",
+          "reasoning": "The cluster contains tables that focus on the oldest buildings in Scotland, New Jersey, Halifax, Nova Scotia, and globally, detailing their construction dates, uses, and historical significance. While the user query also mentions hoards discovered in Great Britain and Romania, the provided cluster does not include data on hoards, so the focus must remain on the buildings. To align with the perspective of trends and changes over time, the data product should analyze patterns in the construction dates, uses, and preservation of these buildings across different regions and historical periods, revealing insights into architectural evolution and cultural priorities.",
+          "ground_truth": {
+            "table_uids": [
+              "T4975",
+              "T6053",
+              "T6373",
+              "T6652",
+              "T7740",
+              "T7912",
+              "T8080",
+              "T8115",
+              "T9542",
+              "T9567",
+              "T10492"
+            ]
+          },
+          "num_tables": 11,
+          "dpr_number": 4,
+          "attempt": 4,
+          "phase": "ucb",
+          "visit_number": 2,
+          "total_trials": 4,
+          "relevance_score": 2,
+          "avg_cluster_score_so_far": 2.5,
+          "ucb_scores_before": {
+            "450": 4.6651,
+            "413": 4.6651,
+            "345": 3.6651
+          },
+          "all_visit_counts": {
+            "450": 2,
+            "413": 1,
+            "345": 1
+          },
+          "tables": [
+            "T4975",
+            "T6053",
+            "T6373",
+            "T6652",
+            "T7740",
+            "T7912",
+            "T8080",
+            "T8115",
+            "T9542",
+            "T9567",
+            "T10492"
+          ],
+          "user_report": null
+        },
+        {
+          "query_id": "LOW_Q1",
+          "query_text": "What are the oldest buildings in Scotland and the most significant hoards discovered in Great Britain and Romania, including their locations, historical importance, and cultural context?",
+          "cluster_id": "413",
+          "dpr_id": "LOW_Q1_C413_v2",
+          "variant": 2,
+          "temperature": 0.0,
+          "DPR": "Create a data product that analyzes the chronological trends and geographical distribution of human evolution fossils and significant hoards discovered in Great Britain and Romania, highlighting key milestones, cultural associations, and historical progressions over time.",
+          "reasoning": "The cluster includes tables detailing fossils related to human evolution and hoards discovered in Great Britain and Romania, with information on their names, ages, discovery dates, locations, and cultural or historical significance. To align with the perspective of trends and changes over time, the data product should focus on identifying chronological patterns, such as the progression of human evolutionary discoveries and the historical distribution of hoards across different regions. This approach will reveal insights into how these findings evolved temporally and geographically, highlighting significant milestones and shifts in cultural or archaeological contexts.",
+          "ground_truth": {
+            "table_uids": [
+              "T4409",
+              "T4410",
+              "T4411",
+              "T4412",
+              "T4413",
+              "T7564",
+              "T9304",
+              "T9538",
+              "T9539",
+              "T9540",
+              "T9541"
+            ]
+          },
+          "num_tables": 11,
+          "dpr_number": 5,
+          "attempt": 5,
+          "phase": "ucb",
+          "visit_number": 2,
+          "total_trials": 5,
+          "relevance_score": 2,
+          "avg_cluster_score_so_far": 2.5,
+          "ucb_scores_before": {
+            "450": 3.7686,
+            "413": 4.7941,
+            "345": 3.7941
+          },
+          "all_visit_counts": {
+            "450": 2,
+            "413": 2,
+            "345": 1
+          },
+          "tables": [
+            "T4409",
+            "T4410",
+            "T4411",
+            "T4412",
+            "T4413",
+            "T7564",
+            "T9304",
+            "T9538",
+            "T9539",
+            "T9540",
+            "T9541"
+          ],
+          "user_report": null
+        }
+      ]
+    }
+  },
+  "inputs": {
+    "queries_file": "ward/query_table_cluster_matches.filtered.json",
+    "clusters_path": "runs/2026-05-04_13-54-29/stage2/filtered_clusters_2026-05-04_13-54-29.json",
+    "tables_clean_dir": "stage-1/tables_clean",
+    "user_report_path": "ward/user_queries_report.json"
+  },
+  "outputs": {
+    "combined_jsonl": "stage-2/data/output-online-full/online_dprs_all.jsonl",
+    "combined_json": "stage-2/data/output-online-full/online_dprs_all.json",
+    "summary_json": "stage-2/data/output-online-full/online_generation_summary.json"
+  }
+}
