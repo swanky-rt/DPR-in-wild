@@ -16,6 +16,25 @@ This repository runs the **DPR Discovery** pipeline end to end across three stag
 - **Python 3.x** installed
 - A valid **LLM API key** for the UMass keymaker endpoint
 - macOS or Linux (the install script below targets these platforms)
+- The **`tables_clean`** folder must exist under `stage-1/`.
+
+  After cloning (Step 1), check whether it is present:
+
+  ```bash
+  ls stage-1/tables_clean
+  ```
+
+  If the folder is missing, copy it from the shared project location:
+
+  ```bash
+  cp -r /project/pi_dagarwal_umass_edu/project_18/online_version/stage-1/tables_clean stage-1/
+  ```
+
+  Then confirm it copied successfully:
+
+  ```bash
+  ls stage-1/tables_clean
+  ```
 
 ---
 
@@ -69,6 +88,8 @@ bash install.sh
 
 This creates a virtual environment and installs all required packages.
 
+> **Note:** Installation may take several minutes. This is expected — let the command finish completely before moving on.
+
 If the environment is not activated automatically, activate it manually:
 
 ```bash
@@ -97,6 +118,8 @@ NUM_QUERIES=60 TARGET_DPRS=50 bash end_to_end_pipeline.sh
 
 > Start with **Option A** to confirm everything is wired up correctly before launching the full run, which takes significantly longer.
 
+> **Note:** The pipeline run can take a while to finish, especially the full run. This is expected — do not interrupt it; wait for the command to complete.
+
 ---
 
 ## Step 5 — Locate the outputs
@@ -120,13 +143,19 @@ cd dpr-discovery
 git checkout online_version
 git pull origin online_version
 
-# 2. Create the .env file (then edit it to add your keys)
+# 2. Ensure tables_clean exists under stage-1/ (copy it if missing)
+ls stage-1/tables_clean || \
+  cp -r /project/pi_dagarwal_umass_edu/project_18/online_version/stage-1/tables_clean stage-1/
+
+# 3. Create the .env file (then edit it to add your keys)
 touch .env
 
-# 3. Install dependencies
+# 4. Install dependencies
 bash install.sh
 source venv/bin/activate
 
-# 4. Run the pipeline (test run)
+# 5. Run the pipeline (test run)
 NUM_QUERIES=1 TARGET_DPRS=5 bash end_to_end_pipeline.sh
 ```
+
+> **Reminder:** Both installation (Step 3) and the end-to-end run (Step 4) can take a while to complete. Please be patient and let each command finish before continuing.
