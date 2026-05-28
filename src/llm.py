@@ -72,7 +72,8 @@ class LLMClient:
     ) -> str:
         kwargs: Dict[str, Any] = {}
         if max_tokens:
-            kwargs["max_tokens"] = max_tokens
+            _max_tokens_key = "max_completion_tokens" if self.provider == "openai" else "max_tokens"
+            kwargs[_max_tokens_key] = max_tokens
         if temperature:
             kwargs["temperature"] = temperature
 
