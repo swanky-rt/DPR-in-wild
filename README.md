@@ -25,13 +25,20 @@
 
     This creates `data/hybridqa/` (queries, lake tables, and related JSON files).
 
-4. Create the .env file with the following content
+4. Create the `.env` file with your API credentials (model name is set via `--llm_model` on the CLI).
+
+    **Remote / gateway (openai or litellm):**
     ```
     LLM_API_KEY=<your_key_here>
     LLM_API_BASE=https://thekeymaker.umass.edu/
-    LLM_MODEL=azure/gpt-5-mini
-    
     ```
+
+    **Local vLLM** (`--llm_provider vllm`): optional overrides; defaults are `http://127.0.0.1:8000/v1` and API key `EMPTY`.
+    ```
+    VLLM_API_KEY=EMPTY
+    VLLM_API_BASE=http://127.0.0.1:8000/v1
+    ```
+    Use the same model id you passed to `vllm serve` (`--served-model-name`) for `--llm_model`.
 
 ### Running the deep research pipeline
 
@@ -41,6 +48,19 @@
       --data_dir data/hybridqa \
       --output_dir results \
       --user_query "What are the historical trends in Olympic medal counts?" \
+      --llm_provider openai \
+      --llm_model azure/gpt-5-mini \
+      --budget 5
+    ```
+
+    **Local vLLM** (after starting the server, e.g. `vllm serve <model> --served-model-name my-model`):
+    ```bash
+    python -m src.run \
+      --data_dir data/hybridqa \
+      --output_dir results \
+      --user_query "What are the historical trends in Olympic medal counts?" \
+      --llm_provider vllm \
+      --llm_model my-model \
       --budget 5
     ```
 

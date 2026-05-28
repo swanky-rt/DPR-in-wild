@@ -1,25 +1,131 @@
-"""Thin OpenAI-compatible LLM client wrapper."""
+"""LLM client wrapper supporting OpenAI SDK, LiteLLM, and vLLM."""
 
 import json
 import os
 import re
-from typing import Any, Dict, List, Optional
+from dataclasses import dataclass, field
+from typing import Any, Dict, List, Optional, Tuple
 
 from dotenv import load_dotenv
 from openai import OpenAI
 
 load_dotenv()
 
+SUPPORTED_LLM_PROVIDERS = ("openai", "litellm", "vllm")
+OPENAI_COMPAT_PROVIDERS = ("openai", "vllm")
 
-def get_llm_client():
-    api_key = os.environ.get("LLM_API_KEY", "").strip()
-    base_url = os.environ.get("LLM_API_BASE", "").strip()
-    model = os.environ.get("LLM_MODEL", "").strip()
-    if not (api_key and base_url and model):
-        raise RuntimeError(
-            "Set LLM_API_KEY, LLM_API_BASE, and LLM_MODEL in .env"
+DEFAULT_VLLM_API_BASE = "http://127.0.0.1:8000/v1"
+DEFAULT_VLLM_API_KEY = "EMPTY"
+
+
+def _normalize_openai_api_base(api_base: str) -> str:
+    """Ensure base URL works with the OpenAI SDK (…/v1)."""
+    base = api_base.rstrip("/")
+    if not base.endswith("/v1"):
+        base = f"{base}/v1"
+    return base
+
+
+def _resolve_credentials(provider: str) -> Tuple[str, str]:
+    """Return (api_key, api_base) for the given provider."""
+    if provider == "vllm":
+        api_base = (
+            os.environ.get("VLLM_API_BASE", "").strip()
+            or os.environ.get("LLM_API_BASE", "").strip()
+            or DEFAULT_VLLM_API_BASE
         )
-    return OpenAI(api_key=api_key, base_url=base_url.rstrip("/")), model
+        api_key = (
+            os.environ.get("VLLM_API_KEY", "").strip()
+            or os.environ.get("LLM_API_KEY", "").strip()
+            or DEFAULT_VLLM_API_KEY
+        )
+        return api_key, _normalize_openai_api_base(api_base)
+
+    api_key = os.environ.get("LLM_API_KEY", "").strip()
+    api_base = os.environ.get("LLM_API_BASE", "").strip()
+    if not (api_key and api_base):
+        raise RuntimeError("Set LLM_API_KEY and LLM_API_BASE in .env")
+    return api_key, _normalize_openai_api_base(api_base)
+
+
+@dataclass
+class LLMClient:
+    """Configured LLM backend; model name comes from CLI args, credentials from .env."""
+
+    provider: str
+    model: str
+    api_key: str
+    api_base: str
+    _openai_client: Optional[OpenAI] = field(default=None, repr=False)
+
+    def __post_init__(self) -> None:
+        self.api_base = _normalize_openai_api_base(self.api_base)
+        if self.provider in OPENAI_COMPAT_PROVIDERS:
+            self._openai_client = OpenAI(api_key=self.api_key, base_url=self.api_base)
+
+    def complete(
+        self,
+        messages: List[Dict[str, str]],
+        *,
+        temperature: Optional[float] = 1.0,
+        max_tokens: Optional[int] = None,
+    ) -> str:
+        kwargs: Dict[str, Any] = {}
+        if max_tokens:
+            kwargs["max_tokens"] = max_tokens
+        if temperature:
+            kwargs["temperature"] = temperature
+
+        if self.provider in OPENAI_COMPAT_PROVIDERS:
+            resp = self._openai_client.chat.completions.create(
+                model=self.model,
+                messages=messages,
+                **kwargs,
+            )
+            return (resp.choices[0].message.content or "").strip()
+
+        if self.provider == "litellm":
+            try:
+                import litellm
+            except ImportError as e:
+                raise RuntimeError(
+                    "llm_provider=litellm requires the litellm package. "
+                    "Install with: pip install litellm"
+                ) from e
+            resp = litellm.completion(
+                model=self.model,
+                messages=messages,
+                api_key=self.api_key,
+                api_base=self.api_base,
+                **kwargs,
+            )
+            return (resp.choices[0].message.content or "").strip()
+
+        raise ValueError(
+            f"Unknown llm_provider {self.provider!r}; "
+            f"expected one of {SUPPORTED_LLM_PROVIDERS}"
+        )
+
+
+def get_llm_client(provider: str, model: str) -> LLMClient:
+    model = (model or "").strip()
+    provider = (provider or "openai").strip().lower()
+
+    if not model:
+        raise RuntimeError("Set --llm_model (model name is configured via CLI, not .env)")
+    if provider not in SUPPORTED_LLM_PROVIDERS:
+        raise ValueError(
+            f"Unknown llm_provider {provider!r}; "
+            f"expected one of {SUPPORTED_LLM_PROVIDERS}"
+        )
+
+    api_key, api_base = _resolve_credentials(provider)
+    return LLMClient(
+        provider=provider,
+        model=model,
+        api_key=api_key,
+        api_base=api_base,
+    )
 
 
 def strip_code_fence(text: str) -> str:
@@ -31,27 +137,21 @@ def strip_code_fence(text: str) -> str:
 
 
 def chat(
-    client,
-    model: str,
+    llm: LLMClient,
     prompt: str,
     system_prompt: str = "You are a skilled data analyst.",
     temperature: float = 1.0,
     max_tokens: Optional[int] = None,
 ) -> str:
-    _kwargs = {}
-    if max_tokens:
-        _kwargs["max_tokens"] = max_tokens
-    if temperature:
-        _kwargs["temperature"] = temperature
-    resp = client.chat.completions.create(
-        model=model,
-        messages=[
-            {"role": "system", "content": system_prompt},
-            {"role": "user", "content": prompt},
-        ],
-        **_kwargs,
+    messages = [
+        {"role": "system", "content": system_prompt},
+        {"role": "user", "content": prompt},
+    ]
+    return llm.complete(
+        messages,
+        temperature=temperature,
+        max_tokens=max_tokens,
     )
-    return (resp.choices[0].message.content or "").strip()
 
 
 def parse_json_from_llm(raw: str) -> Any:

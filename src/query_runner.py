@@ -58,8 +58,7 @@ def _pick_refine_strategy(
 
 def _run_subquestion_sql_loop_langgraph(
     *,
-    client,
-    model: str,
+    llm,
     conn,
     sub_question: str,
     schema_string: str,
@@ -100,8 +99,7 @@ def _run_subquestion_sql_loop_langgraph(
 
         if attempt_idx == 0 or not last_sql:
             sql = generate_sql(
-                client,
-                model,
+                llm,
                 sub_question,
                 schema_string,
                 samples_string,
@@ -109,8 +107,7 @@ def _run_subquestion_sql_loop_langgraph(
             )
         else:
             sql = refine_sql_with_error(
-                client,
-                model,
+                llm,
                 sub_question,
                 schema_string,
                 samples_string,
@@ -204,7 +201,7 @@ class QueryRunner:
         self.inference_clusters = inference_clusters
         self.log_dir = log_dir
         self.rng = random.Random(args.seed)
-        self.client, self.model = get_llm_client()
+        self.llm = get_llm_client(args.llm_provider, args.llm_model)
 
         # Per-query state across budget iterations
         self.answered_subquestions: List[str] = []
@@ -254,8 +251,7 @@ class QueryRunner:
                 save_json(path, iteration)
 
         report = generate_final_report(
-            self.client,
-            self.model,
+            self.llm,
             user_query,
             self.iterations,
             self.args.temperature,
@@ -292,8 +288,7 @@ class QueryRunner:
         for _retry in range(_n_retries):
             if not pool:
                 pool = generate_subquestions(
-                    self.client,
-                    self.model,
+                    self.llm,
                     user_query,
                     cluster,
                     self.args.k_subquestions,
@@ -302,8 +297,7 @@ class QueryRunner:
 
                 if pool:
                     filtered_pool = filter_semantically_duplicate_subquestions(
-                        self.client,
-                        self.model,
+                        self.llm,
                         self.answered_subquestions,
                         pool,
                         self.args.temperature,
@@ -339,8 +333,7 @@ class QueryRunner:
         try:
             samples = fetch_sample_rows(conn, table_ids[:10])
             loop_out = _run_subquestion_sql_loop_langgraph(
-                client=self.client,
-                model=self.model,
+                llm=self.llm,
                 conn=conn,
                 sub_question=sub_question,
                 schema_string=schema_string,
@@ -352,8 +345,7 @@ class QueryRunner:
             exec_result = loop_out["execution"]
             sql_attempts = loop_out["attempts_log"]
             answer = answer_from_sql_results(
-                self.client,
-                self.model,
+                self.llm,
                 sub_question,
                 sql,
                 exec_result,

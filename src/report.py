@@ -2,12 +2,11 @@
 
 from typing import Any, Dict, List
 
-from src.llm import chat
+from src.llm import LLMClient, chat
 
 
 def generate_final_report(
-    client,
-    model: str,
+    llm: LLMClient,
     user_query: str,
     iterations: List[Dict[str, Any]],
     temperature: float,
@@ -37,4 +36,4 @@ Evidence:
 
 Synthesize the evidence into a cohesive report (1-{max_paragraphs} paragraphs). Cite which table/analysis supports each claim. Do not invent facts beyond the evidence. Output ONLY the report. No other text.
 """
-    return chat(client, model, prompt, temperature=temperature, max_tokens=4096)
+    return chat(llm, prompt, temperature=temperature, max_tokens=4096)

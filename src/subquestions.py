@@ -2,7 +2,7 @@
 
 from typing import List, Optional
 
-from src.llm import chat, parse_json_from_llm
+from src.llm import LLMClient, chat, parse_json_from_llm
 
 
 def format_cluster_context(cluster: dict, max_tables: Optional[int] = None) -> str:
@@ -24,8 +24,7 @@ def format_cluster_context(cluster: dict, max_tables: Optional[int] = None) -> s
 
 
 def generate_subquestions(
-    client,
-    model: str,
+    llm: LLMClient,
     user_query: str,
     cluster: dict,
     k: int,
@@ -50,7 +49,7 @@ Requirements:
 - Cover different analysis angles (counts, comparisons, trends, distributions).
 - Do not repeat the full research question verbatim."""
 
-    raw = chat(client, model, prompt, temperature=temperature)
+    raw = chat(llm, prompt, temperature=temperature)
     data = parse_json_from_llm(raw)
     items = data.get("subquestions") or data.get("questions") or []
     out = [str(q).strip() for q in items if str(q).strip()]
@@ -60,8 +59,7 @@ Requirements:
 
 
 def filter_semantically_duplicate_subquestions(
-    client,
-    model: str,
+    llm: LLMClient,
     answered: List[str],
     candidates: List[str],
     temperature: float,
@@ -89,7 +87,7 @@ Return ONLY valid JSON:
 
 List only the indices of candidate questions that need to be removed. Make sure to look for semantic equivalence to an already-answered question (same intent, not just similar wording). Return an empty list if none should be removed."""
 
-    raw = chat(client, model, prompt, temperature=temperature)
+    raw = chat(llm, prompt, temperature=temperature)
     data = parse_json_from_llm(raw)
     remove = set(int(i) for i in (data.get("remove_indices") or []))
 

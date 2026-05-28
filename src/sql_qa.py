@@ -2,13 +2,12 @@
 
 from typing import List, Optional
 
-from src.llm import chat
+from src.llm import LLMClient, chat
 from src.sql_db import extract_sql_from_llm
 
 
 def generate_sql(
-    client,
-    model: str,
+    llm: LLMClient,
     sub_question: str,
     schema_string: str,
     samples_string: str,
@@ -34,13 +33,12 @@ Rules:
 - Add LIMIT 100 if not present.
 - Never invent tables or columns that are not present in the provided schema."""
 
-    raw = chat(client, model, prompt, system_prompt=system_prompt, temperature=temperature, max_tokens=max_tokens)
+    raw = chat(llm, prompt, system_prompt=system_prompt, temperature=temperature, max_tokens=max_tokens)
     return extract_sql_from_llm(raw)
 
 
 def refine_sql_with_error(
-    client,
-    model: str,
+    llm: LLMClient,
     sub_question: str,
     schema_string: str,
     samples_string: str,
@@ -94,8 +92,7 @@ Rules:
 - Add LIMIT 100 if not present.
 """
     raw = chat(
-        client,
-        model,
+        llm,
         prompt,
         system_prompt=system_prompt,
         temperature=temperature,
@@ -105,8 +102,7 @@ Rules:
 
 
 def answer_from_sql_results(
-    client,
-    model: str,
+    llm: LLMClient,
     sub_question: str,
     sql: str,
     execution_result: dict,
@@ -131,4 +127,4 @@ SQL Query:
 Results ({execution_result.get('row_count', 0)} rows{", showing up to " + str(max_rows) if max_rows else ""}):
 {preview}
 """
-    return chat(client, model, prompt, temperature=temperature, max_tokens=max_tokens)
+    return chat(llm, prompt, temperature=temperature, max_tokens=max_tokens)

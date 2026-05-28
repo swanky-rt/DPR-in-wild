@@ -125,6 +125,27 @@ class ArgParser(argparse.ArgumentParser):
             default="Qwen/Qwen3-Embedding-0.6B",
             help="Sentence-transformers model for query embedding and large-cluster splitting.",
         )
+        
+        self.add_argument(
+            "--llm_provider",
+            type=str,
+            default="openai",
+            choices=["openai", "litellm", "vllm"],
+            help=(
+                "LLM backend: openai (OpenAI SDK), litellm (litellm.completion), "
+                "or vllm (local vLLM OpenAI-compatible /v1/chat/completions)."
+            ),
+        )
+
+        self.add_argument(
+            "--llm_model",
+            type=str,
+            default="azure/gpt-5-mini",
+            help=(
+                "LLM model name (e.g. gpt-4o, azure/gpt-5-mini, or vLLM --served-model-name). "
+                "Not read from .env."
+            ),
+        )
 
         self.add_argument(
             "--temperature",
