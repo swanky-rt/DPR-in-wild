@@ -8,6 +8,7 @@
     ```
 2. Create conda environment and install dependencies
     ```bash
+    # Install conda/miniconda; on Unity, use `module load conda/latest`
     conda create -n dpr-discovery python=3.11
     conda activate dpr-discovery
     pip install -r requirements.txt
@@ -48,7 +49,7 @@
       --data_dir data/hybridqa \
       --output_dir results \
       --user_query "What are the historical trends in Olympic medal counts?" \
-      --llm_provider openai \
+      --llm_provider litellm \
       --llm_model azure/gpt-5-mini \
       --budget 5
     ```
@@ -72,7 +73,9 @@
       --query_file data/hybridqa/queries_60.json \
       --n_queries 3 \
       --stratified_sampling \
-      --budget 10
+      --budget 10 \
+      --llm_provider openai \
+      --llm_model gpt-5-mini
     ```
 
 #### Pipeline details
