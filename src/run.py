@@ -28,6 +28,8 @@ import os
 import json
 from datetime import datetime
 
+from tqdm import tqdm
+
 from src.args import ArgParser
 from src.clustering import ensure_inference_clusters
 from src.queries import resolve_queries
@@ -75,7 +77,7 @@ if __name__ == "__main__":
     all_results = []
     runner = QueryRunner(args, inference_clusters, log_dir)
 
-    for q in queries:
+    for q in tqdm(queries, desc="Queries", disable=args.silent):
         result = runner.run(q)
         all_results.append(result)
 

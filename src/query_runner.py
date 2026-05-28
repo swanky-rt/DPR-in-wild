@@ -6,7 +6,14 @@ from typing import Any, Dict, List, Optional, TypedDict
 from langgraph.graph import END, StateGraph
 
 from src.cluster_selection import select_cluster
-from src.embeddings import filter_clusters_by_tables, get_relevant_table_ids
+from tqdm import tqdm
+
+from src.embeddings import (
+    cluster_table_rank_summary,
+    filter_clusters_by_tables,
+    get_table_similarity_ranks,
+    top_k_table_ids_from_ranks,
+)
 from src.llm import get_llm_client
 from src.report import generate_final_report
 from src.sql_db import (
@@ -21,7 +28,7 @@ from src.subquestions import (
     filter_semantically_duplicate_subquestions,
     generate_subquestions,
 )
-from src.utils import ensure_dir, log, save_json
+from src.utils import ensure_dir, load_json, log, save_json
 
 
 class SQLLoopState(TypedDict, total=False):
@@ -209,7 +216,9 @@ class QueryRunner:
         self.pending_subquestions: Dict[str, List[str]] = {}
         self.iterations: List[Dict[str, Any]] = []
         self.relevant_table_ids: List[str] = []
+        self.table_rank_by_id: Dict[str, int] = {}
         self.candidate_clusters: List[dict] = []
+        self._current_query_out_dir: Optional[str] = None
 
     def _query_output_dir(self, query_id: str) -> str:
         return ensure_dir(os.path.join(self.log_dir, str(query_id)))
@@ -218,6 +227,7 @@ class QueryRunner:
         query_id = query_record["query_id"]
         user_query = query_record["query_text"]
         out_dir = self._query_output_dir(query_id)
+        self._current_query_out_dir = out_dir
 
         log(
             f"\n=== Query {query_id} ===\n{user_query[:120]}...",
@@ -225,12 +235,22 @@ class QueryRunner:
         )
 
         # Compute once per query (reused across all budget iterations)
-        self.relevant_table_ids = get_relevant_table_ids(
-            user_query,
-            self.args.table_embeddings_path,
-            self.args.k_relevant_tables,
-            self.args.embedding_model,
-        )
+        with tqdm(
+            total=1,
+            desc=f"{query_id}: table relevance",
+            disable=self.args.silent,
+            leave=False,
+        ) as pbar:
+            self.table_rank_by_id = get_table_similarity_ranks(
+                user_query,
+                self.args.table_embeddings_path,
+                self.args.embedding_model,
+            )
+            self.relevant_table_ids = top_k_table_ids_from_ranks(
+                self.table_rank_by_id,
+                self.args.k_relevant_tables,
+            )
+            pbar.update(1)
         self.candidate_clusters = filter_clusters_by_tables(
             self.inference_clusters,
             self.relevant_table_ids,
@@ -242,8 +262,14 @@ class QueryRunner:
             )
             self.iterations = []
 
-        for step in range(1, self.args.budget + 1):
-            log(f"  Budget step {step}/{self.args.budget}", silent=self.args.silent)
+        budget_steps = tqdm(
+            range(1, self.args.budget + 1),
+            desc=f"{query_id}: budget",
+            disable=self.args.silent,
+            leave=False,
+        )
+        for step in budget_steps:
+            budget_steps.set_postfix_str(f"step {step}/{self.args.budget}")
             iteration = self._run_one_iteration(user_query, step)
             if iteration:
                 self.iterations.append(iteration)
@@ -279,10 +305,19 @@ class QueryRunner:
             self.rng,
         )
         cluster_id = cluster.get("cluster_id") or "unknown"
+        cluster_description = cluster.get("description", "")
         table_ids = [t["table_id"] for t in cluster.get("tables", [])]
+        rank_summary = cluster_table_rank_summary(table_ids, self.table_rank_by_id)
+        log(
+            f"Selected cluster {cluster_id}: {cluster_description}\n"
+            f"  similarity ranks — best={rank_summary['best_rank']}, "
+            f"avg={rank_summary['avg_rank']}, tables={len(table_ids)}",
+            silent=self.args.silent,
+        )
 
         # 4) Sub-questions: reuse pending pool or generate new ones
         pool = self.pending_subquestions.get(cluster_id, [])
+        generated_subquestions: List[str] = []
 
         _n_retries = 3
         for _retry in range(_n_retries):
@@ -305,13 +340,22 @@ class QueryRunner:
                     n_filtered = len(pool) - len(filtered_pool)
                     log(f"Removed {n_filtered} semantically duplicate sub-questions.")
                     if len(filtered_pool) > 0:
+                        generated_subquestions = list(filtered_pool)
+                        self._save_cluster_subquestions(
+                            cluster_id,
+                            cluster_description,
+                            step,
+                            generated_subquestions,
+                        )
                         self.pending_subquestions[cluster_id] = filtered_pool
+                        pool = filtered_pool
                         break
                     else:
                         pool = []
                 else:
                     log(
-                        f"Attempt {_retry + 1}/{_n_retries} failed to generate new sub-questions..."
+                        f"Attempt {_retry + 1}/{_n_retries} failed to generate new sub-questions...",
+                        silent=self.args.silent,
                     )
 
         if not pool:
@@ -354,12 +398,13 @@ class QueryRunner:
         finally:
             conn.close()
 
-        return {
+        iteration: Dict[str, Any] = {
             "step": step,
             "selected_cluster": {
                 "id": cluster.get("cluster_id"),
                 "description": cluster.get("description"),
                 "table_ids": table_ids,
+                "similarity_ranks": rank_summary,
             },
             "sql_attempts": sql_attempts,
             "sub_question": sub_question,
@@ -367,3 +412,39 @@ class QueryRunner:
             "execution": exec_result,
             "answer": answer,
         }
+        if generated_subquestions:
+            iteration["generated_subquestions"] = generated_subquestions
+        return iteration
+
+    def _save_cluster_subquestions(
+        self,
+        cluster_id: str,
+        cluster_description: str,
+        step: int,
+        subquestions: List[str],
+    ) -> None:
+        """Print and persist the sub-question set generated for a cluster."""
+        log(
+            f"Sub-questions for cluster {cluster_id}: {cluster_description} "
+            f"({len(subquestions)}):",
+            silent=self.args.silent,
+        )
+        for i, sq in enumerate(subquestions, start=1):
+            log(f"  {i}. {sq}", silent=self.args.silent)
+
+        if not self._current_query_out_dir:
+            return
+
+        path = os.path.join(self._current_query_out_dir, "cluster_subquestions.json")
+        existing: Dict[str, Any] = {}
+        if os.path.isfile(path):
+            existing = load_json(path) if os.path.getsize(path) else {}
+        if not isinstance(existing, dict):
+            existing = {}
+
+        existing[cluster_id] = {
+            "step": step,
+            "description": cluster_description,
+            "subquestions": subquestions,
+        }
+        save_json(path, existing)

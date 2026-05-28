@@ -14,6 +14,7 @@ from sklearn.feature_extraction.text import CountVectorizer
 from umap import UMAP
 from bertopic import BERTopic
 from bertopic.representation import MaximalMarginalRelevance, OpenAI
+from tqdm import tqdm
 
 from src.table_embeddings import ensure_table_embeddings
 from src.utils import load_json, log, save_json
@@ -169,7 +170,11 @@ def filter_clusters(
             if model is None:
                 model = SentenceTransformer(embedding_model)
             schema_texts = [build_schema_text(t) for t in tables]
-            embeds = model.encode(schema_texts, show_progress_bar=False)
+            embeds = model.encode(
+                schema_texts,
+                batch_size=32,
+                show_progress_bar=False,
+            )
             n_sub = ceil(len(tables) / max_tables)
             labels = KMeans(n_clusters=n_sub, random_state=42, n_init="auto").fit_predict(
                 embeds
@@ -218,15 +223,25 @@ def build_inference_clusters(
     tables_meta = load_tables_metadata(tables_lake_dir)
     log(f"Clustering {len(tables_embed)} tables...", silent=silent)
 
-    raw_clusters, topic_model = run_bertopic_clustering(
-        tables_embed, tables_meta, **(bertopic_kwargs or {})
-    )
-    inference_clusters = filter_clusters(
-        raw_clusters,
-        topic_model=topic_model,
-        embedding_model=embedding_model,
-        **(filter_kwargs or {}),
-    )
+    with tqdm(
+        total=2,
+        desc="Clustering",
+        disable=silent,
+        leave=False,
+    ) as pbar:
+        raw_clusters, topic_model = run_bertopic_clustering(
+            tables_embed, tables_meta, **(bertopic_kwargs or {})
+        )
+        pbar.set_postfix_str("BERTopic")
+        pbar.update(1)
+        inference_clusters = filter_clusters(
+            raw_clusters,
+            topic_model=topic_model,
+            embedding_model=embedding_model,
+            **(filter_kwargs or {}),
+        )
+        pbar.set_postfix_str("filter")
+        pbar.update(1)
     save_json(output_path, inference_clusters)
     log(f"Wrote inference clusters -> {output_path}", silent=silent)
     return inference_clusters
@@ -234,12 +249,19 @@ def build_inference_clusters(
 
 def ensure_inference_clusters(args) -> List[dict]:
     """Skip clustering if inference_clusters.json already exists."""
-    ensure_table_embeddings(
-        args.table_embeddings_path,
-        args.tables_lake_dir,
-        embedding_model=args.embedding_model,
-        silent=args.silent,
-    )
+    with tqdm(
+        total=1,
+        desc="Table embeddings",
+        disable=args.silent,
+        leave=False,
+    ) as pbar:
+        ensure_table_embeddings(
+            args.table_embeddings_path,
+            args.tables_lake_dir,
+            embedding_model=args.embedding_model,
+            silent=args.silent,
+        )
+        pbar.update(1)
 
     if os.path.isfile(args.inference_clusters_path):
         log(

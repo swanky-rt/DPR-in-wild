@@ -3,6 +3,7 @@
 import os
 
 from typing import Dict, List
+
 from sentence_transformers import SentenceTransformer
 
 from src.utils import load_json, log, save_json
@@ -57,7 +58,7 @@ def ensure_table_embeddings(
     embs = model.encode(
         docs,
         batch_size=32,
-        show_progress_bar=not silent and len(docs) > 32,
+        show_progress_bar=not silent,
     )
     if hasattr(embs, "tolist"):
         embs = embs.tolist()

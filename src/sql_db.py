@@ -145,7 +145,7 @@ def execute_sql(conn: sqlite3.Connection, sql: str, row_limit: int = 50) -> Dict
     """Run SQL and return status + preview rows."""
     sql = (sql or "").strip().rstrip(";")
     if not sql.upper().startswith("SELECT"):
-        return {"ok": False, "error": "Only SELECT queries are allowed.", "rows": []}
+        return {"ok": False, "error": "Only SELECT queries are allowed." + sql, "rows": []}
 
     # Safety: append LIMIT if missing
     if "LIMIT" not in sql.upper():
