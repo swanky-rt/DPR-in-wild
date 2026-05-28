@@ -218,6 +218,7 @@ class QueryRunner:
         self.relevant_table_ids: List[str] = []
         self.table_rank_by_id: Dict[str, int] = {}
         self.candidate_clusters: List[dict] = []
+        self.failed_clusters: List[Dict[str, Any]] = []
         self._current_query_out_dir: Optional[str] = None
 
     def _query_output_dir(self, query_id: str) -> str:
@@ -251,6 +252,7 @@ class QueryRunner:
                 self.args.k_relevant_tables,
             )
             pbar.update(1)
+        self.failed_clusters = []
         self.candidate_clusters = filter_clusters_by_tables(
             self.inference_clusters,
             self.relevant_table_ids,
@@ -294,34 +296,67 @@ class QueryRunner:
         save_json(os.path.join(out_dir, "result.json"), result)
         return result
 
+    def _exclude_cluster(self, cluster: dict, step: int, reason: str) -> None:
+        """Remove a cluster from future selection and record the failure."""
+        cluster_id = cluster.get("cluster_id") or "unknown"
+        entry = {
+            "cluster_id": cluster_id,
+            "description": cluster.get("description", ""),
+            "step": step,
+            "reason": reason,
+        }
+        self.failed_clusters.append(entry)
+        self._log_failed_cluster(entry)
+        self.candidate_clusters = [
+            c
+            for c in self.candidate_clusters
+            if (c.get("cluster_id") or "unknown") != cluster_id
+        ]
+        self.pending_subquestions.pop(cluster_id, None)
+
+    def _log_failed_cluster(self, entry: Dict[str, Any]) -> None:
+        log(
+            f"Cluster {entry['cluster_id']} excluded ({entry['reason']})",
+            silent=self.args.silent,
+        )
+        if not self._current_query_out_dir:
+            return
+        path = os.path.join(self._current_query_out_dir, "failed_clusters.json")
+        save_json(path, self.failed_clusters)
+
     def _run_one_iteration(self, user_query: str, step: int) -> Dict[str, Any]:
         if not self.candidate_clusters:
             return {}
 
-        # Sample a cluster (candidate set fixed per query)
-        cluster = select_cluster(
-            self.candidate_clusters,
-            self.args.cluster_selection_method,
-            self.rng,
-        )
-        cluster_id = cluster.get("cluster_id") or "unknown"
-        cluster_description = cluster.get("description", "")
-        table_ids = [t["table_id"] for t in cluster.get("tables", [])]
-        rank_summary = cluster_table_rank_summary(table_ids, self.table_rank_by_id)
-        log(
-            f"Selected cluster {cluster_id}: {cluster_description}\n"
-            f"  similarity ranks — best={rank_summary['best_rank']}, "
-            f"avg={rank_summary['avg_rank']}, tables={len(table_ids)}",
-            silent=self.args.silent,
-        )
-
-        # 4) Sub-questions: reuse pending pool or generate new ones
-        pool = self.pending_subquestions.get(cluster_id, [])
+        cluster: Optional[dict] = None
+        pool: List[str] = []
         generated_subquestions: List[str] = []
+        excluded_this_iteration: List[Dict[str, Any]] = []
 
-        _n_retries = 3
-        for _retry in range(_n_retries):
-            if not pool:
+        while self.candidate_clusters:
+            cluster = select_cluster(
+                self.candidate_clusters,
+                self.args.cluster_selection_method,
+                self.rng,
+            )
+            cluster_id = cluster.get("cluster_id") or "unknown"
+            cluster_description = cluster.get("description", "")
+            table_ids = [t["table_id"] for t in cluster.get("tables", [])]
+            rank_summary = cluster_table_rank_summary(table_ids, self.table_rank_by_id)
+            log(
+                f"Selected cluster {cluster_id}: {cluster_description}\n"
+                f"  similarity ranks — best={rank_summary['best_rank']}, "
+                f"avg={rank_summary['avg_rank']}, tables={len(table_ids)}",
+                silent=self.args.silent,
+            )
+
+            pool = self.pending_subquestions.get(cluster_id, [])
+            if pool:
+                break
+
+            _n_retries = 3
+            generation_failed = False
+            for _retry in range(_n_retries):
                 pool = generate_subquestions(
                     self.llm,
                     user_query,
@@ -330,37 +365,57 @@ class QueryRunner:
                     self.args.temperature,
                 )
 
-                if pool:
-                    filtered_pool = filter_semantically_duplicate_subquestions(
-                        self.llm,
-                        self.answered_subquestions,
-                        pool,
-                        self.args.temperature,
+                if not pool:
+                    self._exclude_cluster(
+                        cluster, step, "empty_subquestion_generation"
                     )
-                    n_filtered = len(pool) - len(filtered_pool)
-                    log(f"Removed {n_filtered} semantically duplicate sub-questions.")
-                    if len(filtered_pool) > 0:
-                        generated_subquestions = list(filtered_pool)
-                        self._save_cluster_subquestions(
-                            cluster_id,
-                            cluster_description,
-                            step,
-                            generated_subquestions,
-                        )
-                        self.pending_subquestions[cluster_id] = filtered_pool
-                        pool = filtered_pool
-                        break
-                    else:
-                        pool = []
-                else:
-                    log(
-                        f"Attempt {_retry + 1}/{_n_retries} failed to generate new sub-questions...",
-                        silent=self.args.silent,
-                    )
+                    excluded_this_iteration.append(self.failed_clusters[-1])
+                    cluster = None
+                    generation_failed = True
+                    break
 
-        if not pool:
+                filtered_pool = filter_semantically_duplicate_subquestions(
+                    self.llm,
+                    self.answered_subquestions,
+                    pool,
+                    self.args.temperature,
+                )
+                n_filtered = len(pool) - len(filtered_pool)
+                log(f"Removed {n_filtered} semantically duplicate sub-questions.")
+                if filtered_pool:
+                    generated_subquestions = list(filtered_pool)
+                    self._save_cluster_subquestions(
+                        cluster_id,
+                        cluster_description,
+                        step,
+                        generated_subquestions,
+                    )
+                    self.pending_subquestions[cluster_id] = filtered_pool
+                    pool = filtered_pool
+                    break
+
+                pool = []
+                log(
+                    f"Attempt {_retry + 1}/{_n_retries}: all generated sub-questions "
+                    "were semantically duplicate; retrying generation.",
+                    silent=self.args.silent,
+                )
+
+            if generation_failed:
+                continue
+            if pool:
+                break
+
             log(
                 "Failed to generate new sub-questions after all retries.",
+                silent=self.args.silent,
+            )
+            return {}
+
+        if not cluster or not pool:
+            log(
+                "No candidate clusters remain after excluding clusters with "
+                "no relevant sub-questions.",
                 silent=self.args.silent,
             )
             return {}
@@ -370,6 +425,7 @@ class QueryRunner:
         pool.remove(sub_question)
         self.pending_subquestions[cluster_id] = pool  # update the pool
         self.answered_subquestions.append(sub_question)  # add to the answered list
+        log(f"Selected sub-question: {sub_question}", silent=self.args.silent)
 
         # 5) SQL over cluster tables in SQLite
         table_metas = load_cluster_table_metas(self.args.tables_lake_dir, table_ids)
@@ -406,14 +462,16 @@ class QueryRunner:
                 "table_ids": table_ids,
                 "similarity_ranks": rank_summary,
             },
-            "sql_attempts": sql_attempts,
             "sub_question": sub_question,
+            "answer": answer,
             "sql": sql,
             "execution": exec_result,
-            "answer": answer,
+            "sql_attempts": sql_attempts,
         }
         if generated_subquestions:
             iteration["generated_subquestions"] = generated_subquestions
+        if excluded_this_iteration:
+            iteration["excluded_clusters"] = excluded_this_iteration
         return iteration
 
     def _save_cluster_subquestions(
@@ -425,8 +483,8 @@ class QueryRunner:
     ) -> None:
         """Print and persist the sub-question set generated for a cluster."""
         log(
-            f"Sub-questions for cluster {cluster_id}: {cluster_description} "
-            f"({len(subquestions)}):",
+            f"Sub-questions for cluster {cluster_id}"
+            f"(n={len(subquestions)}):",
             silent=self.args.silent,
         )
         for i, sq in enumerate(subquestions, start=1):
