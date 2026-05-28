@@ -28,8 +28,8 @@ Question: {sub_question}
 Rules:
 - Use only tables/columns from the provided schema.
 - Output ONLY the SQL statement (no markdown, no other text).
-- Prefer aggregates (COUNT, GROUP BY, MIN, MAX, SUM, AVG, etc.) when the question asks for patterns, distributions, counts, rankings, comparisons, or ranges.
-- Use advanced SQL features (joins, subqueries, window functions, etc.) when appropriate.
+- You may use aggregates (COUNT, GROUP BY, MIN, MAX, SUM, AVG, etc.), for instance, when the question asks for patterns, distributions, counts, rankings, comparisons, or ranges.
+- When appropriate, you may use advanced SQL features (joins, subqueries, window functions, etc.).
 - Add LIMIT 100 if not present.
 - Never invent tables or columns that are not present in the provided schema."""
 
@@ -62,16 +62,16 @@ def refine_sql_with_error(
         )
 
     system_prompt = "You are a SQLite debugging assistant."
-    prompt = f"""You previously wrote a SQL query for a sub-question, but it failed or returned 0 rows.
-
-Sub-question:
-{sub_question}
+    prompt = f"""You previously wrote a SQL query for a question, but it failed or returned 0 rows. Your task is to refine the query to fix the issue.
 
 Schema:
 {schema_string}
 
-Example rows (use these to pick valid literals when filtering):
+Example rows:
 {samples_string}
+
+Question:
+{sub_question}
 
 Previous SQL:
 {previous_sql}
@@ -84,12 +84,14 @@ Recent attempts:
 {attempts_text or "(none)"}
 
 Rules:
-- Output ONLY one SQL SELECT statement (no markdown, no prose).
-- Use ONLY tables/columns from the schema.
-- If you used brittle `=` on text, prefer `LIKE '%substr%'` with substrings suggested by example rows.
-- If empty_result is true, relax filters and/or switch to a discovery-style query (MIN/MAX, DISTINCT, GROUP BY) that still addresses the question.
-- Prefer single-table unless there is a clear join key shared by tables.
+- Use only tables/columns from the provided schema.
+- Output ONLY the SQL statement (no markdown, no other text).
+- You may use aggregates (COUNT, GROUP BY, MIN, MAX, SUM, AVG, etc.), for instance, when the question asks for patterns, distributions, counts, rankings, comparisons, or ranges.
+- When appropriate, you may use advanced SQL features (joins, subqueries, window functions, etc.).
 - Add LIMIT 100 if not present.
+- Never invent tables or columns that are not present in the provided schema.
+- If the previous SQL returned an empty result, simplify the query.
+- Prefer single-table unless there is a clear join key shared by tables.
 """
     raw = chat(
         llm,
