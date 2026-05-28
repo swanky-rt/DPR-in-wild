@@ -31,8 +31,9 @@ def set_seed(seed: int) -> None:
 
 
 def log(msg: str, silent: bool = False) -> None:
-    if not silent:
-        print(msg)
+    from src.cli_ui import log as cli_log
+
+    cli_log(msg, silent=silent)
 
 
 def slugify(text: str, max_len: int = 60) -> str:

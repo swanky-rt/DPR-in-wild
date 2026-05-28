@@ -17,6 +17,7 @@ from bertopic.representation import MaximalMarginalRelevance, OpenAI
 from tqdm import tqdm
 
 from src.table_embeddings import ensure_table_embeddings
+from src.cli_ui import get_ui
 from src.utils import load_json, log, save_json
 
 
@@ -222,17 +223,24 @@ def build_inference_clusters(
     tables_embed = load_json(embeddings_path)
     tables_meta = load_tables_metadata(tables_lake_dir)
     log(f"Clustering {len(tables_embed)} tables...", silent=silent)
+    ui = get_ui()
+    if ui.rich_cli:
+        ui.set_phase("Clustering tables")
 
+    ui_active = ui.rich_cli
     with tqdm(
         total=2,
         desc="Clustering",
-        disable=silent,
+        disable=silent or ui_active,
         leave=False,
     ) as pbar:
         raw_clusters, topic_model = run_bertopic_clustering(
             tables_embed, tables_meta, **(bertopic_kwargs or {})
         )
-        pbar.set_postfix_str("BERTopic")
+        if ui_active:
+            ui.set_status("BERTopic clustering")
+        else:
+            pbar.set_postfix_str("BERTopic")
         pbar.update(1)
         inference_clusters = filter_clusters(
             raw_clusters,
@@ -240,7 +248,10 @@ def build_inference_clusters(
             embedding_model=embedding_model,
             **(filter_kwargs or {}),
         )
-        pbar.set_postfix_str("filter")
+        if ui_active:
+            ui.set_status("Filtering clusters")
+        else:
+            pbar.set_postfix_str("filter")
         pbar.update(1)
     save_json(output_path, inference_clusters)
     log(f"Wrote inference clusters -> {output_path}", silent=silent)
@@ -249,12 +260,18 @@ def build_inference_clusters(
 
 def ensure_inference_clusters(args) -> List[dict]:
     """Skip clustering if inference_clusters.json already exists."""
+    ui = get_ui()
+    if ui.rich_cli:
+        ui.set_phase("Table embeddings")
+    ui_active = ui.rich_cli
     with tqdm(
         total=1,
         desc="Table embeddings",
-        disable=args.silent,
+        disable=args.silent or ui_active,
         leave=False,
     ) as pbar:
+        if ui_active:
+            ui.set_status("Table embeddings")
         ensure_table_embeddings(
             args.table_embeddings_path,
             args.tables_lake_dir,

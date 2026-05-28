@@ -8,6 +8,7 @@ from langgraph.graph import END, StateGraph
 from src.cluster_selection import select_cluster
 from tqdm import tqdm
 
+from src.cli_ui import get_ui
 from src.embeddings import (
     cluster_table_rank_summary,
     filter_clusters_by_tables,
@@ -224,24 +225,23 @@ class QueryRunner:
     def _query_output_dir(self, query_id: str) -> str:
         return ensure_dir(os.path.join(self.log_dir, str(query_id)))
 
-    def run(self, query_record: Dict[str, str]) -> Dict[str, Any]:
+    def run(
+        self,
+        query_record: Dict[str, str],
+        *,
+        query_index: int = 1,
+        query_total: int = 1,
+    ) -> Dict[str, Any]:
         query_id = query_record["query_id"]
         user_query = query_record["query_text"]
         out_dir = self._query_output_dir(query_id)
         self._current_query_out_dir = out_dir
+        ui = get_ui()
+        rich = ui.rich_cli
 
-        log(
-            f"\n=== Query {query_id} ===\n{user_query[:120]}...",
-            silent=self.args.silent,
-        )
+        ui.begin_query(query_index, query_id, user_query, self.args.budget)
 
-        # Compute once per query (reused across all budget iterations)
-        with tqdm(
-            total=1,
-            desc=f"{query_id}: table relevance",
-            disable=self.args.silent,
-            leave=False,
-        ) as pbar:
+        def compute_table_relevance() -> None:
             self.table_rank_by_id = get_table_similarity_ranks(
                 user_query,
                 self.args.table_embeddings_path,
@@ -251,7 +251,20 @@ class QueryRunner:
                 self.table_rank_by_id,
                 self.args.k_relevant_tables,
             )
-            pbar.update(1)
+
+        if rich:
+            ui.set_status("table relevance")
+            compute_table_relevance()
+        else:
+            with tqdm(
+                total=1,
+                desc=f"{query_id}: table relevance",
+                disable=self.args.silent,
+                leave=False,
+            ) as pbar:
+                compute_table_relevance()
+                pbar.update(1)
+
         self.failed_clusters = []
         self.candidate_clusters = filter_clusters_by_tables(
             self.inference_clusters,
@@ -264,20 +277,34 @@ class QueryRunner:
             )
             self.iterations = []
 
-        budget_steps = tqdm(
-            range(1, self.args.budget + 1),
-            desc=f"{query_id}: budget",
-            disable=self.args.silent,
-            leave=False,
-        )
-        for step in budget_steps:
-            budget_steps.set_postfix_str(f"step {step}/{self.args.budget}")
+        budget_range = range(1, self.args.budget + 1)
+        if rich:
+            step_iter = budget_range
+        else:
+            step_iter = tqdm(
+                budget_range,
+                desc=f"{query_id}: budget",
+                disable=self.args.silent,
+                leave=False,
+            )
+
+        for step in step_iter:
+            if rich:
+                ui.set_budget_step(step)
+            elif not self.args.silent:
+                step_iter.set_postfix_str(f"step {step}/{self.args.budget}")
             iteration = self._run_one_iteration(user_query, step)
             if iteration:
                 self.iterations.append(iteration)
                 path = os.path.join(out_dir, f"iteration_{step:03d}.json")
                 save_json(path, iteration)
+                if rich:
+                    ui.set_status(f"saved {os.path.basename(path)}")
+            if rich:
+                ui.complete_budget_step(step)
 
+        if rich:
+            ui.set_status("final report")
         report = generate_final_report(
             self.llm,
             user_query,
@@ -343,12 +370,23 @@ class QueryRunner:
             cluster_description = cluster.get("description", "")
             table_ids = [t["table_id"] for t in cluster.get("tables", [])]
             rank_summary = cluster_table_rank_summary(table_ids, self.table_rank_by_id)
-            log(
-                f"Selected cluster {cluster_id}: {cluster_description}\n"
-                f"  similarity ranks — best={rank_summary['best_rank']}, "
-                f"avg={rank_summary['avg_rank']}, tables={len(table_ids)}",
-                silent=self.args.silent,
+            meta = (
+                f"ranks best={rank_summary['best_rank']} "
+                f"avg={rank_summary['avg_rank']} tables={len(table_ids)}"
             )
+            if get_ui().rich_cli:
+                get_ui().set_cluster(cluster_id, cluster_description, meta)
+                log(
+                    f"Selected cluster {cluster_id}: {cluster_description} ({meta})",
+                    silent=self.args.silent,
+                )
+            else:
+                log(
+                    f"Selected cluster {cluster_id}: {cluster_description}\n"
+                    f"  similarity ranks — best={rank_summary['best_rank']}, "
+                    f"avg={rank_summary['avg_rank']}, tables={len(table_ids)}",
+                    silent=self.args.silent,
+                )
 
             pool = self.pending_subquestions.get(cluster_id, [])
             if pool:
@@ -381,7 +419,10 @@ class QueryRunner:
                     self.args.temperature,
                 )
                 n_filtered = len(pool) - len(filtered_pool)
-                log(f"Removed {n_filtered} semantically duplicate sub-questions.")
+                log(
+                    f"Removed {n_filtered} semantically duplicate sub-questions.",
+                    silent=self.args.silent,
+                )
                 if filtered_pool:
                     generated_subquestions = list(filtered_pool)
                     self._save_cluster_subquestions(
@@ -425,8 +466,10 @@ class QueryRunner:
         pool.remove(sub_question)
         self.pending_subquestions[cluster_id] = pool  # update the pool
         self.answered_subquestions.append(sub_question)  # add to the answered list
+        if get_ui().rich_cli:
+            get_ui().set_sub_question(sub_question)
+            get_ui().set_status("SQL loop")
         log(f"Selected sub-question: {sub_question}", silent=self.args.silent)
-
         # 5) SQL over cluster tables in SQLite
         table_metas = load_cluster_table_metas(self.args.tables_lake_dir, table_ids)
         conn, schema_string = build_cluster_sqlite(table_metas)

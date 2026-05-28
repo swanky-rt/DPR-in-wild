@@ -31,6 +31,7 @@ from datetime import datetime
 from tqdm import tqdm
 
 from src.args import ArgParser
+from src.cli_ui import init_ui
 from src.clustering import ensure_inference_clusters
 from src.queries import resolve_queries
 from src.query_runner import QueryRunner
@@ -60,27 +61,44 @@ if __name__ == "__main__":
         json.dump(vars(args), f, indent=2)
     print(f"\nArguments saved to {args_file}\n")
 
-    # One-time clustering over the data lake
-    inference_clusters = ensure_inference_clusters(args)
-    log(f"Inference clusters: {len(inference_clusters)}", silent=args.silent)
+    ui = init_ui(silent=args.silent, rich_cli=args.rich_cli)
 
-    if args.expand_inference_clusters:
-        # TODO: merge inference clusters by semantic plausibility
-        log(
-            "expand_inference_clusters=True is not implemented yet.", silent=args.silent
-        )
+    def run_pipeline() -> None:
+        if ui.rich_cli:
+            ui.configure_queries(1)
+            ui.set_phase("Setup")
+        inference_clusters = ensure_inference_clusters(args)
+        log(f"Inference clusters: {len(inference_clusters)}", silent=args.silent)
 
-    # Load / sample queries
-    queries = resolve_queries(args)
+        if args.expand_inference_clusters:
+            # TODO: merge inference clusters by semantic plausibility
+            log(
+                "expand_inference_clusters=True is not implemented yet.",
+                silent=args.silent,
+            )
 
-    # Per-query budget loop
-    all_results = []
-    runner = QueryRunner(args, inference_clusters, log_dir)
+        queries = resolve_queries(args)
+        if ui.rich_cli:
+            ui.configure_queries(len(queries))
 
-    for q in tqdm(queries, desc="Queries", disable=args.silent):
-        result = runner.run(q)
-        all_results.append(result)
+        all_results = []
+        runner = QueryRunner(args, inference_clusters, log_dir)
 
-    results_fpath = os.path.join(log_dir, "results_all.json")
-    save_json(results_fpath, all_results)
-    log(f"\nDone. Results in {results_fpath}", silent=args.silent)
+        query_iter = enumerate(queries, start=1)
+        if ui.rich_cli:
+            for i, q in query_iter:
+                result = runner.run(q, query_index=i, query_total=len(queries))
+                all_results.append(result)
+                ui.finish_query()
+        else:
+            for q in tqdm(queries, desc="Queries", disable=args.silent):
+                all_results.append(runner.run(q))
+
+        results_fpath = os.path.join(log_dir, "results_all.json")
+        save_json(results_fpath, all_results)
+        if ui.rich_cli:
+            ui.set_phase("Done")
+        log(f"\nDone. Results in {results_fpath}", silent=args.silent)
+
+    with ui.session():
+        run_pipeline()

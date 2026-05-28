@@ -34,6 +34,13 @@ class ArgParser(argparse.ArgumentParser):
         )
 
         self.add_argument(
+            "--rich_cli",
+            action=argparse.BooleanOptionalAction,
+            default=False,
+            help="Use Rich live dashboard for progress and iteration details",
+        )
+
+        self.add_argument(
             "--user_query",
             type=str,
             help="Single user query to process (mutually exclusive with --query_file unless file omitted)",
