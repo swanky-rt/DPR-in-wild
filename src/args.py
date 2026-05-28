@@ -1,0 +1,151 @@
+import argparse
+
+
+class ArgParser(argparse.ArgumentParser):
+    def __init__(self, group=None):
+        super().__init__(description="DPR Discovery")
+
+        self.add_argument(
+            "--data_dir",
+            type=str,
+            default="data/hybridqa",
+            help="Path to the data directory",
+        )
+
+        self.add_argument(
+            "--output_dir",
+            type=str,
+            default="results",
+            help="Path to the output directory",
+        )
+
+        self.add_argument(
+            "--use_timestamp_dir",
+            action=argparse.BooleanOptionalAction,
+            default=True,
+            help="Use a timestamped directory for the output directory",
+        )
+
+        self.add_argument(
+            "--silent",
+            action=argparse.BooleanOptionalAction,
+            default=False,
+            help="Silent mode (no output)",
+        )
+
+        self.add_argument(
+            "--user_query",
+            type=str,
+            help="Single user query to process (mutually exclusive with --query_file unless file omitted)",
+        )
+
+        self.add_argument(
+            "--query_file",
+            type=str,
+            help="JSON file of queries to process",
+        )
+
+        self.add_argument(
+            "--inference_clusters_path",
+            type=str,
+            help="Path to the inference clusters file (default: <data_dir>/inference_clusters.json)",
+        )
+
+        self.add_argument(
+            "--table_embeddings_path",
+            type=str,
+            help="Path to the table embeddings file (default: <data_dir>/table_embeddings.json)",
+        )
+
+        self.add_argument(
+            "--tables_lake_dir",
+            type=str,
+            help="Directory of per-table JSON files (default: <data_dir>/lake)",
+        )
+
+        self.add_argument(
+            "--seed",
+            type=int,
+            default=42,
+            help="Random seed",
+        )
+
+        self.add_argument(
+            "--n_queries",
+            type=int,
+            help="Number of queries to process. If not provided, all queries will be processed.",
+        )
+
+        self.add_argument(
+            "--stratified_sampling",
+            action=argparse.BooleanOptionalAction,
+            default=True,
+            help="Stratified sampling of queries based on coverage",
+        )
+
+        self.add_argument(
+            "--budget",
+            type=int,
+            default=50,
+            help="Budget for the number of sub-questions to answer for a user-query.",
+        )
+
+        self.add_argument(
+            "--k_subquestions",
+            type=int,
+            default=8,
+            help="Number of sub-questions to generate per cluster when the untried sub-question pool is empty.",
+        )
+
+        self.add_argument(
+            "--cluster_selection_method",
+            type=str,
+            default="random",
+            choices=["random", "ucb", "epsilon-greedy"],
+            help="Method to select the next cluster for a budget step (sub-question generation and execution).",
+        )
+
+        self.add_argument(
+            "--expand_inference_clusters",
+            action=argparse.BooleanOptionalAction,
+            default=False,
+            help="Expand inference clusters by merging existing clusters based on semantic plausibility (not implemented).",
+        )
+
+        self.add_argument(
+            "--k_relevant_tables",
+            type=int,
+            default=100,
+            help="Top relevant tables in the data lake by embedding similarity for each query.",
+        )
+
+        self.add_argument(
+            "--embedding_model",
+            type=str,
+            default="Qwen/Qwen3-Embedding-0.6B",
+            help="Sentence-transformers model for query embedding and large-cluster splitting.",
+        )
+
+        self.add_argument(
+            "--temperature",
+            type=float,
+            default=1.0,
+            help="LLM sampling temperature.",
+        )
+
+        self.add_argument(
+            "--max_sql_attempts",
+            type=int,
+            default=3,
+            help="Maximum number of SQL attempts for a sub-question.",
+        )
+
+        # BERTopic / clustering hyperparameters (tuned on ~100 tables)
+        self.add_argument("--umap_n_neighbors", type=int, default=10)
+        self.add_argument("--umap_min_dist", type=float, default=0.1)
+        self.add_argument("--umap_n_components", type=int, default=10)
+        self.add_argument("--hdbscan_min_cluster_size", type=int, default=3)
+        self.add_argument("--min_topic_size", type=int, default=3)
+        self.add_argument("--vectorizer_min_df", type=int, default=2)
+        self.add_argument("--cluster_min_tables", type=int, default=2)
+        self.add_argument("--cluster_max_tables", type=int, default=30)

@@ -1,0 +1,73 @@
+{
+  "title": "Aggregate across 1 file(s) (5 total DPRs)",
+  "metrics": {
+    "coverage": {
+      "label": "Coverage",
+      "min": 0.0909,
+      "max": 0.3333,
+      "mean": 0.1939,
+      "display_only": false
+    },
+    "complexity": {
+      "label": "Complexity",
+      "min": 0.2402,
+      "max": 0.4025,
+      "mean": 0.3342,
+      "display_only": false
+    },
+    "diversity": {
+      "label": "Diversity",
+      "min": 0.6587,
+      "max": 0.7415,
+      "mean": 0.6978,
+      "display_only": false
+    },
+    "surprisal": {
+      "label": "Surprisal",
+      "min": 0.3,
+      "max": 0.5,
+      "mean": 0.39,
+      "display_only": false
+    },
+    "uniqueness": {
+      "label": "Uniqueness",
+      "min": 1.0,
+      "max": 1.0,
+      "mean": 1.0,
+      "display_only": false
+    },
+    "llm_quality": {
+      "label": "LLM Quality",
+      "min": 0.5,
+      "max": 0.75,
+      "mean": 0.65,
+      "display_only": false
+    },
+    "summary_relevance": {
+      "label": "DPR-Summary Rel.",
+      "min": 0.5,
+      "max": 0.5,
+      "mean": 0.5,
+      "display_only": false
+    },
+    "query_dpr_relevance": {
+      "label": "Query-DPR Rel.",
+      "min": 0.5,
+      "max": 0.5,
+      "mean": 0.5,
+      "display_only": true
+    },
+    "query_summary_relevance": {
+      "label": "Query-Summary Rel.",
+      "min": 0.0,
+      "max": 0.5,
+      "mean": 0.1,
+      "display_only": true
+    }
+  },
+  "combined_score": {
+    "min": 0.4643,
+    "max": 0.5319,
+    "mean": 0.5108
+  }
+}

@@ -1,0 +1,37 @@
+# Python
+venv/
+.venv/
+__pycache__/
+*.pyc
+*.pyo
+*.egg-info/
+.env
+
+# IDE
+.idea/
+.vscode/
+
+# OS
+.DS_Store
+
+# Large data files
+*.npy
+*.zip
+
+# Downloaded data lakes (see README setup)
+data/
+
+# Pipeline outputs (see README; RUN_NAME defaults to output-online-full)
+stage-2/data/
+stage-3/data/
+stage-4/output/
+
+# Clustering / experiment runs
+runs/
+
+# Stage-1 artifacts (generated locally)
+stage-1/tables_clean/
+stage-1/table_embeddings.json
+
+# Logs
+*.log
