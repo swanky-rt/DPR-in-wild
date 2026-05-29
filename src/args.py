@@ -132,6 +132,15 @@ class ArgParser(argparse.ArgumentParser):
             default="Qwen/Qwen3-Embedding-0.6B",
             help="Sentence-transformers model for query embedding and large-cluster splitting.",
         )
+
+        self.add_argument(
+            "--embedding_provider",
+            type=str,
+            default="local",
+            choices=["local", "openai", "litellm", "vllm"],
+            help="Embedding provider: local (local SentenceTransformer), openai (OpenAI SDK), litellm (litellm.embedding), or vllm (local vLLM OpenAI-compatible /v1/embeddings).",
+        )
+        
         
         self.add_argument(
             "--llm_provider",
