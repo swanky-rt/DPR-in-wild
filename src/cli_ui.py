@@ -3,9 +3,10 @@
 from __future__ import annotations
 
 import textwrap
+import time
 from contextlib import contextmanager
 from dataclasses import dataclass, field
-from typing import Iterator, List, Optional, Protocol, runtime_checkable
+from typing import Any, Dict, Iterator, List, Optional, Protocol, runtime_checkable
 
 _ui: Optional["ConsoleUI"] = None
 
@@ -27,6 +28,25 @@ class ConsoleUI(Protocol):
     def set_budget_step(self, step: int, detail: str = "") -> None: ...
     def set_cluster(self, cluster_id: str, description: str, meta: str = "") -> None: ...
     def set_sub_question(self, sub_question: str) -> None: ...
+    def set_sql_result(
+        self, sql: str = "", execution: Optional[Dict[str, Any]] = None
+    ) -> None: ...
+    def show_sql_answer(self, answer: str, *, pause_seconds: float = 2.0) -> None: ...
+    def set_final_result(
+        self,
+        response: str,
+        *,
+        query_id: str = "",
+        n_iterations: int = 0,
+        result_path: str = "",
+    ) -> None: ...
+    def set_results_summary(
+        self,
+        results_path: str,
+        *,
+        n_queries: int = 0,
+        n_completed: int = 0,
+    ) -> None: ...
     def set_status(self, status: str) -> None: ...
 
 
@@ -47,6 +67,38 @@ def log(msg: str, silent: bool = False) -> None:
     get_ui().log(msg, silent=silent)
 
 
+def format_sql_execution(
+    execution: Optional[Dict[str, Any]],
+    *,
+    max_preview_rows: int = 5,
+    max_cell_len: int = 48,
+) -> str:
+    """Compact text preview of SQL execution for the rich iteration panel."""
+    if not execution:
+        return ""
+    if not execution.get("ok"):
+        return f"Error: {execution.get('error') or 'unknown'}"
+    row_count = int(execution.get("row_count", 0) or 0)
+    rows = execution.get("rows") or []
+    lines = [f"{row_count} row(s)"]
+    for row in rows[:max_preview_rows]:
+        if not isinstance(row, dict):
+            lines.append(str(row)[:max_cell_len])
+            continue
+        parts = []
+        for k, v in row.items():
+            s = str(v) if v is not None else ""
+            if len(s) > max_cell_len:
+                s = s[: max_cell_len - 1] + "…"
+            parts.append(f"{k}={s}")
+        lines.append(" | ".join(parts))
+    if row_count > len(rows[:max_preview_rows]):
+        shown = min(len(rows), max_preview_rows)
+        if row_count > shown:
+            lines.append(f"… {row_count - shown} more row(s)")
+    return "\n".join(lines)
+
+
 class StandardConsoleUI:
     """Plain print logging and tqdm progress (used by default)."""
 
@@ -54,6 +106,8 @@ class StandardConsoleUI:
 
     def __init__(self, silent: bool = False) -> None:
         self.silent = silent
+        self._budget_total = 0
+        self._log_sep = False
 
     @contextmanager
     def session(self) -> Iterator["StandardConsoleUI"]:
@@ -62,7 +116,18 @@ class StandardConsoleUI:
     def log(self, msg: str, silent: bool = False) -> None:
         if silent or self.silent:
             return
-        print(msg)
+        text = str(msg)
+        if not text.strip():
+            print()
+            return
+        stripped = text.lstrip()
+        is_continuation = stripped.startswith(("  ", "\t")) or (
+            len(stripped) > 2 and stripped[0].isdigit() and ". " in stripped[:4]
+        )
+        if self._log_sep and not is_continuation and not text.startswith("\n"):
+            print()
+        print(text)
+        self._log_sep = True
 
     def set_phase(self, phase: str) -> None:
         pass
@@ -79,8 +144,11 @@ class StandardConsoleUI:
     ) -> None:
         if self.silent:
             return
+        self._budget_total = budget_total
         preview = query_text if len(query_text) <= 120 else query_text[:120] + "..."
-        print(f"\n=== Query {query_id} ===\n{preview}")
+        print(f"\n=== Query {query_id} ===")
+        print(preview)
+        print()
 
     def finish_query(self) -> None:
         pass
@@ -89,13 +157,61 @@ class StandardConsoleUI:
         pass
 
     def set_budget_step(self, step: int, detail: str = "") -> None:
-        pass
+        if self.silent:
+            return
+        suffix = f" — {detail}" if detail else ""
+        total = self._budget_total or "?"
+        self.log(f"\n--- Iteration {step}/{total}{suffix} ---")
 
     def set_cluster(self, cluster_id: str, description: str, meta: str = "") -> None:
         pass
 
     def set_sub_question(self, sub_question: str) -> None:
-        pass
+        self.log(f"Sub-question:\n  {sub_question.strip()}")
+
+    def set_sql_result(
+        self, sql: str = "", execution: Optional[Dict[str, Any]] = None
+    ) -> None:
+        if sql.strip():
+            self.log(f"SQL:\n{sql.strip()}")
+        if execution is not None:
+            self.log(f"Output:\n{format_sql_execution(execution)}")
+
+    def show_sql_answer(self, answer: str, *, pause_seconds: float = 2.0) -> None:
+        if (answer or "").strip():
+            self.log(f"Answer:\n{answer.strip()}")
+
+    def set_final_result(
+        self,
+        response: str,
+        *,
+        query_id: str = "",
+        n_iterations: int = 0,
+        result_path: str = "",
+    ) -> None:
+        meta = []
+        if query_id:
+            meta.append(f"Query: {query_id}")
+        if n_iterations:
+            meta.append(f"Iterations: {n_iterations}")
+        if result_path:
+            meta.append(f"Saved: {result_path}")
+        if meta:
+            self.log("\n".join(meta))
+        if (response or "").strip():
+            self.log(f"\nFinal response:\n{response.strip()}")
+
+    def set_results_summary(
+        self,
+        results_path: str,
+        *,
+        n_queries: int = 0,
+        n_completed: int = 0,
+    ) -> None:
+        lines = [f"Results file: {results_path}"]
+        if n_queries:
+            lines.append(f"Queries completed: {n_completed}/{n_queries}")
+        self.log("\n" + "\n".join(lines))
 
     def set_status(self, status: str) -> None:
         pass
@@ -114,6 +230,12 @@ class _ViewState:
     cluster_desc: str = ""
     cluster_meta: str = ""
     sub_question: str = ""
+    sql_query: str = ""
+    sql_output: str = ""
+    sql_answer: str = ""
+    final_response: str = ""
+    final_meta: str = ""
+    results_summary: str = ""
     status: str = ""
     messages: List[str] = field(default_factory=list)
 
@@ -124,6 +246,7 @@ class RichConsoleUI:
     rich_cli = True
     _MAX_MESSAGES = 10
     _WRAP = 78
+    _MAX_FINAL_RESPONSE = 2000
 
     def __init__(self, silent: bool = False) -> None:
         from rich.console import Group
@@ -150,15 +273,22 @@ class RichConsoleUI:
         self._query_task: Optional[int] = None
         self._budget_task: Optional[int] = None
 
-    def _new_progress(self):
+    def _new_progress(self, *, console=None):
+        # Parent Live drives refresh; Progress must not auto-refresh on its own.
         return self._rich_progress(
             self._rich_text_col("[bold]{task.description}"),
             self._rich_bar(bar_width=36),
             self._rich_task_col(),
             self._rich_text_col("•"),
             self._rich_text_col("{task.fields[detail]}", style="dim"),
+            console=console,
+            auto_refresh=False,
             expand=True,
         )
+
+    def _stop_progress(self) -> None:
+        if self._progress is not None:
+            self._progress.stop()
 
     @contextmanager
     def session(self) -> Iterator["RichConsoleUI"]:
@@ -171,9 +301,14 @@ class RichConsoleUI:
             transient=False,
         ) as live:
             self._live = live
+            self._stop_progress()
+            self._progress = self._new_progress(console=live.console)
+            self._query_task = None
+            self._budget_task = None
             try:
                 yield self
             finally:
+                self._stop_progress()
                 self._live = None
 
     def _refresh(self) -> None:
@@ -198,11 +333,36 @@ class RichConsoleUI:
         )
         return "\n".join(lines)
 
+    def _append_code_block(self, lines: List[str], label: str, value: str) -> None:
+        if not value:
+            return
+        block = self._wrap_block(label, value)
+        if block:
+            lines.append(block)
+
+    def _append_multiline_block(
+        self, lines: List[str], label: str, value: str, indent: str = "  "
+    ) -> None:
+        if not value:
+            return
+        sub_indent = indent + " " * (len(label) + 2)
+        lines.append(f"{indent}{label}:")
+        for part in value.splitlines():
+            wrapped = textwrap.wrap(
+                part,
+                width=self._WRAP - len(sub_indent),
+                initial_indent=sub_indent,
+                subsequent_indent=sub_indent,
+            )
+            lines.extend(wrapped or [sub_indent + part])
+
     def log(self, msg: str, silent: bool = False) -> None:
         if silent or self.silent:
             return
-        line = " ".join(str(msg).split())
-        self._state.messages.append(line)
+        text = str(msg).strip()
+        if not text:
+            return
+        self._state.messages.append(text)
         self._state.messages = self._state.messages[-self._MAX_MESSAGES :]
         self._refresh()
 
@@ -214,7 +374,9 @@ class RichConsoleUI:
         if self.silent:
             return
         self._state.query_total = max(total, 0)
-        self._progress = self._new_progress()
+        self._stop_progress()
+        console = self._live.console if self._live is not None else None
+        self._progress = self._new_progress(console=console)
         self._query_task = self._progress.add_task(
             "Queries",
             total=total or 1,
@@ -243,6 +405,11 @@ class RichConsoleUI:
         self._state.cluster_desc = ""
         self._state.cluster_meta = ""
         self._state.sub_question = ""
+        self._state.sql_query = ""
+        self._state.sql_output = ""
+        self._state.sql_answer = ""
+        self._state.final_response = ""
+        self._state.final_meta = ""
         self._state.status = ""
         self._state.phase = f"Query {query_id}"
         if not self.silent and self._query_task is not None:
@@ -283,6 +450,9 @@ class RichConsoleUI:
         self._state.cluster_desc = ""
         self._state.cluster_meta = ""
         self._state.sub_question = ""
+        self._state.sql_query = ""
+        self._state.sql_output = ""
+        self._state.sql_answer = ""
         self._state.status = detail or "selecting cluster"
         if not self.silent and self._budget_task is not None:
             self._progress.update(
@@ -307,7 +477,66 @@ class RichConsoleUI:
 
     def set_sub_question(self, sub_question: str) -> None:
         self._state.sub_question = sub_question
+        self._state.sql_query = ""
+        self._state.sql_output = ""
+        self._state.sql_answer = ""
         self._state.status = "SQL loop"
+        self._refresh()
+
+    def set_sql_result(
+        self, sql: str = "", execution: Optional[Dict[str, Any]] = None
+    ) -> None:
+        if sql:
+            self._state.sql_query = sql.strip()
+        if execution is not None:
+            self._state.sql_output = format_sql_execution(execution)
+        self._state.status = "SQL loop"
+        self._refresh()
+
+    def show_sql_answer(self, answer: str, *, pause_seconds: float = 2.0) -> None:
+        self._state.sql_answer = (answer or "").strip()
+        self._state.status = "answer"
+        self._refresh()
+        if self.silent or pause_seconds <= 0:
+            return
+        time.sleep(pause_seconds)
+
+    def set_final_result(
+        self,
+        response: str,
+        *,
+        query_id: str = "",
+        n_iterations: int = 0,
+        result_path: str = "",
+    ) -> None:
+        text = (response or "").strip()
+        if len(text) > self._MAX_FINAL_RESPONSE:
+            text = text[: self._MAX_FINAL_RESPONSE - 1] + "…"
+        self._state.final_response = text
+        meta_parts: List[str] = []
+        if query_id:
+            meta_parts.append(f"Query: {query_id}")
+        if n_iterations:
+            meta_parts.append(f"Iterations: {n_iterations}")
+        if result_path:
+            meta_parts.append(f"Saved: {result_path}")
+        self._state.final_meta = "  ·  ".join(meta_parts)
+        self._state.phase = "Final response"
+        self._state.status = "complete"
+        self._refresh()
+
+    def set_results_summary(
+        self,
+        results_path: str,
+        *,
+        n_queries: int = 0,
+        n_completed: int = 0,
+    ) -> None:
+        lines = [f"File: {results_path}"]
+        if n_queries:
+            lines.append(f"Queries completed: {n_completed}/{n_queries}")
+        self._state.results_summary = "\n".join(lines)
+        self._state.phase = "Done"
         self._refresh()
 
     def set_status(self, status: str) -> None:
@@ -343,6 +572,12 @@ class RichConsoleUI:
             sq = self._wrap_block("Sub-Q", s.sub_question)
             if sq:
                 lines.append(sq)
+        if s.sql_query:
+            self._append_code_block(lines, "SQL", s.sql_query)
+        if s.sql_output:
+            self._append_multiline_block(lines, "Output", s.sql_output)
+        if s.sql_answer:
+            self._append_multiline_block(lines, "Answer", s.sql_answer)
         body = "\n".join(lines) if lines else "Waiting…"
         return self._rich_panel(
             body,
@@ -351,24 +586,55 @@ class RichConsoleUI:
             padding=(0, 1),
         )
 
+    def _render_final_panel(self):
+        s = self._state
+        if not s.final_response and not s.results_summary:
+            return None
+        lines: List[str] = []
+        if s.final_meta:
+            lines.append(s.final_meta)
+        if s.final_response:
+            if lines:
+                lines.append("")
+            self._append_multiline_block(lines, "Response", s.final_response)
+        if s.results_summary:
+            if lines:
+                lines.append("")
+            self._append_multiline_block(lines, "Results", s.results_summary)
+        body = "\n".join(lines)
+        return self._rich_panel(
+            body,
+            title="Final response & results",
+            border_style="green",
+            padding=(0, 1),
+        )
+
     def _render_messages(self):
         if not self._state.messages:
             return self._rich_text("No messages yet.", style="dim")
-        return self._rich_text("\n".join(self._state.messages), style="dim")
+        return self._rich_text("\n\n".join(self._state.messages), style="dim")
 
     def _render(self):
         header = self._rich_text("DPR Discovery", style="bold white on blue")
-        return self._rich_group(
+        parts = [
             header,
             self._rich_rule(style="blue"),
             self._progress,
             self._rich_rule(style="dim"),
             self._render_iteration_panel(),
-            self._rich_rule(style="dim"),
-            self._rich_panel(
-                self._render_messages(),
-                title="Log",
-                border_style="dim",
-                padding=(0, 1),
-            ),
+        ]
+        final_panel = self._render_final_panel()
+        if final_panel is not None:
+            parts.extend([self._rich_rule(style="dim"), final_panel])
+        parts.extend(
+            [
+                self._rich_rule(style="dim"),
+                self._rich_panel(
+                    self._render_messages(),
+                    title="Log",
+                    border_style="dim",
+                    padding=(0, 1),
+                ),
+            ]
         )
+        return self._rich_group(*parts)

@@ -36,7 +36,7 @@ class ArgParser(argparse.ArgumentParser):
         self.add_argument(
             "--rich_cli",
             action=argparse.BooleanOptionalAction,
-            default=False,
+            default=True,
             help="Use Rich live dashboard for progress and iteration details",
         )
 

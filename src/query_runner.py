@@ -80,6 +80,8 @@ def _run_subquestion_sql_loop_langgraph(
 
     Attempt 0 generates SQL; subsequent attempts refine based on observed tool output.
     """
+    ui = get_ui()
+    rich = ui.rich_cli
 
     def reason_node(state: SQLLoopState) -> SQLLoopState:
         attempt_idx = int(state.get("attempt_count", 0))
@@ -125,12 +127,22 @@ def _run_subquestion_sql_loop_langgraph(
                 temperature=temperature,
                 attempts_log=state.get("attempts_log") or [],
             )
+        ui.set_sql_result(sql)
+        if rich:
+            ui.set_status(
+                f"SQL loop (attempt {attempt_idx + 1}/{max_attempts})"
+            )
         return {"last_sql": sql}
 
     def execute_sql_node(state: SQLLoopState) -> SQLLoopState:
         attempt_idx = int(state.get("attempt_count", 0))
         sql = state.get("last_sql", "")
         result = execute_sql(conn, sql)
+        ui.set_sql_result(sql, result)
+        if rich:
+            ui.set_status(
+                f"SQL loop (attempt {attempt_idx + 1}/{max_attempts})"
+            )
 
         attempts = list(state.get("attempts_log") or [])
         attempts.append(
@@ -289,9 +301,8 @@ class QueryRunner:
             )
 
         for step in step_iter:
-            if rich:
-                ui.set_budget_step(step)
-            elif not self.args.silent:
+            ui.set_budget_step(step)
+            if not rich and not self.args.silent:
                 step_iter.set_postfix_str(f"step {step}/{self.args.budget}")
             iteration = self._run_one_iteration(user_query, step)
             if iteration:
@@ -312,6 +323,7 @@ class QueryRunner:
             self.args.temperature,
         )
 
+        result_path = os.path.join(out_dir, "result.json")
         result = {
             "query_id": query_id,
             "user_query": user_query,
@@ -320,7 +332,13 @@ class QueryRunner:
             "relevant_table_ids": self.relevant_table_ids,
             "iterations": self.iterations,
         }
-        save_json(os.path.join(out_dir, "result.json"), result)
+        save_json(result_path, result)
+        ui.set_final_result(
+            report,
+            query_id=query_id,
+            n_iterations=len(self.iterations),
+            result_path=result_path,
+        )
         return result
 
     def _exclude_cluster(self, cluster: dict, step: int, reason: str) -> None:
@@ -374,19 +392,16 @@ class QueryRunner:
                 f"ranks best={rank_summary['best_rank']} "
                 f"avg={rank_summary['avg_rank']} tables={len(table_ids)}"
             )
-            if get_ui().rich_cli:
-                get_ui().set_cluster(cluster_id, cluster_description, meta)
-                log(
-                    f"Selected cluster {cluster_id}: {cluster_description} ({meta})",
-                    silent=self.args.silent,
-                )
-            else:
-                log(
-                    f"Selected cluster {cluster_id}: {cluster_description}\n"
-                    f"  similarity ranks — best={rank_summary['best_rank']}, "
-                    f"avg={rank_summary['avg_rank']}, tables={len(table_ids)}",
-                    silent=self.args.silent,
-                )
+            ui = get_ui()
+            if ui.rich_cli:
+                ui.set_cluster(cluster_id, cluster_description, meta)
+            log(
+                f"Selected cluster {cluster_id}:\n"
+                f"  {cluster_description}\n"
+                f"  similarity ranks — best={rank_summary['best_rank']}, "
+                f"avg={rank_summary['avg_rank']}, tables={len(table_ids)}",
+                silent=self.args.silent,
+            )
 
             pool = self.pending_subquestions.get(cluster_id, [])
             if pool:
@@ -466,10 +481,10 @@ class QueryRunner:
         pool.remove(sub_question)
         self.pending_subquestions[cluster_id] = pool  # update the pool
         self.answered_subquestions.append(sub_question)  # add to the answered list
-        if get_ui().rich_cli:
-            get_ui().set_sub_question(sub_question)
-            get_ui().set_status("SQL loop")
-        log(f"Selected sub-question: {sub_question}", silent=self.args.silent)
+        ui = get_ui()
+        ui.set_sub_question(sub_question)
+        if ui.rich_cli:
+            ui.set_status("SQL loop")
         # 5) SQL over cluster tables in SQLite
         table_metas = load_cluster_table_metas(self.args.tables_lake_dir, table_ids)
         conn, schema_string = build_cluster_sqlite(table_metas)
@@ -487,6 +502,11 @@ class QueryRunner:
             sql = loop_out["sql"]
             exec_result = loop_out["execution"]
             sql_attempts = loop_out["attempts_log"]
+            ui = get_ui()
+            if ui.rich_cli:
+                ui.set_status("generating answer")
+            else:
+                log("Generating answer from SQL results…", silent=self.args.silent)
             answer = answer_from_sql_results(
                 self.llm,
                 sub_question,
@@ -494,6 +514,7 @@ class QueryRunner:
                 exec_result,
                 self.args.temperature,
             )
+            ui.show_sql_answer(answer)
         finally:
             conn.close()
 
@@ -526,8 +547,7 @@ class QueryRunner:
     ) -> None:
         """Print and persist the sub-question set generated for a cluster."""
         log(
-            f"Sub-questions for cluster {cluster_id}"
-            f"(n={len(subquestions)}):",
+            f"\nSub-questions for cluster {cluster_id} (n={len(subquestions)}):",
             silent=self.args.silent,
         )
         for i, sq in enumerate(subquestions, start=1):

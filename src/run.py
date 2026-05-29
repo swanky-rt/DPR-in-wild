@@ -96,8 +96,11 @@ if __name__ == "__main__":
 
         results_fpath = os.path.join(log_dir, "results_all.json")
         save_json(results_fpath, all_results)
-        if ui.rich_cli:
-            ui.set_phase("Done")
+        ui.set_results_summary(
+            results_fpath,
+            n_queries=len(queries),
+            n_completed=len(all_results),
+        )
         log(f"\nDone. Results in {results_fpath}", silent=args.silent)
 
     with ui.session():

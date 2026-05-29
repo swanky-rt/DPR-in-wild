@@ -30,7 +30,7 @@ Rules:
 - Output ONLY the SQL statement (no markdown, no other text).
 - You may use aggregates (COUNT, GROUP BY, MIN, MAX, SUM, AVG, etc.), for instance, when the question asks for patterns, distributions, counts, rankings, comparisons, or ranges.
 - When appropriate, you may use advanced SQL features (joins, subqueries, window functions, etc.).
-- Add LIMIT 100 if not present.
+- Make sure you sort the results by the most relevant column(s) when appropriate so that the results are easy to understand.
 - Never invent tables or columns that are not present in the provided schema."""
 
     raw = chat(llm, prompt, system_prompt=system_prompt, temperature=temperature, max_tokens=max_tokens)
@@ -88,7 +88,7 @@ Rules:
 - Output ONLY the SQL statement (no markdown, no other text).
 - You may use aggregates (COUNT, GROUP BY, MIN, MAX, SUM, AVG, etc.), for instance, when the question asks for patterns, distributions, counts, rankings, comparisons, or ranges.
 - When appropriate, you may use advanced SQL features (joins, subqueries, window functions, etc.).
-- Add LIMIT 100 if not present.
+- Make sure you sort the results by the most relevant column(s) when appropriate so that the results are easy to understand.
 - Never invent tables or columns that are not present in the provided schema.
 - If the previous SQL returned an empty result, simplify the query.
 - Prefer single-table unless there is a clear join key shared by tables.

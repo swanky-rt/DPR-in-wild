@@ -54,8 +54,6 @@ Requirements:
     data = parse_json_from_llm(raw)
     items = data.get("subquestions") or data.get("questions") or []
     out = [str(q).strip() for q in items if str(q).strip()]
-    if len(out) < k:
-        print(f"[WARNING] Generated {len(out)} sub-questions, but {k} were requested.")
     return out[:k]
 
 
