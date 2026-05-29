@@ -45,8 +45,8 @@ Return ONLY valid JSON:
 Requirements:
 - Provide up to {k} diverse sub-questions relevant to the research question and the available tables.
 - If none of the available tables are relevant to the research question, return an empty list.
-- Each sub-question must be one short sentence.
-- Each must be answerable using ONLY the available tables.
+- Each sub-question must be one sentence.
+- Each sub-question must be answerable using ONLY the available tables. They may span multiple tables.
 - Cover different analysis angles (counts, comparisons, trends, distributions).
 - Do not repeat the full research question verbatim."""
 
