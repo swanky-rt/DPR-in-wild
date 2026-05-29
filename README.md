@@ -137,6 +137,6 @@
 
 For each query you will see:
 - `args.json`: run configuration
-- `<query_id>/iteration_###.json`: per-budget-step artifacts (sub-question, SQL, attempts, execution preview, answer)
+- `<query_id>/iteration_<idx>.json`: per-budget-step artifacts (sub-question, SQL, attempts, execution preview, answer)
 - `<query_id>/result.json`: aggregated results for the query
 - `results_all.json`: all query results for the run

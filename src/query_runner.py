@@ -314,7 +314,7 @@ class QueryRunner:
             iteration = self._run_one_iteration(user_query, step)
             if iteration:
                 self.iterations.append(iteration)
-                path = os.path.join(out_dir, f"iteration_{step:03d}.json")
+                path = os.path.join(out_dir, f"iteration_{step}.json")
                 save_json(path, iteration)
                 if rich:
                     ui.set_status(f"saved {os.path.basename(path)}")
