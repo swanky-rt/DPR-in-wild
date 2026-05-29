@@ -26,7 +26,7 @@
 
     This creates `data/hybridqa/` (queries, lake tables, and related JSON files).
 
-4. Create the `.env` file with your API credentials (model name is set via `--llm_model` on the CLI).
+4. Create the `.env` file with your API credentials (model names are set via `--llm_model` and `--embedding_model` on the CLI).
 
     **Remote / gateway (openai or litellm):**
     ```
@@ -34,12 +34,23 @@
     LLM_API_BASE=https://thekeymaker.umass.edu/
     ```
 
-    **Local vLLM** (`--llm_provider vllm`): optional overrides; defaults are `http://127.0.0.1:8000/v1` and API key `EMPTY`.
+    Optional embedding overrides (otherwise the LLM credentials above are reused):
+    ```
+    EMBEDDING_API_KEY=<your_key_here>
+    EMBEDDING_API_BASE=https://thekeymaker.umass.edu/
+    ```
+
+    **Local vLLM** (`--llm_provider vllm` and/or `--embedding_provider vllm`): optional overrides; defaults are `http://127.0.0.1:8000/v1` and API key `EMPTY`.
     ```
     VLLM_API_KEY=EMPTY
     VLLM_API_BASE=http://127.0.0.1:8000/v1
     ```
-    Use the same model id you passed to `vllm serve` (`--served-model-name`) for `--llm_model`.
+    If chat and embedding servers run on different ports, set embedding-specific overrides:
+    ```
+    VLLM_EMBED_API_KEY=EMPTY
+    VLLM_EMBED_API_BASE=http://127.0.0.1:8001/v1
+    ```
+    Use the same model id you passed to `vllm serve` (`--served-model-name`) for `--llm_model` and/or `--embedding_model`.
 
 ### Running the deep research pipeline
 
@@ -65,6 +76,43 @@
       --budget 5
     ```
 
+    **Embeddings** (`--embedding_provider`): used for query–table relevance and (when generated) table embeddings. Default is `local`, which loads `--embedding_model` with SentenceTransformers in-process.
+
+    Local (default):
+    ```bash
+    python -m src.run \
+      --data_dir data/hybridqa \
+      --output_dir results \
+      --user_query "What are the historical trends in Olympic medal counts?" \
+      --embedding_provider local \
+      --embedding_model Qwen/Qwen3-Embedding-0.6B \
+      --budget 5
+    ```
+
+    OpenAI embeddings:
+    ```bash
+    python -m src.run \
+      --data_dir data/hybridqa \
+      --output_dir results \
+      --user_query "What are the historical trends in Olympic medal counts?" \
+      --embedding_provider openai \
+      --embedding_model text-embedding-3-small \
+      --budget 5
+    ```
+
+    LiteLLM embeddings:
+    ```bash
+    python -m src.run \
+      --data_dir data/hybridqa \
+      --output_dir results \
+      --user_query "What are the historical trends in Olympic medal counts?" \
+      --embedding_provider litellm \
+      --embedding_model azure/text-embedding-3-small \
+      --budget 5
+    ```
+
+    Use the same `--embedding_provider` and `--embedding_model` for both table embedding generation and query runs. If you change providers or models, delete or regenerate `table_embeddings.json` so query vectors stay in the same embedding space as the stored table vectors.
+
 2. Run a query file:
     ```bash
     python -m src.run \
@@ -80,8 +128,9 @@
 
 #### Pipeline details
 
+- **Table embeddings (one-time)**: if `data/hybridqa/table_embeddings.json` does not exist, it is generated from `schema_descriptions.json` using `--embedding_provider` and `--embedding_model`.
 - **Inference clustering (one-time)**: if `data/hybridqa/inference_clusters.json` does not exist, it will be created from `data/hybridqa/table_embeddings.json`.
-- **Per-budget loop**: each iteration samples a relevant table cluster, generates a sub-question, generates SQL, executes it in SQLite, and retries/debugs SQL using a LangGraph loop when the query errors or returns 0 rows.
+- **Per-budget loop**: each iteration ranks tables by embedding similarity to the user query, samples a relevant table cluster, generates a sub-question, generates SQL, executes it in SQLite, and retries/debugs SQL using a LangGraph loop when the query errors or returns 0 rows.
 - **Outputs**: written under `--output_dir` (default `results/`) and, by default, inside a timestamp subdirectory.
 
 #### Output format
