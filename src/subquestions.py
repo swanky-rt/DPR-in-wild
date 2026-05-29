@@ -31,7 +31,7 @@ def generate_subquestions(
     temperature: float,
 ) -> List[str]:
     """Ask LLM for diverse sub-questions answerable from this cluster."""
-    prompt = f"""Your task is to decompose the provided research question into smaller analytical sub-questions that can each be answered using the available tables using the data retrieved from a simple or advanced SQL query.
+    prompt = f"""Your task is to decompose the provided research question into smaller analytical sub-questions that can each be answered using the available tables using data retrieved from a simple or advanced SQL query. Make sure the sub-questions are phrased to be standalone –– the wording should contain all the relevant information needed to answer it, not being dependent on other sub-questions or the original research question or the list of available table names.
 
 RESEARCH QUESTION:
 {user_query}
