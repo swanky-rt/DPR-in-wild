@@ -40,14 +40,30 @@ def _to_sqlite_scalar(v: Any) -> Any:
     if v is None:
         return None
     if isinstance(v, (str, int, float)):
-        return v
+        return v     
     if isinstance(v, dict) and "value" in v:
         return v.get("value")
-    if isinstance(v, list) and v:
+    # if isinstance(v, list) and v:
+    #     first = v[0]
+    #     if isinstance(first, (str, int, float)) or first is None:
+    #         return first
+    if isinstance(v, list):
+        if not v:
+            return None
         first = v[0]
         if isinstance(first, (str, int, float)) or first is None:
             return first
+        return str(v)
     return str(v)
+
+#format parser added
+def _hybridqa_cell_value(cell: Any) -> Any:
+    """Extract scalar from HybridQA cell: [value, links], {value: ...}, or scalar."""
+    if isinstance(cell, list):
+        return cell[0] if cell else None
+    if isinstance(cell, dict) and "value" in cell:
+        return cell.get("value")
+    return cell
 
 
 def build_cluster_sqlite(table_metas: Dict[str, dict]) -> Tuple[sqlite3.Connection, str]:
@@ -87,17 +103,20 @@ def build_cluster_sqlite(table_metas: Dict[str, dict]) -> Tuple[sqlite3.Connecti
         cursor.execute(f"DROP TABLE IF EXISTS {table_sql}")
         cursor.execute(f"CREATE TABLE {table_sql} ({', '.join(col_defs)})")
         schema_lines.append(f"Table: {table_id}, Columns: {', '.join(schema_cols)}")
-
+        
+        # data format cases modified and added
         rows_meta = meta.get("rows") or []
         logical_rows: List[Dict[str, Any]] = []
 
-        if rows_meta:
+        if rows_meta and cols:
             sample = rows_meta[0]
+            # Case 1: row-wise dicts
             if isinstance(sample, dict) and any(k in sample for k in cols):
                 for r in rows_meta:
                     if isinstance(r, dict):
                         logical_rows.append({str(c): r.get(str(c)) for c in cols})
-            elif isinstance(sample, dict) and "value" in sample and cols:
+            # Case 2: flat list of {"value": ...} cells
+            elif isinstance(sample, dict) and "value" in sample:
                 step = len(cols)
                 for i in range(0, len(rows_meta), step):
                     chunk = rows_meta[i : i + step]
@@ -105,10 +124,18 @@ def build_cluster_sqlite(table_metas: Dict[str, dict]) -> Tuple[sqlite3.Connecti
                         break
                     row_obj = {}
                     for col_name, cell in zip(cols, chunk):
-                        row_obj[str(col_name)] = (
-                            cell.get("value") if isinstance(cell, dict) else cell
-                        )
+                        row_obj[str(col_name)] = _hybridqa_cell_value(cell)
                     logical_rows.append(row_obj)
+            # Case 3: HybridQA lake — each row is [[value, links], ...]
+            elif isinstance(sample, list):
+                for r in rows_meta:
+                    if not isinstance(r, list):
+                        continue
+                    row_obj = {}
+                    for col_name, cell in zip(cols, r):
+                        row_obj[str(col_name)] = _hybridqa_cell_value(cell)
+                    logical_rows.append(row_obj)
+            
 
         if logical_rows:
             safe_cols = [col_map[str(c)] for c in cols]
