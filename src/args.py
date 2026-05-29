@@ -140,8 +140,7 @@ class ArgParser(argparse.ArgumentParser):
             choices=["local", "openai", "litellm", "vllm"],
             help="Embedding provider: local (local SentenceTransformer), openai (OpenAI SDK), litellm (litellm.embedding), or vllm (local vLLM OpenAI-compatible /v1/embeddings).",
         )
-        
-        
+
         self.add_argument(
             "--llm_provider",
             type=str,

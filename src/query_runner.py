@@ -15,6 +15,7 @@ from src.embeddings import (
     get_table_similarity_ranks,
     top_k_table_ids_from_ranks,
 )
+from src.embedding_client import get_embedding_client
 from src.llm import get_llm_client
 from src.report import generate_final_report
 from src.sql_db import (
@@ -222,6 +223,10 @@ class QueryRunner:
         self.log_dir = log_dir
         self.rng = random.Random(args.seed)
         self.llm = get_llm_client(args.llm_provider, args.llm_model)
+        self.embedder = get_embedding_client(
+            args.embedding_provider,
+            args.embedding_model,
+        )
 
         # Per-query state across budget iterations
         self.answered_subquestions: List[str] = []
@@ -258,6 +263,8 @@ class QueryRunner:
                 user_query,
                 self.args.table_embeddings_path,
                 self.args.embedding_model,
+                embedding_provider=self.args.embedding_provider,
+                embedder=self.embedder,
             )
             self.relevant_table_ids = top_k_table_ids_from_ranks(
                 self.table_rank_by_id,

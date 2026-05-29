@@ -8,7 +8,6 @@ from typing import Any, Dict, List, Optional, Tuple
 import numpy as np
 import openai
 from hdbscan import HDBSCAN
-from sentence_transformers import SentenceTransformer
 from sklearn.cluster import KMeans
 from sklearn.feature_extraction.text import CountVectorizer
 from umap import UMAP
@@ -16,6 +15,7 @@ from bertopic import BERTopic
 from bertopic.representation import MaximalMarginalRelevance, OpenAI
 from tqdm import tqdm
 
+from src.embedding_client import get_embedding_client
 from src.table_embeddings import ensure_table_embeddings
 from src.cli_ui import get_ui
 from src.utils import load_json, log, save_json
@@ -144,6 +144,7 @@ def filter_clusters(
     min_tables: int = 2,
     max_tables: int = 30,
     embedding_model: str = "sentence-transformers/all-MiniLM-L6-v2",
+    embedding_provider: str = "local",
 ) -> List[dict]:
     """
     Drop noise/small clusters; split oversized ones with KMeans on schema text.
@@ -151,7 +152,7 @@ def filter_clusters(
     
     # TODO: Revisit to see if we want to actually want to drop "noise" small clusters or keep them as singleton/small clusters?
     """
-    model = None
+    embedder = None
     filtered = []
     dropped_noise = 0
     dropped_small = 0
@@ -168,10 +169,10 @@ def filter_clusters(
 
         chunks = [(cid, tables)]
         if len(tables) > max_tables:
-            if model is None:
-                model = SentenceTransformer(embedding_model)
+            if embedder is None:
+                embedder = get_embedding_client(embedding_provider, embedding_model)
             schema_texts = [build_schema_text(t) for t in tables]
-            embeds = model.encode(
+            embeds = embedder.encode(
                 schema_texts,
                 batch_size=32,
                 show_progress_bar=False,
@@ -215,6 +216,7 @@ def build_inference_clusters(
     tables_lake_dir: str,
     output_path: str,
     embedding_model: str,
+    embedding_provider: str = "local",
     silent: bool = False,
     bertopic_kwargs: Optional[dict] = None,
     filter_kwargs: Optional[dict] = None,
@@ -246,6 +248,7 @@ def build_inference_clusters(
             raw_clusters,
             topic_model=topic_model,
             embedding_model=embedding_model,
+            embedding_provider=embedding_provider,
             **(filter_kwargs or {}),
         )
         if ui_active:
@@ -276,6 +279,7 @@ def ensure_inference_clusters(args) -> List[dict]:
             args.table_embeddings_path,
             args.tables_lake_dir,
             embedding_model=args.embedding_model,
+            embedding_provider=args.embedding_provider,
             silent=args.silent,
         )
         pbar.update(1)
@@ -292,6 +296,7 @@ def ensure_inference_clusters(args) -> List[dict]:
         tables_lake_dir=args.tables_lake_dir,
         output_path=args.inference_clusters_path,
         embedding_model=args.embedding_model,
+        embedding_provider=args.embedding_provider,
         silent=args.silent,
         bertopic_kwargs={
             "umap_n_neighbors": args.umap_n_neighbors,

@@ -4,8 +4,7 @@ import os
 
 from typing import Dict, List
 
-from sentence_transformers import SentenceTransformer
-
+from src.embedding_client import get_embedding_client
 from src.utils import load_json, log, save_json
 
 
@@ -23,6 +22,7 @@ def ensure_table_embeddings(
     path: str,
     tables_lake_dir: str,
     embedding_model: str = "Qwen/Qwen3-Embedding-0.6B",
+    embedding_provider: str = "local",
     silent: bool = False,
 ) -> str:
     """
@@ -50,12 +50,13 @@ def ensure_table_embeddings(
     docs = [_build_schema_text(metas[tid]) for tid in table_ids]
 
     log(
-        f"Generating embeddings for {len(table_ids)} tables with {embedding_model!r}…",
+        f"Generating embeddings for {len(table_ids)} tables with "
+        f"{embedding_provider}/{embedding_model!r}…",
         silent=silent,
     )
 
-    model = SentenceTransformer(embedding_model, trust_remote_code=True)
-    embs = model.encode(
+    embedder = get_embedding_client(embedding_provider, embedding_model)
+    embs = embedder.encode(
         docs,
         batch_size=32,
         show_progress_bar=not silent,
@@ -63,7 +64,7 @@ def ensure_table_embeddings(
     if hasattr(embs, "tolist"):
         embs = embs.tolist()
     if not isinstance(embs, list) or len(embs) != len(table_ids):
-        raise RuntimeError("Unexpected embeddings output from SentenceTransformer.encode().")
+        raise RuntimeError("Unexpected embeddings output from embedding client.")
 
     out: Dict[str, List[float]] = {tid: list(map(float, embs[i])) for i, tid in enumerate(table_ids)}
     save_json(path, out, indent=2)

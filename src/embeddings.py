@@ -1,10 +1,10 @@
 """Embedding-based table relevance for a user query."""
 
-from typing import Any, Dict, List, Tuple
+from typing import Any, Dict, List, Optional, Tuple
 
 import numpy as np
-from sentence_transformers import SentenceTransformer
 
+from src.embedding_client import EmbeddingClient, get_embedding_client
 from src.utils import cosine_topk, load_json
 
 
@@ -19,16 +19,20 @@ def load_table_embedding_index(path: str) -> Tuple[List[str], np.ndarray]:
 def encode_query(
     query_text: str,
     embedding_model: str,
+    embedding_provider: str = "local",
+    embedder: Optional[EmbeddingClient] = None,
 ) -> np.ndarray:
     """Embed a single query string."""
-    model = SentenceTransformer(embedding_model)
-    return model.encode([query_text], show_progress_bar=False)[0]
+    client = embedder or get_embedding_client(embedding_provider, embedding_model)
+    return client.encode_one(query_text)
 
 
 def get_table_similarity_ranks(
     query_text: str,
     embeddings_path: str,
     embedding_model: str,
+    embedding_provider: str = "local",
+    embedder: Optional[EmbeddingClient] = None,
 ) -> Dict[str, int]:
     """
     Rank every table by cosine similarity to the query.
@@ -36,7 +40,12 @@ def get_table_similarity_ranks(
     Returns table_id -> 1-based rank (1 = most similar).
     """
     table_ids, matrix = load_table_embedding_index(embeddings_path)
-    q_vec = encode_query(query_text, embedding_model)
+    q_vec = encode_query(
+        query_text,
+        embedding_model,
+        embedding_provider=embedding_provider,
+        embedder=embedder,
+    )
     idxs = cosine_topk(q_vec, matrix, len(matrix))
     return {table_ids[i]: rank + 1 for rank, i in enumerate(idxs)}
 
@@ -56,9 +65,17 @@ def get_relevant_table_ids(
     embeddings_path: str,
     k: int,
     embedding_model: str,
+    embedding_provider: str = "local",
+    embedder: Optional[EmbeddingClient] = None,
 ) -> List[str]:
     """Top-k table ids by cosine similarity between query and table embeddings."""
-    ranks = get_table_similarity_ranks(query_text, embeddings_path, embedding_model)
+    ranks = get_table_similarity_ranks(
+        query_text,
+        embeddings_path,
+        embedding_model,
+        embedding_provider=embedding_provider,
+        embedder=embedder,
+    )
     return top_k_table_ids_from_ranks(ranks, k)
 
 
