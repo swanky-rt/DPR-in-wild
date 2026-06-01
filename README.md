@@ -1,4 +1,4 @@
-# DPR Discovery — End-to-End Pipeline
+# DPR Discovery — End-to-End Pipeline for online version
 
 This repository runs the **DPR Discovery** pipeline end to end across three stages:
 
