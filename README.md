@@ -1,4 +1,16 @@
-# Deep Research on Data Lakes
+<p align="center">
+  <table>
+    <tr>
+      <td valign="middle"><img src="assets/baikal.png" alt="Baikal logo" width="120"/></td>
+      <td valign="middle">
+        <h1 style="border-bottom: none; padding-bottom: 0; margin-bottom: 0.25em;"><span style="color: #4a7fb5;">Baikal<sup style="font-size: 0.45em; font-weight: normal;">1</sup></span>: Deep Research on Data Lakes</h1>
+        <p style="margin: 0;"><small><sup id="why-baikal">1</sup> Named after <a href="https://en.wikipedia.org/wiki/Lake_Baikal">Lake Baikal</a>, the world's deepest freshwater lake.</small></p>
+      </td>
+    </tr>
+  </table>
+</p>
+
+---
 
 ### Setup
 1. Clone the repository
