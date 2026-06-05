@@ -189,6 +189,31 @@ def execute_sql(conn: sqlite3.Connection, sql: str, row_limit: int = 50) -> Dict
         return {"ok": False, "error": str(e), "rows": []}
 
 
+_SQL_TABLE_KEYWORDS = frozenset(
+    {
+        "select", "where", "on", "and", "or", "not", "null", "limit", "order",
+        "group", "by", "having", "union", "as", "inner", "outer", "left",
+        "right", "cross", "natural", "set", "all", "from", "join", "distinct",
+    }
+)
+
+
+def extract_tables_from_sql(sql: str) -> Set[str]:
+    """Return table ids referenced in FROM / JOIN clauses."""
+    if not sql:
+        return set()
+    matches = re.findall(
+        r"(?:FROM|JOIN)\s+([a-zA-Z_]\w*)",
+        sql,
+        re.IGNORECASE,
+    )
+    return {
+        m.upper()
+        for m in matches
+        if m.lower() not in _SQL_TABLE_KEYWORDS
+    }
+
+
 def extract_sql_from_llm(raw: str) -> str:
     text = (raw or "").strip()
     text = re.sub(r"^```\w*\n?", "", text)

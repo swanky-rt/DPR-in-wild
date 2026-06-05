@@ -17,6 +17,7 @@ from src.embeddings import (
 )
 from src.embedding_client import get_embedding_client
 from src.llm import get_llm_client
+from src.metrics import MetricsTracker, count_lake_tables
 from src.report import generate_final_report
 from src.sql_db import (
     build_cluster_sqlite,
@@ -258,6 +259,10 @@ class QueryRunner:
 
         ui.begin_query(query_index, query_id, user_query, self.args.budget)
 
+        self.answered_subquestions = []
+        self.pending_subquestions = {}
+        self.iterations = []
+
         def compute_table_relevance() -> None:
             self.table_rank_by_id = get_table_similarity_ranks(
                 user_query,
@@ -289,6 +294,29 @@ class QueryRunner:
             self.inference_clusters,
             self.relevant_table_ids,
         )
+        initial_candidate_clusters = len(self.candidate_clusters)
+        ground_truth = query_record.get("ground_truth")
+        compute_metrics = bool(self.args.compute_metrics)
+
+        metrics_tracker: Optional[MetricsTracker] = None
+        if compute_metrics:
+            gt_tables: Optional[List[str]] = None
+            if isinstance(ground_truth, dict):
+                gt_tables = ground_truth.get("tables")
+            metrics_tracker = MetricsTracker(
+                user_query=user_query,
+                gt_tables=gt_tables,
+                total_lake_tables=count_lake_tables(self.args.tables_lake_dir),
+                relevant_table_ids=self.relevant_table_ids,
+                inference_clusters=self.inference_clusters,
+                initial_candidate_clusters=initial_candidate_clusters,
+                k_relevant_tables=self.args.k_relevant_tables,
+                embedder=self.embedder,
+                llm=self.llm,
+                temperature=0.0,
+                llm_judge_enabled=not self.args.no_llm_judge,
+            )
+
         if not self.candidate_clusters:
             log(
                 "No clusters overlap relevant tables; skipping this query.",
@@ -311,13 +339,34 @@ class QueryRunner:
             ui.set_budget_step(step)
             if not rich and not self.args.silent:
                 step_iter.set_postfix_str(f"step {step}/{self.args.budget}")
+            n_failed_before = len(self.failed_clusters)
             iteration = self._run_one_iteration(user_query, step)
+            clusters_excluded_step = len(self.failed_clusters) - n_failed_before
             if iteration:
+                if metrics_tracker:
+                    metrics_tracker.record_iteration(
+                        iteration, step, clusters_excluded_step
+                    )
                 self.iterations.append(iteration)
-                path = os.path.join(out_dir, f"iteration_{step}.json")
+                path = os.path.join(out_dir, f"iteration_{step:03d}.json")
                 save_json(path, iteration)
                 if rich:
                     ui.set_status(f"saved {os.path.basename(path)}")
+            elif metrics_tracker:
+                step_metrics = metrics_tracker.record_empty_step(
+                    step, clusters_excluded_step
+                )
+                path = os.path.join(out_dir, f"iteration_{step:03d}.json")
+                save_json(
+                    path,
+                    {
+                        "step": step,
+                        "skipped": True,
+                        "metrics": step_metrics,
+                    },
+                )
+                if rich:
+                    ui.set_status(f"saved {os.path.basename(path)} (skipped)")
             if rich:
                 ui.complete_budget_step(step)
 
@@ -331,14 +380,19 @@ class QueryRunner:
         )
 
         result_path = os.path.join(out_dir, "result.json")
-        result = {
+        result: Dict[str, Any] = {
             "query_id": query_id,
             "user_query": user_query,
             "coverage": query_record.get("coverage"),
+            "ground_truth": ground_truth,
             "answer": report,
             "relevant_table_ids": self.relevant_table_ids,
             "iterations": self.iterations,
         }
+        if metrics_tracker:
+            query_metrics = metrics_tracker.finalize(report, self.iterations)
+            save_json(os.path.join(out_dir, "metrics.json"), query_metrics)
+            result["metrics"] = query_metrics
         save_json(result_path, result)
         ui.set_final_result(
             report,

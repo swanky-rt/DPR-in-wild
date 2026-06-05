@@ -12,7 +12,7 @@ def generate_sql(
     schema_string: str,
     samples_string: str,
     temperature: float,
-    max_tokens: int = 4096,
+    max_tokens: int = 8192,
 ) -> str:
     system_prompt = """You are a SQLite expert."""
     prompt = f"""You are given a question and a schema. Your task is to write ONE SELECT query that answers the provided question using ONLY the tables and columns from the provided schema.
@@ -46,7 +46,7 @@ def refine_sql_with_error(
     error_message: Optional[str],
     empty_result: bool,
     temperature: float,
-    max_tokens: int = 4096,
+    max_tokens: int = 8192,
     attempts_log: Optional[List[dict]] = None,
 ) -> str:
     """

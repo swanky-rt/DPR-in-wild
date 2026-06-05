@@ -7,7 +7,7 @@ from typing import Any, Dict, List, Optional
 from src.utils import load_json, log, slugify
 
 
-def _normalize_record(item: Any, idx: int) -> Optional[Dict[str, str]]:
+def _normalize_record(item: Any, idx: int) -> Optional[Dict[str, Any]]:
     """Accept several query JSON shapes used in this repo."""
     if isinstance(item, str):
         text = item.strip()
@@ -41,10 +41,18 @@ def _normalize_record(item: Any, idx: int) -> Optional[Dict[str, str]]:
         or item.get("coverage_bucket")
         or "unknown"
     ).lower()
-    return {"query_id": qid, "query_text": text, "coverage": coverage}
+    rec: Dict[str, Any] = {
+        "query_id": qid,
+        "query_text": text,
+        "coverage": coverage,
+    }
+    gt = item.get("ground_truth")
+    if isinstance(gt, dict):
+        rec["ground_truth"] = gt
+    return rec
 
 
-def load_queries_from_file(path: str) -> List[Dict[str, str]]:
+def load_queries_from_file(path: str) -> List[Dict[str, Any]]:
     data = load_json(path)
     records = []
 
@@ -64,10 +72,10 @@ def load_queries_from_file(path: str) -> List[Dict[str, str]]:
 
 
 def stratified_sample(
-    queries: List[Dict[str, str]],
+    queries: List[Dict[str, Any]],
     n: int,
     rng: random.Random,
-) -> List[Dict[str, str]]:
+) -> List[Dict[str, Any]]:
     """Balance low / medium / high coverage buckets when possible."""
     buckets = defaultdict(list)
     for q in queries:
@@ -103,11 +111,11 @@ def stratified_sample(
 
 
 def sample_queries(
-    queries: List[Dict[str, str]],
+    queries: List[Dict[str, Any]],
     n_queries: Optional[int],
     stratified: bool,
     seed: int,
-) -> List[Dict[str, str]]:
+) -> List[Dict[str, Any]]:
     if not n_queries or n_queries >= len(queries):
         return queries
 
@@ -117,7 +125,7 @@ def sample_queries(
     return rng.sample(queries, n_queries)
 
 
-def resolve_queries(args) -> List[Dict[str, str]]:
+def resolve_queries(args) -> List[Dict[str, Any]]:
     if args.user_query:
         return [
             {

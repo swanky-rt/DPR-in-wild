@@ -176,6 +176,20 @@ class ArgParser(argparse.ArgumentParser):
             help="Maximum number of SQL attempts for a sub-question.",
         )
 
+        self.add_argument(
+            "--compute_metrics",
+            action=argparse.BooleanOptionalAction,
+            default=True,
+            help="Compute and store evaluation metrics during the query run.",
+        )
+
+        self.add_argument(
+            "--no_llm_judge",
+            action=argparse.BooleanOptionalAction,
+            default=False,
+            help="Skip LLM-as-a-judge relevance and quality metrics.",
+        )
+
         # BERTopic / clustering hyperparameters (tuned on ~100 tables)
         self.add_argument("--umap_n_neighbors", type=int, default=10)
         self.add_argument("--umap_min_dist", type=float, default=0.1)
