@@ -1,5 +1,5 @@
 <h1 style="border-bottom: none; padding-bottom: 0; margin: 0;">
-  <img src="assets/baikal.png" alt="Baikal logo" width="120" align="middle" style="vertical-align: middle;"/>
+  <img src="assets/baikal.png" alt="Baikal logo" width="120" valign="middle"/>
   Baikal: Deep Research on Data Lakes
 </h1>
 
