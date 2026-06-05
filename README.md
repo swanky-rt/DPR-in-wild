@@ -1,9 +1,7 @@
 <h1 style="border-bottom: none; padding-bottom: 0; margin: 0;">
-  <img src="assets/baikal.png" alt="Baikal logo" width="120" align="middle" />
-  <span><span style="color: #4a7fb5;">Baikal</span>: Deep Research on Data Lakes<br />
+  <img src="assets/baikal.png" alt="Baikal logo" width="120" align="middle" style="vertical-align: middle;"/>
+  Baikal: Deep Research on Data Lakes
 </h1>
-
----
 
 ### Setup
 1. Clone the repository
