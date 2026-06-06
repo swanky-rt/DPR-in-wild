@@ -62,14 +62,44 @@ def cosine_topk(
     return sorted(top_idxs.tolist(), key=lambda i: -scores[i])
 
 
+def default_inference_clusters_filename(
+    use_passages: bool = False,
+    passage_type: str = "synth",
+) -> str:
+    if not use_passages:
+        return "inference_clusters_tables-only.json"
+    passage_type = passage_type or "synth"
+    return f"inference_clusters_tables-passages-{passage_type}.json"
+
+
 def resolve_default_paths(args) -> None:
     """Fill in path defaults that depend on data_dir."""
+    use_passages = bool(getattr(args, "use_passages", False))
+    passage_type = getattr(args, "passage_type", "synth") or "synth"
     if not args.inference_clusters_path:
-        args.inference_clusters_path = os.path.join(args.data_dir, "inference_clusters.json")
+        args.inference_clusters_path = os.path.join(
+            args.data_dir,
+            default_inference_clusters_filename(use_passages, passage_type),
+        )
     if not args.table_embeddings_path:
         args.table_embeddings_path = os.path.join(args.data_dir, "table_embeddings.json")
     if not args.tables_lake_dir:
         args.tables_lake_dir = os.path.join(args.data_dir, "lake")
+    passage_suffix = "" if passage_type == "synth" else f"_{passage_type}"
+    if not getattr(args, "passage_embeddings_path", None):
+        args.passage_embeddings_path = os.path.join(
+            args.data_dir, f"passage_embeddings{passage_suffix}.json"
+        )
+    if not getattr(args, "corpus_path", None):
+        args.corpus_path = os.path.join(args.data_dir, "corpus.jsonl")
+    if not getattr(args, "uid_to_passage_id_path", None):
+        args.uid_to_passage_id_path = os.path.join(
+            args.data_dir, f"dpdisc_uid_to_passage_id{passage_suffix}.json"
+        )
+    if not getattr(args, "passage_descriptions_path", None):
+        args.passage_descriptions_path = os.path.join(
+            args.data_dir, f"passage_descriptions{passage_suffix}.json"
+        )
     # Default query file only when neither single-query nor file was given
     if not getattr(args, "query_file", None) and not getattr(args, "user_query", None):
         args.query_file = os.path.join(args.data_dir, "queries.json")

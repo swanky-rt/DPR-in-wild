@@ -11,8 +11,10 @@ from tqdm import tqdm
 from src.cli_ui import get_ui
 from src.embeddings import (
     cluster_table_rank_summary,
-    filter_clusters_by_tables,
+    filter_clusters_by_tables_passages,
+    get_passage_similarity_ranks,
     get_table_similarity_ranks,
+    top_k_ids_from_ranks,
     top_k_table_ids_from_ranks,
 )
 from src.embedding_client import get_embedding_client
@@ -25,8 +27,13 @@ from src.sql_db import (
     fetch_sample_rows,
     load_cluster_table_metas,
 )
-from src.sql_qa import answer_from_sql_results, generate_sql
-from src.sql_qa import refine_sql_with_error
+from src.sql_qa import (
+    answer_from_context,
+    answer_from_sql_results,
+    decide_sql_needed,
+    generate_sql,
+    refine_sql_with_error,
+)
 from src.subquestions import (
     filter_semantically_duplicate_subquestions,
     generate_subquestions,
@@ -235,7 +242,9 @@ class QueryRunner:
         self.pending_subquestions: Dict[str, List[str]] = {}
         self.iterations: List[Dict[str, Any]] = []
         self.relevant_table_ids: List[str] = []
+        self.relevant_passage_ids: List[str] = []
         self.table_rank_by_id: Dict[str, int] = {}
+        self.passage_rank_by_id: Dict[str, int] = {}
         self.candidate_clusters: List[dict] = []
         self.failed_clusters: List[Dict[str, Any]] = []
         self._current_query_out_dir: Optional[str] = None
@@ -263,7 +272,7 @@ class QueryRunner:
         self.pending_subquestions = {}
         self.iterations = []
 
-        def compute_table_relevance() -> None:
+        def compute_relevance() -> None:
             self.table_rank_by_id = get_table_similarity_ranks(
                 user_query,
                 self.args.table_embeddings_path,
@@ -275,24 +284,40 @@ class QueryRunner:
                 self.table_rank_by_id,
                 self.args.k_relevant_tables,
             )
+            if self.args.use_passages:
+                self.passage_rank_by_id = get_passage_similarity_ranks(
+                    user_query,
+                    self.args.passage_embeddings_path,
+                    self.args.embedding_model,
+                    embedding_provider=self.args.embedding_provider,
+                    embedder=self.embedder,
+                )
+                self.relevant_passage_ids = top_k_ids_from_ranks(
+                    self.passage_rank_by_id,
+                    self.args.k_relevant_passages,
+                )
+            else:
+                self.passage_rank_by_id = {}
+                self.relevant_passage_ids = []
 
         if rich:
-            ui.set_status("table relevance")
-            compute_table_relevance()
+            ui.set_status("relevance")
+            compute_relevance()
         else:
             with tqdm(
                 total=1,
-                desc=f"{query_id}: table relevance",
+                desc=f"{query_id}: relevance",
                 disable=self.args.silent,
                 leave=False,
             ) as pbar:
-                compute_table_relevance()
+                compute_relevance()
                 pbar.update(1)
 
         self.failed_clusters = []
-        self.candidate_clusters = filter_clusters_by_tables(
+        self.candidate_clusters = filter_clusters_by_tables_passages(
             self.inference_clusters,
             self.relevant_table_ids,
+            relevant_passage_ids=self.relevant_passage_ids if self.args.use_passages else None,
         )
         initial_candidate_clusters = len(self.candidate_clusters)
         ground_truth = query_record.get("ground_truth")
@@ -319,7 +344,7 @@ class QueryRunner:
 
         if not self.candidate_clusters:
             log(
-                "No clusters overlap relevant tables; skipping this query.",
+                "No clusters overlap relevant tables/passages; skipping this query.",
                 silent=self.args.silent,
             )
             self.iterations = []
@@ -387,6 +412,7 @@ class QueryRunner:
             "ground_truth": ground_truth,
             "answer": report,
             "relevant_table_ids": self.relevant_table_ids,
+            "relevant_passage_ids": self.relevant_passage_ids,
             "iterations": self.iterations,
         }
         if metrics_tracker:
@@ -448,10 +474,12 @@ class QueryRunner:
             cluster_id = cluster.get("cluster_id") or "unknown"
             cluster_description = cluster.get("description", "")
             table_ids = [t["table_id"] for t in cluster.get("tables", [])]
+            passage_ids = [p["passage_id"] for p in cluster.get("passages", [])]
             rank_summary = cluster_table_rank_summary(table_ids, self.table_rank_by_id)
             meta = (
                 f"ranks best={rank_summary['best_rank']} "
-                f"avg={rank_summary['avg_rank']} tables={len(table_ids)}"
+                f"avg={rank_summary['avg_rank']} tables={len(table_ids)} "
+                f"passages={len(passage_ids)}"
             )
             ui = get_ui()
             if ui.rich_cli:
@@ -460,7 +488,8 @@ class QueryRunner:
                 f"Selected cluster {cluster_id}:\n"
                 f"  {cluster_description}\n"
                 f"  similarity ranks — best={rank_summary['best_rank']}, "
-                f"avg={rank_summary['avg_rank']}, tables={len(table_ids)}",
+                f"avg={rank_summary['avg_rank']}, tables={len(table_ids)}, "
+                f"passages={len(passage_ids)}",
                 silent=self.args.silent,
             )
 
@@ -544,30 +573,69 @@ class QueryRunner:
         self.answered_subquestions.append(sub_question)  # add to the answered list
         ui = get_ui()
         ui.set_sub_question(sub_question)
+        passages = list(cluster.get("passages", []))
+        needs_sql = False
+        sql = ""
+        exec_result: Dict[str, Any] = {"ok": True, "row_count": 0, "rows": [], "error": None}
+        sql_attempts: List[Dict[str, Any]] = []
+
+        if table_ids:
+            table_metas = load_cluster_table_metas(self.args.tables_lake_dir, table_ids)
+            conn, schema_string = build_cluster_sqlite(table_metas)
+            try:
+                if self.args.use_passages:
+                    needs_sql = decide_sql_needed(
+                        self.llm,
+                        sub_question,
+                        passages,
+                        schema_string,
+                        self.args.temperature,
+                    )
+                else:
+                    needs_sql = True
+                ui = get_ui()
+                if needs_sql:
+                    if ui.rich_cli:
+                        ui.set_status("SQL loop")
+                    samples = fetch_sample_rows(conn, table_ids[:10])
+                    loop_out = _run_subquestion_sql_loop_langgraph(
+                        llm=self.llm,
+                        conn=conn,
+                        sub_question=sub_question,
+                        schema_string=schema_string,
+                        samples_string=samples,
+                        temperature=self.args.temperature,
+                        max_attempts=self.args.max_sql_attempts,
+                    )
+                    sql = loop_out["sql"]
+                    exec_result = loop_out["execution"]
+                    sql_attempts = loop_out["attempts_log"]
+                else:
+                    log(
+                        "Answering from passages without SQL.",
+                        silent=self.args.silent,
+                    )
+            finally:
+                conn.close()
+        elif passages:
+            needs_sql = False
+            log("No tables in cluster; answering from passages only.", silent=self.args.silent)
+
+        ui = get_ui()
         if ui.rich_cli:
-            ui.set_status("SQL loop")
-        # 5) SQL over cluster tables in SQLite
-        table_metas = load_cluster_table_metas(self.args.tables_lake_dir, table_ids)
-        conn, schema_string = build_cluster_sqlite(table_metas)
-        try:
-            samples = fetch_sample_rows(conn, table_ids[:10])
-            loop_out = _run_subquestion_sql_loop_langgraph(
-                llm=self.llm,
-                conn=conn,
-                sub_question=sub_question,
-                schema_string=schema_string,
-                samples_string=samples,
+            ui.set_status("generating answer")
+        else:
+            log("Generating answer…", silent=self.args.silent)
+        if self.args.use_passages or passages:
+            answer = answer_from_context(
+                self.llm,
+                sub_question,
+                passages,
+                sql=sql if needs_sql else None,
+                execution_result=exec_result if needs_sql else None,
                 temperature=self.args.temperature,
-                max_attempts=self.args.max_sql_attempts,
             )
-            sql = loop_out["sql"]
-            exec_result = loop_out["execution"]
-            sql_attempts = loop_out["attempts_log"]
-            ui = get_ui()
-            if ui.rich_cli:
-                ui.set_status("generating answer")
-            else:
-                log("Generating answer from SQL results…", silent=self.args.silent)
+        else:
             answer = answer_from_sql_results(
                 self.llm,
                 sub_question,
@@ -575,9 +643,7 @@ class QueryRunner:
                 exec_result,
                 self.args.temperature,
             )
-            ui.show_sql_answer(answer)
-        finally:
-            conn.close()
+        ui.show_sql_answer(answer)
 
         iteration: Dict[str, Any] = {
             "step": step,
@@ -585,12 +651,15 @@ class QueryRunner:
                 "id": cluster.get("cluster_id"),
                 "description": cluster.get("description"),
                 "table_ids": table_ids,
+                "passage_ids": passage_ids,
                 "similarity_ranks": rank_summary,
             },
             "sub_question": sub_question,
+            "needs_sql": needs_sql,
             "answer": answer,
-            "sql": sql,
-            "execution": exec_result,
+            "passages": passages,
+            "sql": sql if needs_sql else None,
+            "execution": exec_result if needs_sql else None,
             "sql_attempts": sql_attempts,
         }
         if generated_subquestions:

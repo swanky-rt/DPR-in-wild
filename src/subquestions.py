@@ -6,20 +6,37 @@ from src.llm import LLMClient, chat, parse_json_from_llm
 
 
 def format_cluster_context(cluster: dict, max_tables: Optional[int] = None) -> str:
-    """Human-readable cluster blurb for prompts. If max_tables is provided, only include the first max_tables tables."""
+    """Human-readable cluster blurb for prompts."""
     desc = cluster.get("description", "")
     lines = [f"Topics/descriptions: {desc}", "Tables:"]
-    for t in cluster.get("tables", [])[:max_tables]:
+    tables = cluster.get("tables", [])
+    for t in tables[:max_tables]:
         cols = ", ".join((t.get("columns") or [])[:8])
         title = t.get("title", "")
         lines.append(
             f"- {t.get('table_id')}: {title}. Columns: {cols}. "
-            f"Description: {t.get('description')[:200]}"
+            f"Description: {(t.get('description') or '')[:400]}"
         )
     if max_tables:
-        extra = len(cluster.get("tables", [])) - max_tables
+        extra = len(tables) - max_tables
         if extra > 0:
             lines.append(f"... and {extra} more tables")
+    if not tables:
+        lines.append("(none)")
+
+    passages = cluster.get("passages", [])
+    if passages:
+        lines.append("Passages:")
+        max_passages = max_tables if max_tables is not None else len(passages)
+        for p in passages[:max_passages]:
+            title = p.get("title", "")
+            text_preview = (p.get("text") or "")[:300]
+            lines.append(
+                f"- {p.get('passage_id')}: {title}. {text_preview}"
+            )
+        if max_passages and len(passages) > max_passages:
+            lines.append(f"... and {len(passages) - max_passages} more passages")
+
     return "\n".join(lines)
 
 
@@ -31,22 +48,45 @@ def generate_subquestions(
     temperature: float,
 ) -> List[str]:
     """Ask LLM for diverse sub-questions answerable from this cluster."""
-    prompt = f"""Your task is to decompose the provided research question into smaller analytical sub-questions that can each be answered using the available tables using data retrieved from a simple or advanced SQL query. Make sure the sub-questions are phrased to be standalone –– the wording should contain all the relevant information needed to answer it, not being dependent on other sub-questions or the original research question or the list of available table names.
+    has_passages = bool(cluster.get("passages"))
+    has_tables = bool(cluster.get("tables"))
+    if has_tables and has_passages:
+        source_note = (
+            "available tables (via SQL) and passages (text summaries)"
+        )
+        answerable_note = (
+            "Each sub-question must be answerable using the available tables, passages, "
+            "or both. Some may require SQL over tables; others may be answerable from "
+            "passages alone."
+        )
+    elif has_passages:
+        source_note = "available passages (text summaries)"
+        answerable_note = (
+            "Each sub-question must be answerable using ONLY the available passages."
+        )
+    else:
+        source_note = "available tables using data retrieved from a simple or advanced SQL query"
+        answerable_note = (
+            "Each sub-question must be answerable using ONLY the available tables. "
+            "They may span multiple tables."
+        )
+
+    prompt = f"""Your task is to decompose the provided research question into smaller analytical sub-questions that can each be answered using the {source_note}. Make sure the sub-questions are phrased to be standalone –– the wording should contain all the relevant information needed to answer it, not being dependent on other sub-questions or the original research question or the list of available table/passage names.
 
 RESEARCH QUESTION:
 {user_query}
 
-AVAILABLE TABLES:
+AVAILABLE CONTEXT:
 {format_cluster_context(cluster)}
 
 Return ONLY valid JSON:
 {{"subquestions": ["...", "...", ...]}}
 
 Requirements:
-- Provide up to {k} diverse sub-questions relevant to the research question and the available tables.
-- If none of the available tables are relevant to the research question, return an empty list.
+- Provide up to {k} diverse sub-questions relevant to the research question and the available context.
+- If none of the available tables or passages are relevant to the research question, return an empty list.
 - Each sub-question must be one sentence.
-- Each sub-question must be answerable using ONLY the available tables. They may span multiple tables.
+- {answerable_note}
 - Cover different analysis angles (counts, comparisons, trends, distributions).
 - Do not repeat the full research question verbatim."""
 

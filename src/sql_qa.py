@@ -2,8 +2,60 @@
 
 from typing import List, Optional
 
-from src.llm import LLMClient, chat
+from src.llm import LLMClient, chat, parse_json_from_llm
+from src.passage_embeddings import build_passage_text
 from src.sql_db import extract_sql_from_llm
+
+
+def format_passages_for_prompt(passages: List[dict], max_chars: Optional[int] = 12000) -> str:
+    if not passages:
+        return "(none)"
+    blocks = []
+    total = 0
+    for p in passages:
+        block = (
+            f"[{p.get('passage_id', 'passage')}] "
+            f"{build_passage_text(p)}"
+        )
+        if max_chars is not None and total + len(block) > max_chars:
+            blocks.append("...(additional passages truncated)")
+            break
+        blocks.append(block)
+        total += len(block)
+    return "\n\n".join(blocks)
+
+
+def decide_sql_needed(
+    llm: LLMClient,
+    sub_question: str,
+    passages: List[dict],
+    schema_string: str,
+    temperature: float,
+) -> bool:
+    """Return True when SQL over tables is needed to answer the question."""
+    if not schema_string.strip():
+        return False
+
+    prompt = f"""You are deciding how to answer a question using available tables and passages.
+
+Question:
+{sub_question}
+
+Available tables (SQL schema):
+{schema_string or "(none)"}
+
+Available passages:
+{format_passages_for_prompt(passages)}
+
+Return ONLY valid JSON:
+{{"needs_sql": true}}
+
+Set needs_sql to true only if answering the question requires querying the tables via SQL.
+Set needs_sql to false if the passages alone are sufficient."""
+
+    raw = chat(llm, prompt, temperature=temperature, max_tokens=256)
+    data = parse_json_from_llm(raw)
+    return bool(data.get("needs_sql", True))
 
 
 def generate_sql(
@@ -101,6 +153,44 @@ Rules:
         max_tokens=max_tokens,
     )
     return extract_sql_from_llm(raw)
+
+
+def answer_from_context(
+    llm: LLMClient,
+    sub_question: str,
+    passages: List[dict],
+    sql: Optional[str] = None,
+    execution_result: Optional[dict] = None,
+    temperature: float = 1.0,
+    max_rows: Optional[int] = 100,
+    max_tokens: int = 4096,
+) -> str:
+    """Answer using passages and, when provided, SQL results."""
+    passage_block = format_passages_for_prompt(passages)
+
+    sql_block = ""
+    if sql and execution_result is not None:
+        if not execution_result.get("ok"):
+            sql_block = f"SQL failed: {execution_result.get('error')}"
+        else:
+            rows = execution_result.get("rows") or []
+            preview = str(rows[:max_rows])
+            sql_block = (
+                f"SQL Query:\n{sql}\n\n"
+                f"Results ({execution_result.get('row_count', 0)} rows):\n{preview}"
+            )
+
+    prompt = f"""Answer the question using ONLY the provided passages and SQL results (if any). Be concise (2-5 sentences). Mention key numbers. If evidence is insufficient, say so.
+
+Question: {sub_question}
+
+Passages:
+{passage_block}
+"""
+    if sql_block:
+        prompt += f"\nSQL results:\n{sql_block}\n"
+
+    return chat(llm, prompt, temperature=temperature, max_tokens=max_tokens)
 
 
 def answer_from_sql_results(

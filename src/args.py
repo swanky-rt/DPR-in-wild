@@ -55,13 +55,66 @@ class ArgParser(argparse.ArgumentParser):
         self.add_argument(
             "--inference_clusters_path",
             type=str,
-            help="Path to the inference clusters file (default: <data_dir>/inference_clusters.json)",
+            help=(
+                "Path to the inference clusters file (default depends on --use_passages "
+                "and --passage_type: inference_clusters_tables-only.json, "
+                "inference_clusters_tables-passages-synth.json, or "
+                "inference_clusters_tables-passages-raw.json)."
+            ),
         )
 
         self.add_argument(
             "--table_embeddings_path",
             type=str,
             help="Path to the table embeddings file (default: <data_dir>/table_embeddings.json)",
+        )
+
+        self.add_argument(
+            "--passage_embeddings_path",
+            type=str,
+            help="Path to the passage embeddings file (default: <data_dir>/passage_embeddings.json)",
+        )
+
+        self.add_argument(
+            "--corpus_path",
+            type=str,
+            help="Path to HybridQA_corpus.jsonl (default: <data_dir>/corpus.jsonl)",
+        )
+
+        self.add_argument(
+            "--uid_to_passage_id_path",
+            type=str,
+            help="Path to synth_text uid -> P<id> mapping (default: <data_dir>/dpdisc_uid_to_passage_id.json)",
+        )
+
+        self.add_argument(
+            "--passage_descriptions_path",
+            type=str,
+            help="Path to passage metadata JSON (default: <data_dir>/passage_descriptions.json)",
+        )
+
+        self.add_argument(
+            "--use_passages",
+            action=argparse.BooleanOptionalAction,
+            default=True,
+            help="Include passages in inference clustering and sub-question answering.",
+        )
+
+        self.add_argument(
+            "--passage_type",
+            type=str,
+            default="synth",
+            choices=["synth", "raw"],
+            help=(
+                "Passage source in HybridQA_corpus.jsonl: synth_text (synth) or text (raw)."
+            ),
+        )
+
+        self.add_argument(
+            "--k_relevant_passages",
+            type=int,
+            default=100,
+            help="Top relevant passages in the data lake by embedding similarity for each query.",
         )
 
         self.add_argument(
