@@ -319,7 +319,10 @@ class QueryRunner:
             self.relevant_table_ids,
             relevant_passage_ids=self.relevant_passage_ids if self.args.use_passages else None,
         )
-        initial_candidate_clusters = len(self.candidate_clusters)
+        total_inference_clusters = len(self.inference_clusters)
+        retained_clusters = len(self.candidate_clusters)
+        initial_candidate_clusters = retained_clusters
+        ui.set_cluster_pool_summary(retained_clusters, total_inference_clusters)
         ground_truth = query_record.get("ground_truth")
         compute_metrics = bool(self.args.compute_metrics)
 
@@ -413,6 +416,8 @@ class QueryRunner:
             "answer": report,
             "relevant_table_ids": self.relevant_table_ids,
             "relevant_passage_ids": self.relevant_passage_ids,
+            "total_inference_clusters": total_inference_clusters,
+            "retained_clusters": retained_clusters,
             "iterations": self.iterations,
         }
         if metrics_tracker:

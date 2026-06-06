@@ -27,6 +27,7 @@ class ConsoleUI(Protocol):
     def complete_budget_step(self, step: int) -> None: ...
     def set_budget_step(self, step: int, detail: str = "") -> None: ...
     def set_cluster(self, cluster_id: str, description: str, meta: str = "") -> None: ...
+    def set_cluster_pool_summary(self, retained: int, total: int) -> None: ...
     def set_sub_question(self, sub_question: str) -> None: ...
     def set_sql_result(
         self, sql: str = "", execution: Optional[Dict[str, Any]] = None
@@ -166,6 +167,14 @@ class StandardConsoleUI:
     def set_cluster(self, cluster_id: str, description: str, meta: str = "") -> None:
         pass
 
+    def set_cluster_pool_summary(self, retained: int, total: int) -> None:
+        if self.silent:
+            return
+        self.log(
+            f"Retained {retained}/{total} clusters after relevance filtering "
+            f"for the sub-question loop."
+        )
+
     def set_sub_question(self, sub_question: str) -> None:
         self.log(f"Sub-question:\n  {sub_question.strip()}")
 
@@ -229,6 +238,7 @@ class _ViewState:
     cluster_id: str = ""
     cluster_desc: str = ""
     cluster_meta: str = ""
+    cluster_pool_summary: str = ""
     sub_question: str = ""
     sql_query: str = ""
     sql_output: str = ""
@@ -404,6 +414,7 @@ class RichConsoleUI:
         self._state.cluster_id = ""
         self._state.cluster_desc = ""
         self._state.cluster_meta = ""
+        self._state.cluster_pool_summary = ""
         self._state.sub_question = ""
         self._state.sql_query = ""
         self._state.sql_output = ""
@@ -473,6 +484,14 @@ class RichConsoleUI:
         self._state.cluster_desc = description
         self._state.cluster_meta = meta
         self._state.status = "generating sub-questions"
+        self._refresh()
+
+    def set_cluster_pool_summary(self, retained: int, total: int) -> None:
+        self._state.cluster_pool_summary = (
+            f"{retained}/{total} clusters retained for sub-question loop"
+        )
+        if not self.silent:
+            self.log(self._state.cluster_pool_summary)
         self._refresh()
 
     def set_sub_question(self, sub_question: str) -> None:
@@ -561,6 +580,8 @@ class RichConsoleUI:
             lines.append(
                 f"Step      {s.budget_current}/{s.budget_total}  ·  {s.status or '—'}"
             )
+        if s.cluster_pool_summary:
+            lines.append(f"Clusters  {s.cluster_pool_summary}")
         if s.cluster_id:
             lines.append(f"Cluster   {s.cluster_id}")
             dline = self._wrap_block("Desc", s.cluster_desc)
