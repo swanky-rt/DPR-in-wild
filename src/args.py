@@ -215,7 +215,7 @@ class ArgParser(argparse.ArgumentParser):
         self.add_argument(
             "--llm_model",
             type=str,
-            default="azure/gpt-5-mini",
+            default="gpt-5-mini",
             help=(
                 "LLM model name (e.g. gpt-4o, azure/gpt-5-mini, or vLLM --served-model-name). "
                 "Not read from .env."
