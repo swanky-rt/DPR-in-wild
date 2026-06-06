@@ -195,6 +195,7 @@ def filter_clusters(
     max_tables: int = 30,
     embedding_model: str = "sentence-transformers/all-MiniLM-L6-v2",
     embedding_provider: str = "local",
+    gpu: bool = False,
 ) -> List[dict]:
     """
     Drop noise/small clusters; split oversized ones with KMeans on item text.
@@ -221,7 +222,7 @@ def filter_clusters(
         chunks = [(cid, tables, passages)]
         if len(items) > max_tables:
             if embedder is None:
-                embedder = get_embedding_client(embedding_provider, embedding_model)
+                embedder = get_embedding_client(embedding_provider, embedding_model, gpu=gpu)
             texts = [_item_embed_text(item) for item in items]
             embeds = embedder.encode(
                 texts,
@@ -281,6 +282,7 @@ def build_inference_clusters(
     output_path: str,
     embedding_model: str,
     embedding_provider: str = "local",
+    gpu: bool = False,
     silent: bool = False,
     use_passages: bool = False,
     passage_embeddings_path: Optional[str] = None,
@@ -336,6 +338,7 @@ def build_inference_clusters(
             topic_model=topic_model,
             embedding_model=embedding_model,
             embedding_provider=embedding_provider,
+            gpu=gpu,
             **(filter_kwargs or {}),
         )
         if ui_active:
@@ -368,6 +371,7 @@ def ensure_inference_clusters(args) -> List[dict]:
             args.tables_lake_dir,
             embedding_model=args.embedding_model,
             embedding_provider=args.embedding_provider,
+            gpu=args.gpu,
             silent=args.silent,
         )
         pbar.update(1)
@@ -383,6 +387,7 @@ def ensure_inference_clusters(args) -> List[dict]:
                 passage_type=args.passage_type,
                 embedding_model=args.embedding_model,
                 embedding_provider=args.embedding_provider,
+                gpu=args.gpu,
                 silent=args.silent,
             )
             pbar.update(1)
@@ -400,6 +405,7 @@ def ensure_inference_clusters(args) -> List[dict]:
         output_path=args.inference_clusters_path,
         embedding_model=args.embedding_model,
         embedding_provider=args.embedding_provider,
+        gpu=args.gpu,
         silent=args.silent,
         use_passages=args.use_passages,
         passage_embeddings_path=args.passage_embeddings_path if args.use_passages else None,

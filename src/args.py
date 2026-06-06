@@ -195,6 +195,13 @@ class ArgParser(argparse.ArgumentParser):
         )
 
         self.add_argument(
+            "--gpu",
+            action=argparse.BooleanOptionalAction,
+            default=False,
+            help="Use GPU for local SentenceTransformer embeddings (cuda or mps when available; otherwise CPU).",
+        )
+
+        self.add_argument(
             "--llm_provider",
             type=str,
             default="openai",

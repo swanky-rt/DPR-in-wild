@@ -19,6 +19,22 @@ SUPPORTED_EMBEDDING_PROVIDERS = ("local", "openai", "litellm", "vllm")
 OPENAI_COMPAT_EMBEDDING_PROVIDERS = ("openai", "vllm")
 
 
+def resolve_local_device(gpu: bool) -> str:
+    """Return SentenceTransformer device: cpu by default, or cuda/mps when --gpu is set."""
+    if not gpu:
+        return "cpu"
+    try:
+        import torch
+
+        if torch.cuda.is_available():
+            return "cuda"
+        if hasattr(torch.backends, "mps") and torch.backends.mps.is_available():
+            return "mps"
+    except ImportError:
+        pass
+    return "cpu"
+
+
 def _resolve_embedding_credentials(provider: str) -> Tuple[str, str]:
     """Return (api_key, api_base) for remote embedding providers."""
     if provider == "vllm":
@@ -75,6 +91,7 @@ class EmbeddingClient:
     model: str
     api_key: str = ""
     api_base: str = ""
+    gpu: bool = False
     _openai_client: Optional[OpenAI] = field(default=None, repr=False)
     _local_model: Any = field(default=None, repr=False)
 
@@ -126,7 +143,10 @@ class EmbeddingClient:
         if self._local_model is None:
             from sentence_transformers import SentenceTransformer
 
-            self._local_model = SentenceTransformer(self.model, trust_remote_code=True)
+            device = resolve_local_device(self.gpu)
+            self._local_model = SentenceTransformer(
+                self.model, device=device, trust_remote_code=True
+            )
         embs = self._local_model.encode(
             texts,
             batch_size=batch_size,
@@ -201,7 +221,7 @@ class EmbeddingClient:
 
 
 @functools.lru_cache(maxsize=8)
-def get_embedding_client(provider: str, model: str) -> EmbeddingClient:
+def get_embedding_client(provider: str, model: str, gpu: bool = False) -> EmbeddingClient:
     model = (model or "").strip()
     provider = (provider or "local").strip().lower()
 
@@ -216,7 +236,7 @@ def get_embedding_client(provider: str, model: str) -> EmbeddingClient:
         )
 
     if provider == "local":
-        return EmbeddingClient(provider=provider, model=model)
+        return EmbeddingClient(provider=provider, model=model, gpu=gpu)
 
     api_key, api_base = _resolve_embedding_credentials(provider)
     return EmbeddingClient(

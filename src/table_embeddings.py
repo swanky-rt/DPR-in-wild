@@ -23,6 +23,7 @@ def ensure_table_embeddings(
     tables_lake_dir: str,
     embedding_model: str = "Qwen/Qwen3-Embedding-0.6B",
     embedding_provider: str = "local",
+    gpu: bool = False,
     silent: bool = False,
 ) -> str:
     """
@@ -55,7 +56,7 @@ def ensure_table_embeddings(
         silent=silent,
     )
 
-    embedder = get_embedding_client(embedding_provider, embedding_model)
+    embedder = get_embedding_client(embedding_provider, embedding_model, gpu=gpu)
     embs = embedder.encode(
         docs,
         batch_size=32,

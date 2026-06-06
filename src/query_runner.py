@@ -235,6 +235,7 @@ class QueryRunner:
         self.embedder = get_embedding_client(
             args.embedding_provider,
             args.embedding_model,
+            gpu=args.gpu,
         )
 
         # Per-query state across budget iterations
