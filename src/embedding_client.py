@@ -13,6 +13,7 @@ from src.llm import (
     DEFAULT_VLLM_API_KEY,
     _normalize_openai_api_base,
 )
+from src.tracking import track_api_response
 
 SUPPORTED_EMBEDDING_PROVIDERS = ("local", "openai", "litellm", "vllm")
 OPENAI_COMPAT_EMBEDDING_PROVIDERS = ("openai", "vllm")
@@ -89,6 +90,7 @@ class EmbeddingClient:
         *,
         batch_size: int = 32,
         show_progress_bar: bool = False,
+        feature: str = "embedding",
     ) -> np.ndarray:
         if not texts:
             return np.zeros((0, 0), dtype=np.float64)
@@ -100,17 +102,19 @@ class EmbeddingClient:
                 show_progress_bar=show_progress_bar,
             )
         if self.provider in OPENAI_COMPAT_EMBEDDING_PROVIDERS:
-            return self._encode_openai_compat(texts, batch_size=batch_size)
+            return self._encode_openai_compat(
+                texts, batch_size=batch_size, feature=feature
+            )
         if self.provider == "litellm":
-            return self._encode_litellm(texts, batch_size=batch_size)
+            return self._encode_litellm(texts, batch_size=batch_size, feature=feature)
 
         raise ValueError(
             f"Unknown embedding_provider {self.provider!r}; "
             f"expected one of {SUPPORTED_EMBEDDING_PROVIDERS}"
         )
 
-    def encode_one(self, text: str) -> np.ndarray:
-        return self.encode([text], show_progress_bar=False)[0]
+    def encode_one(self, text: str, *, feature: str = "embedding") -> np.ndarray:
+        return self.encode([text], show_progress_bar=False, feature=feature)[0]
 
     def _encode_local(
         self,
@@ -135,11 +139,19 @@ class EmbeddingClient:
         texts: List[str],
         *,
         batch_size: int,
+        feature: str = "embedding",
     ) -> np.ndarray:
         vectors: List[List[float]] = []
         for start in range(0, len(texts), batch_size):
             chunk = texts[start : start + batch_size]
             resp = self._openai_client.embeddings.create(model=self.model, input=chunk)
+            track_api_response(
+                resp,
+                provider=self.provider,
+                model=self.model,
+                call_type="embedding",
+                feature=feature,
+            )
             rows = _extract_embedding_rows(resp)
             if len(rows) != len(chunk):
                 raise RuntimeError(
@@ -148,7 +160,13 @@ class EmbeddingClient:
             vectors.extend(_row_embedding(row) for row in rows)
         return np.asarray(vectors, dtype=np.float64)
 
-    def _encode_litellm(self, texts: List[str], *, batch_size: int) -> np.ndarray:
+    def _encode_litellm(
+        self,
+        texts: List[str],
+        *,
+        batch_size: int,
+        feature: str = "embedding",
+    ) -> np.ndarray:
         try:
             import litellm
         except ImportError as e:
@@ -165,6 +183,13 @@ class EmbeddingClient:
                 input=chunk,
                 api_key=self.api_key,
                 api_base=self.api_base,
+            )
+            track_api_response(
+                resp,
+                provider=self.provider,
+                model=self.model,
+                call_type="embedding",
+                feature=feature,
             )
             rows = _extract_embedding_rows(resp)
             if len(rows) != len(chunk):

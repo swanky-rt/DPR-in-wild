@@ -9,6 +9,8 @@ from typing import Any, Dict, List, Optional, Tuple
 from dotenv import load_dotenv
 from openai import OpenAI
 
+from src.tracking import track_api_response
+
 load_dotenv()
 
 SUPPORTED_LLM_PROVIDERS = ("openai", "litellm", "vllm")
@@ -69,6 +71,7 @@ class LLMClient:
         *,
         temperature: Optional[float] = 1.0,
         max_tokens: Optional[int] = None,
+        feature: str = "completion",
     ) -> str:
         kwargs: Dict[str, Any] = {}
         if max_tokens:
@@ -82,6 +85,13 @@ class LLMClient:
                 model=self.model,
                 messages=messages,
                 **kwargs,
+            )
+            track_api_response(
+                resp,
+                provider=self.provider,
+                model=self.model,
+                call_type="completion",
+                feature=feature,
             )
             return (resp.choices[0].message.content or "").strip()
 
@@ -99,6 +109,13 @@ class LLMClient:
                 api_key=self.api_key,
                 api_base=self.api_base,
                 **kwargs,
+            )
+            track_api_response(
+                resp,
+                provider=self.provider,
+                model=self.model,
+                call_type="completion",
+                feature=feature,
             )
             return (resp.choices[0].message.content or "").strip()
 
@@ -143,6 +160,7 @@ def chat(
     system_prompt: str = "You are a skilled data analyst.",
     temperature: float = 1.0,
     max_tokens: Optional[int] = None,
+    feature: str = "completion",
 ) -> str:
     messages = [
         {"role": "system", "content": system_prompt},
@@ -152,6 +170,7 @@ def chat(
         messages,
         temperature=temperature,
         max_tokens=max_tokens,
+        feature=feature,
     )
 
 

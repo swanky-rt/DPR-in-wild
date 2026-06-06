@@ -32,7 +32,7 @@ def encode_query(
 ) -> np.ndarray:
     """Embed a single query string."""
     client = embedder or get_embedding_client(embedding_provider, embedding_model)
-    return client.encode_one(query_text)
+    return client.encode_one(query_text, feature="query_embedding")
 
 
 def get_similarity_ranks(

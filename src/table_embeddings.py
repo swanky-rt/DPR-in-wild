@@ -60,6 +60,7 @@ def ensure_table_embeddings(
         docs,
         batch_size=32,
         show_progress_bar=not silent,
+        feature="table_embedding_setup",
     )
     if hasattr(embs, "tolist"):
         embs = embs.tolist()

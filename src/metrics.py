@@ -124,7 +124,9 @@ def compute_diversity(
     if len(texts) < 2:
         return {"mean": None, "max": None}
 
-    embeddings = embedder.encode(texts, show_progress_bar=False)
+    embeddings = embedder.encode(
+        texts, show_progress_bar=False, feature="metrics_diversity_embedding"
+    )
     sims = _cosine_similarity_matrix(embeddings)
     n = sims.shape[0]
     per_item: List[float] = []
@@ -250,6 +252,7 @@ def llm_judge_finding(
         system_prompt="You are a strict research evaluator.",
         temperature=temperature,
         max_tokens=1024,
+        feature="metrics_finding_relevance",
     )
     quality_raw = chat(
         llm,
@@ -264,6 +267,7 @@ def llm_judge_finding(
         system_prompt="You are a strict research evaluator.",
         temperature=temperature,
         max_tokens=1024,
+        feature="metrics_finding_quality",
     )
     try:
         rel = parse_json_from_llm(relevance_raw)
@@ -311,6 +315,7 @@ def llm_judge_final_report(
         system_prompt="You are a strict research evaluator.",
         temperature=temperature,
         max_tokens=1024,
+        feature="metrics_final_relevance",
     )
     quality_raw = chat(
         llm,
@@ -322,6 +327,7 @@ def llm_judge_final_report(
         system_prompt="You are a strict research evaluator.",
         temperature=temperature,
         max_tokens=1024,
+        feature="metrics_final_quality",
     )
     try:
         rel = parse_json_from_llm(relevance_raw)

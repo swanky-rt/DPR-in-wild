@@ -40,6 +40,7 @@ class ConsoleUI(Protocol):
         query_id: str = "",
         n_iterations: int = 0,
         result_path: str = "",
+        usage_summary: str = "",
     ) -> None: ...
     def set_results_summary(
         self,
@@ -47,6 +48,7 @@ class ConsoleUI(Protocol):
         *,
         n_queries: int = 0,
         n_completed: int = 0,
+        usage_summary: str = "",
     ) -> None: ...
     def set_status(self, status: str) -> None: ...
 
@@ -197,12 +199,15 @@ class StandardConsoleUI:
         query_id: str = "",
         n_iterations: int = 0,
         result_path: str = "",
+        usage_summary: str = "",
     ) -> None:
         meta = []
         if query_id:
             meta.append(f"Query: {query_id}")
         if n_iterations:
             meta.append(f"Iterations: {n_iterations}")
+        if usage_summary:
+            meta.append(f"Usage: {usage_summary}")
         if result_path:
             meta.append(f"Saved: {result_path}")
         if meta:
@@ -216,10 +221,13 @@ class StandardConsoleUI:
         *,
         n_queries: int = 0,
         n_completed: int = 0,
+        usage_summary: str = "",
     ) -> None:
         lines = [f"Results file: {results_path}"]
         if n_queries:
             lines.append(f"Queries completed: {n_completed}/{n_queries}")
+        if usage_summary:
+            lines.append(f"Run usage: {usage_summary}")
         self.log("\n" + "\n".join(lines))
 
     def set_status(self, status: str) -> None:
@@ -245,6 +253,7 @@ class _ViewState:
     sql_answer: str = ""
     final_response: str = ""
     final_meta: str = ""
+    usage_summary: str = ""
     results_summary: str = ""
     status: str = ""
     messages: List[str] = field(default_factory=list)
@@ -421,6 +430,7 @@ class RichConsoleUI:
         self._state.sql_answer = ""
         self._state.final_response = ""
         self._state.final_meta = ""
+        self._state.usage_summary = ""
         self._state.status = ""
         self._state.phase = f"Query {query_id}"
         if not self.silent and self._query_task is not None:
@@ -527,6 +537,7 @@ class RichConsoleUI:
         query_id: str = "",
         n_iterations: int = 0,
         result_path: str = "",
+        usage_summary: str = "",
     ) -> None:
         text = (response or "").strip()
         if len(text) > self._MAX_FINAL_RESPONSE:
@@ -537,9 +548,12 @@ class RichConsoleUI:
             meta_parts.append(f"Query: {query_id}")
         if n_iterations:
             meta_parts.append(f"Iterations: {n_iterations}")
+        if usage_summary:
+            meta_parts.append(f"Usage: {usage_summary}")
         if result_path:
             meta_parts.append(f"Saved: {result_path}")
         self._state.final_meta = "  ·  ".join(meta_parts)
+        self._state.usage_summary = usage_summary
         self._state.phase = "Final response"
         self._state.status = "complete"
         self._refresh()
@@ -550,11 +564,16 @@ class RichConsoleUI:
         *,
         n_queries: int = 0,
         n_completed: int = 0,
+        usage_summary: str = "",
     ) -> None:
         lines = [f"File: {results_path}"]
         if n_queries:
             lines.append(f"Queries completed: {n_completed}/{n_queries}")
+        if usage_summary:
+            lines.append(f"Run usage: {usage_summary}")
         self._state.results_summary = "\n".join(lines)
+        if usage_summary:
+            self._state.usage_summary = usage_summary
         self._state.phase = "Done"
         self._refresh()
 
@@ -614,6 +633,8 @@ class RichConsoleUI:
         lines: List[str] = []
         if s.final_meta:
             lines.append(s.final_meta)
+        if s.usage_summary and "Usage:" not in (s.final_meta or ""):
+            lines.append(f"Usage: {s.usage_summary}")
         if s.final_response:
             if lines:
                 lines.append("")

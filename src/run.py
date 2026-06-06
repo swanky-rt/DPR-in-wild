@@ -35,6 +35,7 @@ from src.cli_ui import init_ui
 from src.clustering import ensure_inference_clusters
 from src.queries import resolve_queries
 from src.query_runner import QueryRunner
+from src.tracking import format_usage_line, get_tracker, reset_tracker
 from src.utils import log, resolve_default_paths, save_json, set_seed
 
 
@@ -62,6 +63,7 @@ if __name__ == "__main__":
     print(f"\nArguments saved to {args_file}\n")
 
     ui = init_ui(silent=args.silent, rich_cli=args.rich_cli)
+    reset_tracker()
 
     def run_pipeline() -> None:
         if ui.rich_cli:
@@ -94,14 +96,28 @@ if __name__ == "__main__":
             for q in tqdm(queries, desc="Queries", disable=args.silent):
                 all_results.append(runner.run(q))
 
+        tracker = get_tracker()
+        run_usage = tracker.to_dict()
         results_fpath = os.path.join(log_dir, "results_all.json")
-        save_json(results_fpath, all_results)
+        save_json(
+            results_fpath,
+            {
+                "usage": run_usage,
+                "results": all_results,
+            },
+        )
+        usage_line = format_usage_line(tracker.total)
         ui.set_results_summary(
             results_fpath,
             n_queries=len(queries),
             n_completed=len(all_results),
+            usage_summary=usage_line,
         )
-        log(f"\nDone. Results in {results_fpath}", silent=args.silent)
+        log(
+            f"\nDone. Results in {results_fpath}\n"
+            f"Run usage: {usage_line} ({tracker.total.n_calls} API calls)",
+            silent=args.silent,
+        )
 
     with ui.session():
         run_pipeline()

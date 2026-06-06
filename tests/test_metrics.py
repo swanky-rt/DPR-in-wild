@@ -57,7 +57,7 @@ class TestMetrics(unittest.TestCase):
 
     def test_diversity(self):
         class _FakeEmbedder:
-            def encode(self, texts, show_progress_bar=False):
+            def encode(self, texts, show_progress_bar=False, feature="embedding"):
                 out = []
                 for i, _ in enumerate(texts):
                     v = np.zeros(4, dtype=np.float64)

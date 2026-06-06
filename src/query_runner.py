@@ -38,6 +38,7 @@ from src.subquestions import (
     filter_semantically_duplicate_subquestions,
     generate_subquestions,
 )
+from src.tracking import format_usage_line, get_tracker
 from src.utils import ensure_dir, load_json, log, save_json
 
 
@@ -267,6 +268,9 @@ class QueryRunner:
         rich = ui.rich_cli
 
         ui.begin_query(query_index, query_id, user_query, self.args.budget)
+        tracker = get_tracker()
+        usage_at_query_start = tracker.snapshot()
+        usage_at_step_start = usage_at_query_start
 
         self.answered_subquestions = []
         self.pending_subquestions = {}
@@ -375,6 +379,9 @@ class QueryRunner:
                     metrics_tracker.record_iteration(
                         iteration, step, clusters_excluded_step
                     )
+                usage_now = tracker.snapshot()
+                iteration["usage"] = usage_now.subtract(usage_at_step_start).to_dict()
+                usage_at_step_start = usage_now
                 self.iterations.append(iteration)
                 path = os.path.join(out_dir, f"iteration_{step:03d}.json")
                 save_json(path, iteration)
@@ -384,17 +391,20 @@ class QueryRunner:
                 step_metrics = metrics_tracker.record_empty_step(
                     step, clusters_excluded_step
                 )
+                usage_now = tracker.snapshot()
+                skipped_payload = {
+                    "step": step,
+                    "skipped": True,
+                    "metrics": step_metrics,
+                    "usage": usage_now.subtract(usage_at_step_start).to_dict(),
+                }
+                usage_at_step_start = usage_now
                 path = os.path.join(out_dir, f"iteration_{step:03d}.json")
-                save_json(
-                    path,
-                    {
-                        "step": step,
-                        "skipped": True,
-                        "metrics": step_metrics,
-                    },
-                )
+                save_json(path, skipped_payload)
                 if rich:
                     ui.set_status(f"saved {os.path.basename(path)} (skipped)")
+            else:
+                usage_at_step_start = tracker.snapshot()
             if rich:
                 ui.complete_budget_step(step)
 
@@ -407,6 +417,7 @@ class QueryRunner:
             self.args.temperature,
         )
 
+        query_usage = tracker.snapshot().subtract(usage_at_query_start)
         result_path = os.path.join(out_dir, "result.json")
         result: Dict[str, Any] = {
             "query_id": query_id,
@@ -419,6 +430,7 @@ class QueryRunner:
             "total_inference_clusters": total_inference_clusters,
             "retained_clusters": retained_clusters,
             "iterations": self.iterations,
+            "usage": query_usage.to_dict(),
         }
         if metrics_tracker:
             query_metrics = metrics_tracker.finalize(report, self.iterations)
@@ -430,6 +442,7 @@ class QueryRunner:
             query_id=query_id,
             n_iterations=len(self.iterations),
             result_path=result_path,
+            usage_summary=format_usage_line(query_usage),
         )
         return result
 

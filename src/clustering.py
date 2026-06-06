@@ -227,6 +227,7 @@ def filter_clusters(
                 texts,
                 batch_size=32,
                 show_progress_bar=False,
+                feature="clustering_embedding",
             )
             n_sub = ceil(len(items) / max_tables)
             labels = KMeans(n_clusters=n_sub, random_state=42, n_init="auto").fit_predict(

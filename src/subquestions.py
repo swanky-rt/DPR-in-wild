@@ -90,7 +90,9 @@ Requirements:
 - Cover different analysis angles (counts, comparisons, trends, distributions).
 - Do not repeat the full research question verbatim."""
 
-    raw = chat(llm, prompt, temperature=temperature)
+    raw = chat(
+        llm, prompt, temperature=temperature, feature="subquestion_generation"
+    )
     data = parse_json_from_llm(raw)
     items = data.get("subquestions") or data.get("questions") or []
     out = [str(q).strip() for q in items if str(q).strip()]
@@ -126,7 +128,9 @@ Return ONLY valid JSON:
 
 List only the indices of candidate questions that need to be removed. Make sure to look for semantic equivalence to an already-answered question (same intent, not just similar wording). Return an empty list if none should be removed."""
 
-    raw = chat(llm, prompt, temperature=temperature)
+    raw = chat(
+        llm, prompt, temperature=temperature, feature="subquestion_dedup"
+    )
     data = parse_json_from_llm(raw)
     remove = set(int(i) for i in (data.get("remove_indices") or []))
 

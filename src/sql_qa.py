@@ -53,7 +53,9 @@ Return ONLY valid JSON:
 Set needs_sql to true only if answering the question requires querying the tables via SQL.
 Set needs_sql to false if the passages alone are sufficient."""
 
-    raw = chat(llm, prompt, temperature=temperature, max_tokens=256)
+    raw = chat(
+        llm, prompt, temperature=temperature, max_tokens=256, feature="sql_decide"
+    )
     data = parse_json_from_llm(raw)
     return bool(data.get("needs_sql", True))
 
@@ -85,7 +87,14 @@ Rules:
 - Make sure you sort the results by the most relevant column(s) when appropriate so that the results are easy to understand.
 - Never invent tables or columns that are not present in the provided schema."""
 
-    raw = chat(llm, prompt, system_prompt=system_prompt, temperature=temperature, max_tokens=max_tokens)
+    raw = chat(
+        llm,
+        prompt,
+        system_prompt=system_prompt,
+        temperature=temperature,
+        max_tokens=max_tokens,
+        feature="sql_generate",
+    )
     return extract_sql_from_llm(raw)
 
 
@@ -151,6 +160,7 @@ Rules:
         system_prompt=system_prompt,
         temperature=temperature,
         max_tokens=max_tokens,
+        feature="sql_refine",
     )
     return extract_sql_from_llm(raw)
 
@@ -190,7 +200,13 @@ Passages:
     if sql_block:
         prompt += f"\nSQL results:\n{sql_block}\n"
 
-    return chat(llm, prompt, temperature=temperature, max_tokens=max_tokens)
+    return chat(
+        llm,
+        prompt,
+        temperature=temperature,
+        max_tokens=max_tokens,
+        feature="answer_from_context",
+    )
 
 
 def answer_from_sql_results(
@@ -219,4 +235,10 @@ SQL Query:
 Results ({execution_result.get('row_count', 0)} rows{", showing up to " + str(max_rows) if max_rows else ""}):
 {preview}
 """
-    return chat(llm, prompt, temperature=temperature, max_tokens=max_tokens)
+    return chat(
+        llm,
+        prompt,
+        temperature=temperature,
+        max_tokens=max_tokens,
+        feature="answer_from_sql",
+    )

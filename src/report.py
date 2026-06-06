@@ -36,4 +36,10 @@ Evidence:
 
 Synthesize the evidence into a cohesive report (1-{max_paragraphs} paragraphs). Cite which table/analysis supports each claim. Do not invent facts beyond the evidence. Output ONLY the report. No other text.
 """
-    return chat(llm, prompt, temperature=temperature, max_tokens=4096)
+    return chat(
+        llm,
+        prompt,
+        temperature=temperature,
+        max_tokens=4096,
+        feature="final_report",
+    )
