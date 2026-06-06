@@ -239,7 +239,7 @@ class ArgParser(argparse.ArgumentParser):
         self.add_argument(
             "--compute_metrics",
             action=argparse.BooleanOptionalAction,
-            default=True,
+            default=False,
             help="Compute and store evaluation metrics during the query run.",
         )
 
