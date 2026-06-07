@@ -52,6 +52,13 @@ def is_successful_iteration(execution: Optional[dict]) -> bool:
     return bool(execution.get("ok")) and int(execution.get("row_count", 0) or 0) > 0
 
 
+def is_report_eligible_iteration(iteration: dict) -> bool:
+    """Include successful SQL runs and passage-only answers in the final report."""
+    if iteration.get("needs_sql"):
+        return is_successful_iteration(iteration.get("execution"))
+    return True
+
+
 def compute_table_recall(used_tables: Set[str], gt_tables: Set[str]) -> Optional[float]:
     if not gt_tables:
         return None

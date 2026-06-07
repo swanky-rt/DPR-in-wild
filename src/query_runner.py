@@ -19,7 +19,7 @@ from src.embeddings import (
 )
 from src.embedding_client import get_embedding_client
 from src.llm import get_llm_client
-from src.metrics import MetricsTracker, count_lake_tables
+from src.metrics import MetricsTracker, count_lake_tables, is_report_eligible_iteration
 from src.report import generate_final_report
 from src.sql_db import (
     build_cluster_sqlite,
@@ -411,10 +411,13 @@ class QueryRunner:
 
         if rich:
             ui.set_status("final report")
+        report_iterations = [
+            it for it in self.iterations if is_report_eligible_iteration(it)
+        ]
         report = generate_final_report(
             self.llm,
             user_query,
-            self.iterations,
+            report_iterations,
             self.args.temperature,
         )
 

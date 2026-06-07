@@ -11,6 +11,7 @@ from src.metrics import (
     compute_lake_coverage,
     compute_table_precision,
     compute_table_recall,
+    is_report_eligible_iteration,
     is_successful_iteration,
 )
 from src.sql_db import extract_tables_from_sql
@@ -54,6 +55,37 @@ class TestMetrics(unittest.TestCase):
         self.assertTrue(is_successful_iteration({"ok": True, "row_count": 1}))
         self.assertFalse(is_successful_iteration({"ok": True, "row_count": 0}))
         self.assertFalse(is_successful_iteration({"ok": False, "row_count": 5}))
+
+    def test_is_report_eligible_iteration(self):
+        self.assertTrue(
+            is_report_eligible_iteration(
+                {
+                    "needs_sql": True,
+                    "execution": {"ok": True, "row_count": 3},
+                }
+            )
+        )
+        self.assertFalse(
+            is_report_eligible_iteration(
+                {
+                    "needs_sql": True,
+                    "execution": {"ok": False, "row_count": 0},
+                }
+            )
+        )
+        self.assertFalse(
+            is_report_eligible_iteration(
+                {
+                    "needs_sql": True,
+                    "execution": {"ok": True, "row_count": 0},
+                }
+            )
+        )
+        self.assertTrue(
+            is_report_eligible_iteration(
+                {"needs_sql": False, "answer": "from passages"}
+            )
+        )
 
     def test_diversity(self):
         class _FakeEmbedder:
