@@ -433,6 +433,7 @@ class QueryRunner:
             "relevant_passage_ids": self.relevant_passage_ids,
             "total_inference_clusters": total_inference_clusters,
             "retained_clusters": retained_clusters,
+            "report_iterations": report_iterations,
             "iterations": self.iterations,
             "usage": query_usage.to_dict(),
         }
