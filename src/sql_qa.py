@@ -54,7 +54,7 @@ Set needs_sql to true only if answering the question requires querying the table
 Set needs_sql to false if the passages alone are sufficient."""
 
     raw = chat(
-        llm, prompt, temperature=temperature, max_tokens=256, feature="sql_decide"
+        llm, prompt, temperature=temperature, max_tokens=None, feature="sql_decide"
     )
     data = parse_json_from_llm(raw)
     return bool(data.get("needs_sql", True))
