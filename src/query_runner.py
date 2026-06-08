@@ -2,6 +2,7 @@
 
 import os
 import random
+import time
 from typing import Any, Dict, List, Optional, TypedDict
 from langgraph.graph import END, StateGraph
 
@@ -19,7 +20,7 @@ from src.embeddings import (
 )
 from src.embedding_client import get_embedding_client
 from src.llm import get_llm_client
-from src.metrics import MetricsTracker, count_lake_tables, is_report_eligible_iteration
+from src.metrics import MetricsTracker, count_lake_tables, is_report_eligible_iteration, is_successful_iteration
 from src.report import generate_final_report
 from src.sql_db import (
     build_cluster_sqlite,
@@ -271,6 +272,7 @@ class QueryRunner:
         rich = ui.rich_cli
 
         ui.begin_query(query_index, query_id, user_query, self.args.budget)
+        query_started = time.perf_counter()
         tracker = get_tracker()
         usage_at_query_start = tracker.snapshot()
         usage_at_step_start = usage_at_query_start
@@ -376,7 +378,9 @@ class QueryRunner:
             if not rich and not self.args.silent:
                 step_iter.set_postfix_str(f"step {step}/{self.args.budget}")
             n_failed_before = len(self.failed_clusters)
+            step_started = time.perf_counter()
             iteration = self._run_one_iteration(user_query, step)
+            step_time_taken = round(time.perf_counter() - step_started, 3)
             clusters_excluded_step = len(self.failed_clusters) - n_failed_before
             if iteration:
                 if metrics_tracker:
@@ -385,6 +389,7 @@ class QueryRunner:
                     )
                 usage_now = tracker.snapshot()
                 iteration["usage"] = usage_now.subtract(usage_at_step_start).to_dict()
+                iteration["time_taken"] = step_time_taken
                 usage_at_step_start = usage_now
                 self.iterations.append(iteration)
                 path = os.path.join(out_dir, f"iteration_{step:03d}.json")
@@ -401,6 +406,7 @@ class QueryRunner:
                     "skipped": True,
                     "metrics": step_metrics,
                     "usage": usage_now.subtract(usage_at_step_start).to_dict(),
+                    "time_taken": step_time_taken,
                 }
                 usage_at_step_start = usage_now
                 path = os.path.join(out_dir, f"iteration_{step:03d}.json")
@@ -425,6 +431,7 @@ class QueryRunner:
         )
 
         query_usage = tracker.snapshot().subtract(usage_at_query_start)
+        query_time_taken = round(time.perf_counter() - query_started, 3)
         result_path = os.path.join(out_dir, "result.json")
         result: Dict[str, Any] = {
             "query_id": query_id,
@@ -439,6 +446,7 @@ class QueryRunner:
             "report_iterations": report_iterations,
             "iterations": self.iterations,
             "usage": query_usage.to_dict(),
+            "time_taken": query_time_taken,
         }
         if metrics_tracker:
             query_metrics = metrics_tracker.finalize(report, self.iterations)

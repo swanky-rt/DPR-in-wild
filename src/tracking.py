@@ -1,4 +1,4 @@
-"""Token and cost tracking for OpenAI and LiteLLM API calls."""
+"""Token, cost, and latency tracking for OpenAI and LiteLLM API calls."""
 
 from __future__ import annotations
 
@@ -8,12 +8,13 @@ from typing import Any, Dict, List, Optional
 
 @dataclass
 class UsageSummary:
-    """Aggregated token usage and cost."""
+    """Aggregated token usage, cost, and latency."""
 
     prompt_tokens: int = 0
     completion_tokens: int = 0
     total_tokens: int = 0
     cost_usd: float = 0.0
+    time_taken: float = 0.0
     n_calls: int = 0
 
     def add(
@@ -23,6 +24,7 @@ class UsageSummary:
         completion_tokens: int = 0,
         total_tokens: Optional[int] = None,
         cost_usd: float = 0.0,
+        time_taken: float = 0.0,
         n_calls: int = 1,
     ) -> None:
         self.prompt_tokens += int(prompt_tokens or 0)
@@ -32,6 +34,7 @@ class UsageSummary:
         else:
             self.total_tokens += int(prompt_tokens or 0) + int(completion_tokens or 0)
         self.cost_usd += float(cost_usd or 0.0)
+        self.time_taken += float(time_taken or 0.0)
         self.n_calls += int(n_calls or 0)
 
     def merge(self, other: "UsageSummary") -> None:
@@ -40,6 +43,7 @@ class UsageSummary:
             completion_tokens=other.completion_tokens,
             total_tokens=other.total_tokens,
             cost_usd=other.cost_usd,
+            time_taken=other.time_taken,
             n_calls=other.n_calls,
         )
 
@@ -49,6 +53,7 @@ class UsageSummary:
             completion_tokens=self.completion_tokens - other.completion_tokens,
             total_tokens=self.total_tokens - other.total_tokens,
             cost_usd=round(self.cost_usd - other.cost_usd, 8),
+            time_taken=round(self.time_taken - other.time_taken, 6),
             n_calls=self.n_calls - other.n_calls,
         )
 
@@ -58,6 +63,7 @@ class UsageSummary:
             completion_tokens=self.completion_tokens,
             total_tokens=self.total_tokens,
             cost_usd=self.cost_usd,
+            time_taken=self.time_taken,
             n_calls=self.n_calls,
         )
 
@@ -67,6 +73,7 @@ class UsageSummary:
             "completion_tokens": self.completion_tokens,
             "total_tokens": self.total_tokens,
             "cost_usd": round(self.cost_usd, 6),
+            "time_taken": round(self.time_taken, 3),
             "n_calls": self.n_calls,
         }
 
@@ -83,6 +90,7 @@ class UsageRecord:
     completion_tokens: int
     total_tokens: int
     cost_usd: float
+    time_taken: float
 
     def to_dict(self) -> Dict[str, Any]:
         return {
@@ -94,6 +102,7 @@ class UsageRecord:
             "completion_tokens": self.completion_tokens,
             "total_tokens": self.total_tokens,
             "cost_usd": round(self.cost_usd, 6),
+            "time_taken": round(self.time_taken, 3),
         }
 
 
@@ -120,6 +129,7 @@ class UsageTracker:
         completion_tokens: int,
         total_tokens: Optional[int] = None,
         cost_usd: float = 0.0,
+        time_taken: float = 0.0,
     ) -> UsageRecord:
         feature = feature or "unknown"
         call_type = call_type or "unknown"
@@ -129,6 +139,7 @@ class UsageTracker:
             else int(prompt_tokens or 0) + int(completion_tokens or 0)
         )
         cost = float(cost_usd or 0.0)
+        elapsed = float(time_taken or 0.0)
 
         rec = UsageRecord(
             call_type=call_type,
@@ -139,6 +150,7 @@ class UsageTracker:
             completion_tokens=int(completion_tokens or 0),
             total_tokens=total,
             cost_usd=cost,
+            time_taken=elapsed,
         )
         self.records.append(rec)
 
@@ -147,6 +159,7 @@ class UsageTracker:
             completion_tokens=rec.completion_tokens,
             total_tokens=rec.total_tokens,
             cost_usd=rec.cost_usd,
+            time_taken=rec.time_taken,
         )
 
         feat_summary = self.by_feature.setdefault(feature, UsageSummary())
@@ -155,6 +168,7 @@ class UsageTracker:
             completion_tokens=rec.completion_tokens,
             total_tokens=rec.total_tokens,
             cost_usd=rec.cost_usd,
+            time_taken=rec.time_taken,
         )
 
         type_summary = self.by_call_type.setdefault(call_type, UsageSummary())
@@ -163,6 +177,7 @@ class UsageTracker:
             completion_tokens=rec.completion_tokens,
             total_tokens=rec.total_tokens,
             cost_usd=rec.cost_usd,
+            time_taken=rec.time_taken,
         )
         return rec
 
@@ -275,8 +290,9 @@ def track_api_response(
     model: str,
     call_type: str,
     feature: str = "unknown",
+    time_taken: float = 0.0,
 ) -> UsageRecord:
-    """Record token usage and cost from an OpenAI or LiteLLM API response."""
+    """Record token usage, cost, and latency from an OpenAI or LiteLLM API response."""
     usage = _extract_usage(response)
     cost_usd = _compute_cost_usd(
         response=response,
@@ -294,6 +310,7 @@ def track_api_response(
         completion_tokens=usage["completion_tokens"],
         total_tokens=usage["total_tokens"],
         cost_usd=cost_usd,
+        time_taken=time_taken,
     )
 
 
@@ -301,5 +318,6 @@ def format_usage_line(summary: UsageSummary) -> str:
     return (
         f"{summary.total_tokens:,} tokens "
         f"({summary.prompt_tokens:,} in / {summary.completion_tokens:,} out) "
-        f"· ${summary.cost_usd:.4f}"
+        f"· ${summary.cost_usd:.4f} "
+        f"· {summary.time_taken:.1f}s"
     )

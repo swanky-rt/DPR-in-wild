@@ -2,6 +2,7 @@
 
 import functools
 import os
+import time
 from dataclasses import dataclass, field
 from typing import Any, List, Optional, Tuple
 
@@ -164,6 +165,7 @@ class EmbeddingClient:
         vectors: List[List[float]] = []
         for start in range(0, len(texts), batch_size):
             chunk = texts[start : start + batch_size]
+            started = time.perf_counter()
             resp = self._openai_client.embeddings.create(model=self.model, input=chunk)
             track_api_response(
                 resp,
@@ -171,6 +173,7 @@ class EmbeddingClient:
                 model=self.model,
                 call_type="embedding",
                 feature=feature,
+                time_taken=time.perf_counter() - started,
             )
             rows = _extract_embedding_rows(resp)
             if len(rows) != len(chunk):
@@ -198,6 +201,7 @@ class EmbeddingClient:
         vectors: List[List[float]] = []
         for start in range(0, len(texts), batch_size):
             chunk = texts[start : start + batch_size]
+            started = time.perf_counter()
             resp = litellm.embedding(
                 model=self.model,
                 input=chunk,
@@ -210,6 +214,7 @@ class EmbeddingClient:
                 model=self.model,
                 call_type="embedding",
                 feature=feature,
+                time_taken=time.perf_counter() - started,
             )
             rows = _extract_embedding_rows(resp)
             if len(rows) != len(chunk):

@@ -26,6 +26,7 @@ Orchestration lives in this file; logic is split across sibling modules under sr
 
 import os
 import json
+import time
 from datetime import datetime
 
 from tqdm import tqdm
@@ -66,6 +67,7 @@ if __name__ == "__main__":
     reset_tracker()
 
     def run_pipeline() -> None:
+        run_started = time.perf_counter()
         if ui.rich_cli:
             ui.configure_queries(1)
             ui.set_phase("Setup")
@@ -98,11 +100,13 @@ if __name__ == "__main__":
 
         tracker = get_tracker()
         run_usage = tracker.to_dict()
+        run_time_taken = round(time.perf_counter() - run_started, 3)
         results_fpath = os.path.join(log_dir, "results_all.json")
         save_json(
             results_fpath,
             {
                 "usage": run_usage,
+                "time_taken": run_time_taken,
                 "results": all_results,
             },
         )

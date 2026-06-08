@@ -34,13 +34,28 @@ class _MockResponse:
 
 class TestUsageSummary(unittest.TestCase):
     def test_add_and_subtract(self):
-        a = UsageSummary(prompt_tokens=100, completion_tokens=50, total_tokens=150, cost_usd=0.01, n_calls=2)
-        b = UsageSummary(prompt_tokens=40, completion_tokens=10, total_tokens=50, cost_usd=0.004, n_calls=1)
+        a = UsageSummary(
+            prompt_tokens=100,
+            completion_tokens=50,
+            total_tokens=150,
+            cost_usd=0.01,
+            time_taken=12.5,
+            n_calls=2,
+        )
+        b = UsageSummary(
+            prompt_tokens=40,
+            completion_tokens=10,
+            total_tokens=50,
+            cost_usd=0.004,
+            time_taken=4.2,
+            n_calls=1,
+        )
         delta = a.subtract(b)
         self.assertEqual(delta.prompt_tokens, 60)
         self.assertEqual(delta.completion_tokens, 40)
         self.assertEqual(delta.total_tokens, 100)
         self.assertAlmostEqual(delta.cost_usd, 0.006)
+        self.assertAlmostEqual(delta.time_taken, 8.3)
         self.assertEqual(delta.n_calls, 1)
 
 
@@ -58,6 +73,7 @@ class TestUsageTracker(unittest.TestCase):
             prompt_tokens=100,
             completion_tokens=20,
             cost_usd=0.001,
+            time_taken=1.25,
         )
         tracker.record(
             call_type="embedding",
@@ -67,12 +83,14 @@ class TestUsageTracker(unittest.TestCase):
             prompt_tokens=50,
             completion_tokens=0,
             cost_usd=0.0002,
+            time_taken=0.5,
         )
 
         self.assertEqual(tracker.total.prompt_tokens, 150)
         self.assertEqual(tracker.total.completion_tokens, 20)
         self.assertEqual(tracker.total.total_tokens, 170)
         self.assertAlmostEqual(tracker.total.cost_usd, 0.0012)
+        self.assertAlmostEqual(tracker.total.time_taken, 1.75)
         self.assertEqual(tracker.total.n_calls, 2)
         self.assertEqual(tracker.by_feature["sql_generate"].n_calls, 1)
         self.assertEqual(tracker.by_call_type["embedding"].prompt_tokens, 50)
@@ -109,6 +127,7 @@ class TestUsageTracker(unittest.TestCase):
         self.assertIn("by_feature", payload)
         self.assertIn("by_call_type", payload)
         self.assertIn("test", payload["by_feature"])
+        self.assertIn("time_taken", payload["total"])
 
 
 class TestTrackApiResponse(unittest.TestCase):
@@ -126,10 +145,12 @@ class TestTrackApiResponse(unittest.TestCase):
             model="gpt-4o-mini",
             call_type="completion",
             feature="subquestion_generation",
+            time_taken=2.5,
         )
         self.assertEqual(rec.prompt_tokens, 200)
         self.assertEqual(rec.completion_tokens, 30)
         self.assertEqual(rec.total_tokens, 230)
+        self.assertAlmostEqual(rec.time_taken, 2.5)
         self.assertEqual(get_tracker().total.n_calls, 1)
 
     def test_uses_hidden_response_cost_when_present(self):
@@ -257,6 +278,7 @@ class TestFormatting(unittest.TestCase):
             completion_tokens=250,
             total_tokens=1250,
             cost_usd=0.0345,
+            time_taken=42.7,
             n_calls=3,
         )
         line = format_usage_line(summary)
@@ -264,6 +286,7 @@ class TestFormatting(unittest.TestCase):
         self.assertIn("1,000 in", line)
         self.assertIn("250 out", line)
         self.assertIn("$0.0345", line)
+        self.assertIn("42.7s", line)
 
 
 if __name__ == "__main__":

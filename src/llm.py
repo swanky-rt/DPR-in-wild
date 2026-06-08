@@ -3,6 +3,7 @@
 import json
 import os
 import re
+import time
 from dataclasses import dataclass, field
 from typing import Any, Dict, List, Optional, Tuple
 
@@ -81,6 +82,7 @@ class LLMClient:
             kwargs["temperature"] = temperature
 
         if self.provider in OPENAI_COMPAT_PROVIDERS:
+            started = time.perf_counter()
             resp = self._openai_client.chat.completions.create(
                 model=self.model,
                 messages=messages,
@@ -92,6 +94,7 @@ class LLMClient:
                 model=self.model,
                 call_type="completion",
                 feature=feature,
+                time_taken=time.perf_counter() - started,
             )
             return (resp.choices[0].message.content or "").strip()
 
@@ -103,6 +106,7 @@ class LLMClient:
                     "llm_provider=litellm requires the litellm package. "
                     "Install with: pip install litellm"
                 ) from e
+            started = time.perf_counter()
             resp = litellm.completion(
                 model=self.model,
                 messages=messages,
@@ -116,6 +120,7 @@ class LLMClient:
                 model=self.model,
                 call_type="completion",
                 feature=feature,
+                time_taken=time.perf_counter() - started,
             )
             return (resp.choices[0].message.content or "").strip()
 
