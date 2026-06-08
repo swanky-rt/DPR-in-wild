@@ -41,6 +41,12 @@ def main() -> int:
         help="Skip LLM rubric scoring (retrieval and operational metrics only).",
     )
     parser.add_argument(
+        "--compute_embed_diversity",
+        action=argparse.BooleanOptionalAction,
+        default=False,
+        help="Compute embedding-based finding diversity in operational metrics.",
+    )
+    parser.add_argument(
         "--silent",
         action=argparse.BooleanOptionalAction,
         default=False,
@@ -63,6 +69,7 @@ def main() -> int:
         results_dir,
         research_quality_enabled=not args.no_llm_judge,
         judge_models=args.judge_models,
+        compute_embed_diversity=args.compute_embed_diversity,
         silent=args.silent,
         rich_cli=args.rich_cli,
     )

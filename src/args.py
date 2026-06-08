@@ -267,6 +267,13 @@ class ArgParser(argparse.ArgumentParser):
             help="Skip LLM rubric scoring for research-quality metrics.",
         )
 
+        self.add_argument(
+            "--compute_embed_diversity",
+            action=argparse.BooleanOptionalAction,
+            default=False,
+            help="Compute embedding-based finding diversity in operational metrics.",
+        )
+
         # BERTopic / clustering hyperparameters (tuned on ~100 tables)
         self.add_argument("--umap_n_neighbors", type=int, default=10)
         self.add_argument("--umap_min_dist", type=float, default=0.1)

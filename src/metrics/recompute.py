@@ -124,6 +124,7 @@ def recompute_query_metrics(
     inference_clusters: List[dict],
     research_quality_enabled: bool = True,
     judge_models: Optional[str] = None,
+    compute_embed_diversity: Optional[bool] = None,
     reporter: Optional[Any] = None,
 ) -> Dict[str, Any]:
     result_path = os.path.join(query_dir, "result.json")
@@ -147,11 +148,18 @@ def recompute_query_metrics(
             passage_type=getattr(args, "passage_type", "synth"),
         )
 
-    embedder = get_embedding_client(
-        provider=args.embedding_provider,
-        model=args.embedding_model,
-        gpu=args.gpu,
+    embed_diversity = (
+        compute_embed_diversity
+        if compute_embed_diversity is not None
+        else bool(getattr(args, "compute_embed_diversity", False))
     )
+    embedder = None
+    if embed_diversity:
+        embedder = get_embedding_client(
+            provider=args.embedding_provider,
+            model=args.embedding_model,
+            gpu=args.gpu,
+        )
     judge_llms = []
     if research_quality_enabled:
         models = judge_models if judge_models is not None else getattr(args, "judge_models", "gpt-5-mini")
@@ -167,6 +175,7 @@ def recompute_query_metrics(
         initial_candidate_clusters=int(result.get("retained_clusters") or 0),
         k_relevant_tables=int(getattr(args, "k_relevant_tables", 0) or 0),
         embedder=embedder,
+        compute_embed_diversity=embed_diversity,
         gt_passages=gt_passages,
         relevant_passage_ids=result.get("relevant_passage_ids") or [],
         k_relevant_passages=int(getattr(args, "k_relevant_passages", 0) or 0),
@@ -205,6 +214,7 @@ def recompute_results_dir(
     *,
     research_quality_enabled: bool = True,
     judge_models: Optional[str] = None,
+    compute_embed_diversity: Optional[bool] = None,
     args_override: Optional[Namespace] = None,
     silent: bool = False,
     rich_cli: bool = True,
@@ -232,6 +242,7 @@ def recompute_results_dir(
                 inference_clusters=inference_clusters,
                 research_quality_enabled=research_quality_enabled,
                 judge_models=judge_models,
+                compute_embed_diversity=compute_embed_diversity,
                 reporter=reporter,
             )
         outputs.append(

@@ -48,7 +48,8 @@ class MetricsTracker:
         inference_clusters: List[dict],
         initial_candidate_clusters: int,
         k_relevant_tables: int,
-        embedder: EmbeddingClient,
+        embedder: Optional[EmbeddingClient] = None,
+        compute_embed_diversity: bool = False,
         gt_passages: Optional[List[str]] = None,
         relevant_passage_ids: Optional[List[str]] = None,
         k_relevant_passages: int = 0,
@@ -72,7 +73,9 @@ class MetricsTracker:
         self.k_relevant_tables = k_relevant_tables
         self.k_relevant_passages = k_relevant_passages
         self.use_passages = use_passages
-        self.embedder = embedder
+        self.compute_embed_diversity = compute_embed_diversity
+        if compute_embed_diversity and embedder is None:
+            raise ValueError("embedder is required when compute_embed_diversity is enabled")
         self.judge_llms = list(judge_llms or [])
         self.judge_temperature = judge_temperature
         self.research_quality_enabled = research_quality_enabled and bool(self.judge_llms)
@@ -87,7 +90,9 @@ class MetricsTracker:
         self.sql_successes = 0
         self.clusters_excluded_cumulative = 0
         self.per_step_history: List[Dict[str, Any]] = []
-        self.diversity_tracker = DiversityTracker(embedder)
+        self.diversity_tracker = (
+            DiversityTracker(embedder) if compute_embed_diversity else None
+        )
         self._usage_start = capture_metrics_usage_start()
 
         self.retrieval = build_retrieval_summary(
@@ -100,6 +105,11 @@ class MetricsTracker:
             k_relevant_passages=k_relevant_passages,
             use_passages=use_passages,
         )
+
+    def _diversity_snapshot(self) -> Dict[str, Optional[float]]:
+        if self.diversity_tracker is None:
+            return {"mean": None, "max": None}
+        return self.diversity_tracker.snapshot()
 
     def _record_step(
         self,
@@ -134,8 +144,8 @@ class MetricsTracker:
             clusters_excluded_cumulative=self.clusters_excluded_cumulative,
             initial_candidate_clusters=self.initial_candidate_clusters,
             lake_coverage=lake_cov,
-            diversity=self.diversity_tracker.snapshot(),
-            n_findings=self.diversity_tracker.n_findings,
+            diversity=self._diversity_snapshot(),
+            n_findings=len(self.findings),
         )
         research_quality_step = build_research_quality_step(
             is_finding=is_finding,
@@ -217,9 +227,14 @@ class MetricsTracker:
                     temperature=self.judge_temperature,
                     on_detail=self.reporter.step_detail,
                 )
-            self.reporter.step_detail("diversity embedding")
             self.findings.append(finding)
-            self.diversity_tracker.add_finding(finding["sub_question"], finding["answer"])
+            if self.compute_embed_diversity:
+                self.reporter.step_detail("diversity embedding")
+                assert self.diversity_tracker is not None
+                self.diversity_tracker.add_finding(
+                    finding["sub_question"],
+                    finding["answer"],
+                )
 
         return self._record_step(
             step=step,
@@ -249,8 +264,8 @@ class MetricsTracker:
             sql_successes=self.sql_successes,
             clusters_excluded_cumulative=self.clusters_excluded_cumulative,
             initial_candidate_clusters=self.initial_candidate_clusters,
-            diversity=self.diversity_tracker.snapshot(),
-            n_findings=self.diversity_tracker.n_findings,
+            diversity=self._diversity_snapshot(),
+            n_findings=len(self.findings),
         )
         research_quality_summary = build_research_quality_summary(
             finding_scores=self.finding_scores,
