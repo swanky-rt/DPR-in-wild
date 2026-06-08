@@ -51,6 +51,16 @@ class ConsoleUI(Protocol):
         usage_summary: str = "",
     ) -> None: ...
     def set_status(self, status: str) -> None: ...
+    def begin_metrics(self, total: int) -> None: ...
+    def set_metrics_panel(
+        self,
+        *,
+        step: int,
+        total: int,
+        activity: str = "",
+        log: Optional[List[str]] = None,
+    ) -> None: ...
+    def finish_metrics(self, summary: Optional[Dict[str, object]] = None) -> None: ...
 
 
 def init_ui(*, silent: bool = False, rich_cli: bool = False) -> ConsoleUI:
@@ -233,6 +243,22 @@ class StandardConsoleUI:
     def set_status(self, status: str) -> None:
         pass
 
+    def begin_metrics(self, total: int) -> None:
+        del total
+
+    def set_metrics_panel(
+        self,
+        *,
+        step: int,
+        total: int,
+        activity: str = "",
+        log: Optional[List[str]] = None,
+    ) -> None:
+        del step, total, activity, log
+
+    def finish_metrics(self, summary: Optional[Dict[str, object]] = None) -> None:
+        del summary
+
 
 @dataclass
 class _ViewState:
@@ -256,6 +282,11 @@ class _ViewState:
     usage_summary: str = ""
     results_summary: str = ""
     status: str = ""
+    metrics_active: bool = False
+    metrics_step: int = 0
+    metrics_total: int = 0
+    metrics_activity: str = ""
+    metrics_log: List[str] = field(default_factory=list)
     messages: List[str] = field(default_factory=list)
 
 
@@ -586,6 +617,46 @@ class RichConsoleUI:
             )
         self._refresh()
 
+    def begin_metrics(self, total: int) -> None:
+        self._state.metrics_active = True
+        self._state.metrics_step = 0
+        self._state.metrics_total = max(total, 0)
+        self._state.metrics_activity = "starting"
+        self._state.metrics_log = []
+        self._refresh()
+
+    def set_metrics_panel(
+        self,
+        *,
+        step: int,
+        total: int,
+        activity: str = "",
+        log: Optional[List[str]] = None,
+    ) -> None:
+        self._state.metrics_active = True
+        self._state.metrics_step = step
+        self._state.metrics_total = max(total, 0)
+        self._state.metrics_activity = activity
+        if log is not None:
+            self._state.metrics_log = list(log)
+        self._state.status = activity or self._state.status
+        if not self.silent and self._budget_task is not None:
+            self._progress.update(
+                self._budget_task,
+                detail=self._truncate(activity or "metrics", 36),
+            )
+        self._refresh()
+
+    def finish_metrics(self, summary: Optional[Dict[str, object]] = None) -> None:
+        if summary:
+            self.log(
+                f"Metrics: report_score={summary.get('report_score')}, "
+                f"findings={summary.get('n_findings_scored')}"
+            )
+        self._state.metrics_active = False
+        self._state.status = "metrics complete"
+        self._refresh()
+
     def _render_iteration_panel(self):
         s = self._state
         lines: List[str] = []
@@ -623,6 +694,24 @@ class RichConsoleUI:
             body,
             title="Current iteration",
             border_style="cyan",
+            padding=(0, 1),
+        )
+
+    def _render_metrics_panel(self):
+        s = self._state
+        if not s.metrics_active:
+            return None
+        lines = [
+            f"Step      {s.metrics_step}/{s.metrics_total}",
+            f"Activity  {s.metrics_activity or '—'}",
+        ]
+        if s.metrics_log:
+            lines.extend(["", "Recent"])
+            lines.extend(f"  • {entry}" for entry in s.metrics_log)
+        return self._rich_panel(
+            "\n".join(lines),
+            title="Metrics activity",
+            border_style="magenta",
             padding=(0, 1),
         )
 
@@ -665,6 +754,9 @@ class RichConsoleUI:
             self._rich_rule(style="dim"),
             self._render_iteration_panel(),
         ]
+        metrics_panel = self._render_metrics_panel()
+        if metrics_panel is not None:
+            parts.extend([self._rich_rule(style="dim"), metrics_panel])
         final_panel = self._render_final_panel()
         if final_panel is not None:
             parts.extend([self._rich_rule(style="dim"), final_panel])
