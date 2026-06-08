@@ -376,7 +376,7 @@ class QueryRunner:
                 k_relevant_passages=self.args.k_relevant_passages,
                 use_passages=self.args.use_passages,
                 llm=self.llm,
-                temperature=0.0,
+                temperature=1.0,
                 llm_judge_enabled=not self.args.no_llm_judge,
             )
 

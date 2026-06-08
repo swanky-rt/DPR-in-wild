@@ -402,7 +402,7 @@ def llm_judge_finding(
     answer: str,
     sql: str,
     execution: dict,
-    temperature: float = 0.0,
+    temperature: float = 1.0,
 ) -> Dict[str, Any]:
     row_count = int(execution.get("row_count", 0) or 0)
     relevance_raw = chat(
@@ -462,7 +462,7 @@ def llm_judge_final_report(
     user_query: str,
     report: str,
     iterations: List[dict],
-    temperature: float = 0.0,
+    temperature: float = 1.0,
 ) -> Dict[str, Any]:
     evidence_blocks = []
     for i, it in enumerate(iterations, start=1):
@@ -535,7 +535,7 @@ class MetricsTracker:
         k_relevant_passages: int = 0,
         use_passages: bool = False,
         llm: Optional[LLMClient] = None,
-        temperature: float = 0.0,
+        temperature: float = 1.0,
         llm_judge_enabled: bool = True,
     ) -> None:
         self.user_query = user_query
