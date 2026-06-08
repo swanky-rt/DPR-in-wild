@@ -169,7 +169,10 @@ Judge models are separate from `--llm_model` (the agent). Diversity embeddings r
 ```bash
 python scripts/compute_metrics.py --results_dir results/<timestamp>
 python scripts/compute_metrics.py --results_dir results/<timestamp> --no_llm_judge
+python scripts/compute_metrics.py --results_dir results/<timestamp> --no-rich-cli  # tqdm fallback
 ```
+
+During inline runs with `--compute_metrics`, progress updates the Rich dashboard status line (no second progress bar). Offline recomputation uses a standalone Rich progress bar by default.
 
 Reads `args.json` from the run directory for paths, budget, and embedding settings.
 

@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from typing import Any, Dict, List, Optional
+from typing import Any, Callable, Dict, List, Optional
 
 import numpy as np
 
@@ -261,6 +261,7 @@ def judge_finding_rubric(
     iteration: dict,
     prior_findings: List[Dict[str, str]],
     temperature: float = 1.0,
+    on_detail: Optional[Callable[[str], None]] = None,
 ) -> Dict[str, Any]:
     """Score one finding with one or more judge LLMs."""
     if not judge_llms:
@@ -274,6 +275,8 @@ def judge_finding_rubric(
     component_values: Dict[str, List[float]] = {k: [] for k in RUBRIC_COMPONENTS}
 
     for llm in judge_llms:
+        if on_detail:
+            on_detail(f"judge {llm.provider}:{llm.model}")
         judge_result = _judge_finding_with_llm(
             llm,
             user_query=user_query,

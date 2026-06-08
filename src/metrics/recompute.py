@@ -14,6 +14,7 @@ from src.metrics.common import (
     load_uid_to_passage_id_mapping,
     load_uid_to_table_id_mapping,
 )
+from src.metrics.progress import metrics_reporter
 from src.metrics.research_quality import build_judge_clients
 from src.metrics.tracker import MetricsTracker
 from src.tracking import reset_tracker
@@ -122,6 +123,7 @@ def recompute_query_metrics(
     inference_clusters: List[dict],
     research_quality_enabled: bool = True,
     judge_models: Optional[str] = None,
+    reporter: Optional[Any] = None,
 ) -> Dict[str, Any]:
     result_path = os.path.join(query_dir, "result.json")
     result = load_json(result_path)
@@ -171,6 +173,7 @@ def recompute_query_metrics(
         judge_llms=judge_llms,
         judge_temperature=float(getattr(args, "judge_temperature", 1.0) or 1.0),
         research_quality_enabled=research_quality_enabled,
+        reporter=reporter,
     )
 
     for step, iteration, clusters_excluded_step in _load_budget_steps(query_dir, budget):
@@ -194,6 +197,8 @@ def recompute_results_dir(
     research_quality_enabled: bool = True,
     judge_models: Optional[str] = None,
     args_override: Optional[Namespace] = None,
+    silent: bool = False,
+    rich_cli: bool = True,
 ) -> List[Dict[str, Any]]:
     args = args_override or _load_run_args(results_dir)
     if args_override is not None:
@@ -201,13 +206,24 @@ def recompute_results_dir(
     inference_clusters = load_json(args.inference_clusters_path)
     outputs: List[Dict[str, Any]] = []
     for query_dir in discover_query_dirs(results_dir):
-        metrics = recompute_query_metrics(
-            query_dir,
-            args,
-            inference_clusters=inference_clusters,
-            research_quality_enabled=research_quality_enabled,
-            judge_models=judge_models,
-        )
+        result_path = os.path.join(query_dir, "result.json")
+        result = load_json(result_path)
+        budget = int(getattr(args, "budget", 0) or 0) or len(result.get("iterations") or [])
+        with metrics_reporter(
+            budget,
+            mode="bar",
+            silent=silent,
+            rich_cli=rich_cli,
+            desc=f"Metrics {os.path.basename(query_dir)}",
+        ) as reporter:
+            metrics = recompute_query_metrics(
+                query_dir,
+                args,
+                inference_clusters=inference_clusters,
+                research_quality_enabled=research_quality_enabled,
+                judge_models=judge_models,
+                reporter=reporter,
+            )
         outputs.append(
             {
                 "query_dir": query_dir,

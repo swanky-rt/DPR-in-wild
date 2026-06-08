@@ -39,6 +39,18 @@ def main() -> int:
         default=False,
         help="Skip LLM rubric scoring (retrieval and operational metrics only).",
     )
+    parser.add_argument(
+        "--silent",
+        action=argparse.BooleanOptionalAction,
+        default=False,
+        help="Suppress progress output.",
+    )
+    parser.add_argument(
+        "--rich_cli",
+        action=argparse.BooleanOptionalAction,
+        default=True,
+        help="Use Rich progress bar for offline metrics (default on).",
+    )
     args = parser.parse_args()
 
     results_dir = os.path.abspath(args.results_dir)
@@ -50,6 +62,8 @@ def main() -> int:
         results_dir,
         research_quality_enabled=not args.no_llm_judge,
         judge_models=args.judge_models,
+        silent=args.silent,
+        rich_cli=args.rich_cli,
     )
     if not outputs:
         print(f"No query directories with result.json found under {results_dir}", file=sys.stderr)

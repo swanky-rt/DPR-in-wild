@@ -18,6 +18,7 @@ from src.embeddings import (
     top_k_ids_from_ranks,
     top_k_table_ids_from_ranks,
 )
+from src.metrics.progress import make_metrics_reporter
 from src.embedding_client import get_embedding_client
 from src.llm import get_llm_client
 from src.metrics import (
@@ -387,6 +388,12 @@ class QueryRunner:
                 ),
                 judge_temperature=1.0,
                 research_quality_enabled=not self.args.no_llm_judge,
+                reporter=make_metrics_reporter(
+                    self.args.budget,
+                    mode="auto",
+                    silent=self.args.silent,
+                    rich_cli=rich,
+                ),
             )
 
         if not self.candidate_clusters:

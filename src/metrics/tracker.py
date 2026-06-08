@@ -29,6 +29,7 @@ from src.metrics.retrieval import (
     build_retrieval_summary,
     compute_lake_coverage,
 )
+from src.metrics.progress import MetricsReporter, NullMetricsReporter
 from src.metrics.usage import capture_metrics_usage_start, summarize_metrics_usage
 from src.sql_db import extract_tables_from_sql
 
@@ -55,6 +56,7 @@ class MetricsTracker:
         judge_llms: Optional[List[LLMClient]] = None,
         judge_temperature: float = 1.0,
         research_quality_enabled: bool = True,
+        reporter: Optional[MetricsReporter] = None,
     ) -> None:
         from src.metrics.common import normalize_table_ids
 
@@ -74,6 +76,7 @@ class MetricsTracker:
         self.judge_llms = list(judge_llms or [])
         self.judge_temperature = judge_temperature
         self.research_quality_enabled = research_quality_enabled and bool(self.judge_llms)
+        self.reporter = reporter or NullMetricsReporter()
 
         self.tables_used_cumulative: Set[str] = set()
         self.passages_cited_cumulative: Set[str] = set()
@@ -150,10 +153,12 @@ class MetricsTracker:
         if iteration is not None:
             iteration["metrics"] = step_metrics
         self.per_step_history.append(step_metrics)
+        self.reporter.step_done(step)
         return step_metrics
 
     def record_empty_step(self, step: int, clusters_excluded_step: int) -> Dict[str, Any]:
         """Record metrics when a budget step produces no iteration."""
+        self.reporter.step_start(step, self.budget, "skipped step")
         self.steps_completed = step
         self.clusters_excluded_cumulative += clusters_excluded_step
         return self._record_step(
@@ -174,6 +179,7 @@ class MetricsTracker:
         clusters_excluded_step: int,
     ) -> Dict[str, Any]:
         """Annotate an iteration with metrics; update cumulative state."""
+        self.reporter.step_start(step, self.budget, "recording")
         self.steps_completed = step
         self.steps_with_iteration += 1
         self.clusters_excluded_cumulative += clusters_excluded_step
@@ -202,13 +208,16 @@ class MetricsTracker:
                 "answer": answer,
             }
             if self.research_quality_enabled:
+                self.reporter.step_detail("LLM rubric")
                 rubric = judge_finding_rubric(
                     self.judge_llms,
                     user_query=self.user_query,
                     iteration=iteration,
                     prior_findings=self.findings,
                     temperature=self.judge_temperature,
+                    on_detail=self.reporter.step_detail,
                 )
+            self.reporter.step_detail("diversity embedding")
             self.findings.append(finding)
             self.diversity_tracker.add_finding(finding["sub_question"], finding["answer"])
 
@@ -247,6 +256,7 @@ class MetricsTracker:
             finding_scores=self.finding_scores,
             budget=self.budget,
         )
+        self.reporter.finish(research_quality_summary)
 
         return {
             "retrieval": {
