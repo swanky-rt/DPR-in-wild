@@ -1,11 +1,30 @@
 """Tests for evaluation metrics."""
 
 import unittest
+from unittest.mock import patch
 
 import numpy as np
 
-from src.metrics import (
-    compute_diversity,
+from src.metrics.common import (
+    extract_gt_passage_ids,
+    extract_gt_table_ids,
+    extract_passages_from_answer,
+    is_finding_iteration,
+    is_report_eligible_iteration,
+    is_successful_iteration,
+    map_gt_passage_id,
+    map_gt_table_id,
+    snap_binary_score,
+    snap_ordinal_score,
+)
+from src.metrics.operational import compute_diversity
+from src.metrics.research_quality import (
+    build_research_quality_summary,
+    compute_finding_score,
+    judge_finding_rubric,
+    parse_judge_model_specs,
+)
+from src.metrics.retrieval import (
     compute_gt_in_top_k,
     compute_gt_reachable,
     compute_lake_coverage,
@@ -15,13 +34,6 @@ from src.metrics import (
     compute_passage_recall,
     compute_table_precision,
     compute_table_recall,
-    extract_gt_passage_ids,
-    extract_gt_table_ids,
-    extract_passages_from_answer,
-    map_gt_passage_id,
-    map_gt_table_id,
-    is_report_eligible_iteration,
-    is_successful_iteration,
 )
 from src.sql_db import extract_tables_from_sql
 
@@ -170,6 +182,147 @@ class TestMetrics(unittest.TestCase):
                 {"needs_sql": False, "answer": "from passages"}
             )
         )
+
+    def test_is_finding_iteration(self):
+        self.assertFalse(
+            is_finding_iteration(
+                {
+                    "needs_sql": True,
+                    "execution": {"ok": False, "row_count": 0},
+                    "answer": "failed",
+                }
+            )
+        )
+        self.assertTrue(
+            is_finding_iteration(
+                {
+                    "needs_sql": False,
+                    "answer": "from passages",
+                }
+            )
+        )
+        self.assertFalse(
+            is_finding_iteration(
+                {
+                    "needs_sql": False,
+                    "answer": "   ",
+                }
+            )
+        )
+
+    def test_snap_scores(self):
+        self.assertEqual(snap_binary_score("yes"), 1.0)
+        self.assertEqual(snap_binary_score("no"), 0.0)
+        self.assertEqual(snap_ordinal_score("partial"), 0.5)
+        self.assertEqual(snap_ordinal_score("full"), 1.0)
+        self.assertEqual(snap_ordinal_score(0.24), 0.25)
+
+    def test_compute_finding_score(self):
+        score = compute_finding_score(
+            {
+                "grounded": 1.0,
+                "relevance": 0.75,
+                "distinctness": 0.5,
+                "report_usefulness": 1.0,
+            }
+        )
+        self.assertEqual(score, 0.375)
+
+    def test_report_score_aggregation(self):
+        summary = build_research_quality_summary(
+            finding_scores=[0.0, 0.5, 0.0, 1.0],
+            budget=4,
+        )
+        self.assertEqual(summary["finding_scores_sum"], 1.5)
+        self.assertEqual(summary["report_score"], 0.375)
+        self.assertEqual(summary["n_findings_scored"], 2)
+
+    def test_summarize_metrics_usage(self):
+        from src.metrics.usage import capture_metrics_usage_start, summarize_metrics_usage
+        from src.tracking import get_tracker, reset_tracker
+
+        reset_tracker()
+        start = capture_metrics_usage_start()
+        get_tracker().record(
+            call_type="completion",
+            feature="metrics_finding_rubric",
+            provider="openai",
+            model="gpt-5-mini",
+            prompt_tokens=100,
+            completion_tokens=20,
+            cost_usd=0.001,
+            time_taken=0.5,
+        )
+        usage = summarize_metrics_usage(start)
+        self.assertEqual(usage["total"]["total_tokens"], 120)
+        self.assertEqual(usage["total"]["n_calls"], 1)
+        self.assertIn("metrics_finding_rubric", usage["by_feature"])
+
+    def test_parse_judge_model_specs(self):
+        self.assertEqual(
+            parse_judge_model_specs("gpt-5-mini"),
+            [("openai", "gpt-5-mini")],
+        )
+        self.assertEqual(
+            parse_judge_model_specs("gpt-5-mini, gpt-4o"),
+            [("openai", "gpt-5-mini"), ("openai", "gpt-4o")],
+        )
+
+    def test_parse_judge_model_specs_mixed_providers(self):
+        specs = parse_judge_model_specs(
+            "openai:gpt-5-mini,litellm:azure/gpt-4o,gpt-4o",
+            default_provider="openai",
+        )
+        self.assertEqual(
+            specs,
+            [
+                ("openai", "gpt-5-mini"),
+                ("litellm", "azure/gpt-4o"),
+                ("openai", "gpt-4o"),
+            ],
+        )
+
+    def test_judge_finding_rubric_multi_judge(self):
+        class _FakeLLM:
+            def __init__(self, model: str):
+                self.provider = "openai"
+                self.model = model
+
+        fake_response = """
+        {
+          "grounded_reasoning": "Supported by SQL.",
+          "grounded": "yes",
+          "relevance_reasoning": "Mostly relevant.",
+          "relevance": "substantial",
+          "distinctness_reasoning": "Some overlap.",
+          "distinctness": "partial",
+          "report_usefulness_reasoning": "Useful insight.",
+          "report_usefulness": "full"
+        }
+        """
+
+        with patch("src.metrics.research_quality.chat", return_value=fake_response):
+            result = judge_finding_rubric(
+                [_FakeLLM("judge-a"), _FakeLLM("judge-b")],
+                user_query="test query",
+                iteration={
+                    "sub_question": "sq",
+                    "answer": "ans",
+                    "needs_sql": True,
+                    "sql": "SELECT 1",
+                    "execution": {"row_count": 1, "rows": [{"x": 1}]},
+                    "tables_used": ["T1"],
+                    "selected_cluster": {"passage_ids": [["P1", "title"]]},
+                },
+                prior_findings=[],
+                temperature=1.0,
+            )
+
+        self.assertEqual(len(result["judges"]), 2)
+        self.assertEqual(result["components"]["grounded"]["mean"], 1.0)
+        self.assertEqual(result["components"]["relevance"]["mean"], 0.75)
+        self.assertEqual(result["components"]["relevance"]["variance"], 0.0)
+        self.assertEqual(result["finding_score"], 0.375)
 
     def test_diversity(self):
         class _FakeEmbedder:

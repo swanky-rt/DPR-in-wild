@@ -1,0 +1,217 @@
+"""Recompute evaluation metrics from saved run artifacts."""
+
+from __future__ import annotations
+
+import os
+from argparse import Namespace
+from typing import Any, Dict, List, Optional, Tuple
+
+from src.embedding_client import get_embedding_client
+from src.metrics.common import (
+    count_lake_tables,
+    extract_gt_passage_ids,
+    extract_gt_table_ids,
+    load_uid_to_passage_id_mapping,
+    load_uid_to_table_id_mapping,
+)
+from src.metrics.research_quality import build_judge_clients
+from src.metrics.tracker import MetricsTracker
+from src.tracking import reset_tracker
+from src.utils import load_json, resolve_default_paths, save_json
+
+
+def _find_project_root(start_dir: str) -> str:
+    cur = os.path.abspath(start_dir)
+    while True:
+        if os.path.isdir(os.path.join(cur, "data")):
+            return cur
+        parent = os.path.dirname(cur)
+        if parent == cur:
+            return os.getcwd()
+        cur = parent
+
+
+def _resolve_path(path: Optional[str], project_root: str) -> Optional[str]:
+    if not path:
+        return path
+    if os.path.isabs(path):
+        return path
+    return os.path.join(project_root, path)
+
+
+def _prepare_run_args(results_dir: str, args: Namespace) -> Namespace:
+    """Resolve relative paths from args.json against the project root."""
+    run_dir = results_dir if os.path.isfile(os.path.join(results_dir, "args.json")) else os.path.dirname(
+        os.path.abspath(results_dir)
+    )
+    project_root = _find_project_root(run_dir)
+    for attr in (
+        "data_dir",
+        "inference_clusters_path",
+        "table_embeddings_path",
+        "passage_embeddings_path",
+        "corpus_path",
+        "uid_to_passage_id_path",
+        "uid_to_table_id_path",
+        "passage_descriptions_path",
+        "tables_lake_dir",
+    ):
+        value = getattr(args, attr, None)
+        if value:
+            setattr(args, attr, _resolve_path(value, project_root))
+    resolve_default_paths(args)
+    return args
+
+
+def _load_run_args(results_dir: str) -> Namespace:
+    args_path = os.path.join(results_dir, "args.json")
+    if not os.path.isfile(args_path):
+        parent = os.path.dirname(os.path.abspath(results_dir))
+        args_path = os.path.join(parent, "args.json")
+    if not os.path.isfile(args_path):
+        raise FileNotFoundError(
+            f"Missing args.json near {results_dir!r}; cannot infer run configuration."
+        )
+    raw = load_json(args_path)
+    args = Namespace(**raw)
+    return _prepare_run_args(os.path.dirname(args_path), args)
+
+
+def discover_query_dirs(results_dir: str) -> List[str]:
+    """Return query output directories that contain a result.json file."""
+    result_path = os.path.join(results_dir, "result.json")
+    if os.path.isfile(result_path):
+        return [results_dir]
+
+    query_dirs: List[str] = []
+    for name in sorted(os.listdir(results_dir)):
+        path = os.path.join(results_dir, name)
+        if os.path.isdir(path) and os.path.isfile(os.path.join(path, "result.json")):
+            query_dirs.append(path)
+    return query_dirs
+
+
+def _clusters_excluded_step(iteration_payload: Optional[dict]) -> int:
+    if not iteration_payload:
+        return 0
+    excluded = iteration_payload.get("excluded_clusters")
+    if isinstance(excluded, list):
+        return len(excluded)
+    return 0
+
+
+def _load_budget_steps(query_dir: str, budget: int) -> List[Tuple[int, Optional[dict], int]]:
+    steps: List[Tuple[int, Optional[dict], int]] = []
+    for step in range(1, budget + 1):
+        path = os.path.join(query_dir, f"iteration_{step:03d}.json")
+        if not os.path.isfile(path):
+            steps.append((step, None, 0))
+            continue
+        payload = load_json(path)
+        if payload.get("skipped"):
+            steps.append((step, None, _clusters_excluded_step(payload)))
+        else:
+            steps.append((step, payload, _clusters_excluded_step(payload)))
+    return steps
+
+
+def recompute_query_metrics(
+    query_dir: str,
+    args: Namespace,
+    *,
+    inference_clusters: List[dict],
+    research_quality_enabled: bool = True,
+    judge_models: Optional[str] = None,
+) -> Dict[str, Any]:
+    result_path = os.path.join(query_dir, "result.json")
+    result = load_json(result_path)
+    user_query = result.get("user_query") or ""
+    ground_truth = result.get("ground_truth")
+    budget = int(getattr(args, "budget", 0) or 0) or len(result.get("iterations") or [])
+
+    reset_tracker()
+
+    uid_to_table_id = load_uid_to_table_id_mapping(getattr(args, "uid_to_table_id_path", ""))
+    gt_tables = extract_gt_table_ids(ground_truth, uid_to_table_id=uid_to_table_id)
+    gt_passages = None
+    if getattr(args, "use_passages", False):
+        uid_to_passage_id = load_uid_to_passage_id_mapping(
+            getattr(args, "uid_to_passage_id_path", "")
+        )
+        gt_passages = extract_gt_passage_ids(
+            ground_truth,
+            uid_to_passage_id=uid_to_passage_id,
+            passage_type=getattr(args, "passage_type", "synth"),
+        )
+
+    embedder = get_embedding_client(
+        provider=args.embedding_provider,
+        model=args.embedding_model,
+        gpu=args.gpu,
+    )
+    judge_llms = []
+    if research_quality_enabled:
+        models = judge_models if judge_models is not None else getattr(args, "judge_models", "gpt-5-mini")
+        judge_llms = build_judge_clients(args.llm_provider, models)
+
+    tracker = MetricsTracker(
+        user_query=user_query,
+        budget=budget,
+        gt_tables=gt_tables,
+        total_lake_tables=count_lake_tables(args.tables_lake_dir),
+        relevant_table_ids=result.get("relevant_table_ids") or [],
+        inference_clusters=inference_clusters,
+        initial_candidate_clusters=int(result.get("retained_clusters") or 0),
+        k_relevant_tables=int(getattr(args, "k_relevant_tables", 0) or 0),
+        embedder=embedder,
+        gt_passages=gt_passages,
+        relevant_passage_ids=result.get("relevant_passage_ids") or [],
+        k_relevant_passages=int(getattr(args, "k_relevant_passages", 0) or 0),
+        use_passages=bool(getattr(args, "use_passages", False)),
+        judge_llms=judge_llms,
+        judge_temperature=float(getattr(args, "judge_temperature", 1.0) or 1.0),
+        research_quality_enabled=research_quality_enabled,
+    )
+
+    for step, iteration, clusters_excluded_step in _load_budget_steps(query_dir, budget):
+        if iteration is None:
+            tracker.record_empty_step(step, clusters_excluded_step)
+        else:
+            tracker.record_iteration(iteration, step, clusters_excluded_step)
+
+    final_report = result.get("answer") or ""
+    iterations = result.get("iterations") or []
+    metrics = tracker.finalize(final_report, iterations)
+    save_json(os.path.join(query_dir, "metrics.json"), metrics)
+    result["metrics"] = metrics
+    save_json(result_path, result)
+    return metrics
+
+
+def recompute_results_dir(
+    results_dir: str,
+    *,
+    research_quality_enabled: bool = True,
+    judge_models: Optional[str] = None,
+    args_override: Optional[Namespace] = None,
+) -> List[Dict[str, Any]]:
+    args = args_override or _load_run_args(results_dir)
+    if args_override is not None:
+        args = _prepare_run_args(results_dir, args)
+    inference_clusters = load_json(args.inference_clusters_path)
+    outputs: List[Dict[str, Any]] = []
+    for query_dir in discover_query_dirs(results_dir):
+        metrics = recompute_query_metrics(
+            query_dir,
+            args,
+            inference_clusters=inference_clusters,
+            research_quality_enabled=research_quality_enabled,
+            judge_models=judge_models,
+        )
+        outputs.append(
+            {
+                "query_dir": query_dir,
+                "metrics": metrics,
+            }
+        )
+    return outputs

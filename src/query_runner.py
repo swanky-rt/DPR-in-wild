@@ -22,6 +22,7 @@ from src.embedding_client import get_embedding_client
 from src.llm import get_llm_client
 from src.metrics import (
     MetricsTracker,
+    build_judge_clients,
     count_lake_tables,
     extract_gt_passage_ids,
     extract_gt_table_ids,
@@ -364,6 +365,7 @@ class QueryRunner:
                 )
             metrics_tracker = MetricsTracker(
                 user_query=user_query,
+                budget=self.args.budget,
                 gt_tables=gt_tables,
                 total_lake_tables=count_lake_tables(self.args.tables_lake_dir),
                 relevant_table_ids=self.relevant_table_ids,
@@ -375,9 +377,16 @@ class QueryRunner:
                 relevant_passage_ids=self.relevant_passage_ids,
                 k_relevant_passages=self.args.k_relevant_passages,
                 use_passages=self.args.use_passages,
-                llm=self.llm,
-                temperature=1.0,
-                llm_judge_enabled=not self.args.no_llm_judge,
+                judge_llms=(
+                    build_judge_clients(
+                        self.args.llm_provider,
+                        self.args.judge_models,
+                    )
+                    if not self.args.no_llm_judge
+                    else []
+                ),
+                judge_temperature=1.0,
+                research_quality_enabled=not self.args.no_llm_judge,
             )
 
         if not self.candidate_clusters:

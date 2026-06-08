@@ -250,10 +250,21 @@ class ArgParser(argparse.ArgumentParser):
         )
 
         self.add_argument(
+            "--judge_models",
+            type=str,
+            default="gpt-5-mini",
+            help=(
+                "Comma-separated judge LLM models for the research-quality rubric "
+                "(default: gpt-5-mini). Prefix with provider when mixing backends, "
+                "e.g. openai:gpt-5-mini,litellm:azure/gpt-4o."
+            ),
+        )
+
+        self.add_argument(
             "--no_llm_judge",
             action=argparse.BooleanOptionalAction,
             default=False,
-            help="Skip LLM-as-a-judge relevance and quality metrics.",
+            help="Skip LLM rubric scoring for research-quality metrics.",
         )
 
         # BERTopic / clustering hyperparameters (tuned on ~100 tables)
