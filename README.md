@@ -34,7 +34,8 @@
     **Remote / gateway (openai or litellm):**
     ```
     LLM_API_KEY=<your_key_here>
-    LLM_API_BASE=https://thekeymaker.umass.edu/
+    LLM_API_BASE=https://api.openai.com/v1
+    # If using UMass LiteLLM, set: LLM_API_BASE=https://thekeymaker.umass.edu/
     ```
 
     Optional embedding overrides (otherwise the LLM credentials above are reused):
