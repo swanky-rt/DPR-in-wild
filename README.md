@@ -169,6 +169,8 @@
 
     Slurm-specific flags: `--slurm_partition`, `--timeout_min`, `--cpus_per_task`, `--gpus_per_node`, `--mem_gb`. Use `--submitit --local --max_workers N` for local parallelism.
 
+    **Monitoring `--submitit` runs:** Run the coordinator from the login node; each query runs as a separate worker (no Rich live dashboard in workers). While jobs are running, watch per-query progress via new files under `<run_dir>/<query_id>/iteration_*.json`. Per-job Slurm/submitit logs live under `<run_dir>/submitit_logs/` — use `tail -f ..._log.err` for errors/tracebacks and `..._log.out` for stdout. The coordinator prints each query's Slurm job id at submit time (`squeue -j <id>` for queue status).
+
 #### Pipeline details
 
 - **Table embeddings (one-time)**: if `data/hybridqa/table_embeddings.json` does not exist, it is generated from `schema_descriptions.json` using `--embedding_provider` and `--embedding_model`.
