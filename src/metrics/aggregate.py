@@ -150,9 +150,6 @@ def format_run_metrics_summary(summary: Dict[str, Any]) -> str:
         score_text = f"{score:.4f}" if score is not None else "n/a"
         lines.append(f"{query_id:<24} {score_text:>14}")
     lines.append("")
-    overall_score = overall.get("report_score")
-    if overall_score is not None:
-        lines.append(f"Overall avg report_score: {overall_score:.4f}")
     retrieval = overall.get("retrieval") or {}
     if retrieval.get("table_recall") is not None:
         lines.append(
@@ -168,6 +165,10 @@ def format_run_metrics_summary(summary: Dict[str, Any]) -> str:
             "Overall avg sql_success_rate: "
             f"{operational['sql_success_rate']:.4f}"
         )
+    overall_score = overall.get("report_score")
+    if overall_score is not None:
+        lines.append(f"Overall avg report_score: {overall_score:.4f}")
+    
     return "\n".join(lines)
 
 

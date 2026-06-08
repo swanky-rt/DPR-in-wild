@@ -110,6 +110,24 @@ def stratified_sample(
     return selected[:n]
 
 
+def _parse_query_ids(raw: Optional[str]) -> Optional[List[str]]:
+    if not raw:
+        return None
+    ids = [part.strip() for part in raw.split(",") if part.strip()]
+    return ids or None
+
+
+def filter_queries_by_id(
+    queries: List[Dict[str, Any]],
+    query_ids: List[str],
+) -> List[Dict[str, Any]]:
+    by_id = {q["query_id"]: q for q in queries}
+    missing = [qid for qid in query_ids if qid not in by_id]
+    if missing:
+        raise ValueError(f"Query ID(s) not found: {', '.join(missing)}")
+    return [by_id[qid] for qid in query_ids]
+
+
 def sample_queries(
     queries: List[Dict[str, Any]],
     n_queries: Optional[int],
@@ -126,7 +144,11 @@ def sample_queries(
 
 
 def resolve_queries(args) -> List[Dict[str, Any]]:
+    query_ids = _parse_query_ids(getattr(args, "query_id", None))
+
     if args.user_query:
+        if query_ids:
+            raise ValueError("--query_id cannot be used with --user_query.")
         return [
             {
                 "query_id": "user_query",
@@ -138,9 +160,13 @@ def resolve_queries(args) -> List[Dict[str, Any]]:
     if not args.query_file:
         raise ValueError("Provide --user_query or --query_file.")
 
-    queries = load_queries_from_file(args.query_file)
-    if not queries:
+    all_queries = load_queries_from_file(args.query_file)
+    if not all_queries:
         raise ValueError(f"No queries found in {args.query_file}")
+
+    queries = all_queries
+    if query_ids:
+        queries = filter_queries_by_id(all_queries, query_ids)
 
     sampled = sample_queries(
         queries,
@@ -149,7 +175,7 @@ def resolve_queries(args) -> List[Dict[str, Any]]:
         args.seed,
     )
     log(
-        f"Loaded {len(queries)} queries from {args.query_file}; "
+        f"Loaded {len(all_queries)} queries from {args.query_file}; "
         f"processing {len(sampled)}",
         silent=args.silent,
     )

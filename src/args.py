@@ -53,6 +53,15 @@ class ArgParser(argparse.ArgumentParser):
         )
 
         self.add_argument(
+            "--query_id",
+            type=str,
+            help=(
+                "Comma-separated query IDs to run (requires --query_file). "
+                "Filters the file before --n_queries sampling."
+            ),
+        )
+
+        self.add_argument(
             "--inference_clusters_path",
             type=str,
             help=(
