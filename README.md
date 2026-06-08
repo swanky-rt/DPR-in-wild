@@ -22,8 +22,8 @@
 
     ```bash
     gdown 1E_aEsuiRFAaSHS3y9ny-xWnyHxgE9Xlb -O hybridqa.zip
-    mkdir -p data
-    unzip hybridqa.zip -d data/
+    mkdir -p data/hybridqa/
+    unzip hybridqa.zip -d data/hybridqa/
     rm hybridqa.zip
     ```
 
