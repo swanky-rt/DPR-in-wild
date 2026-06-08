@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import functools
 import os
+import re
 from typing import Any, Dict, List, Optional, Set
 
 import numpy as np
@@ -14,6 +15,9 @@ from src.sql_db import extract_tables_from_sql
 from src.utils import load_json
 
 VALID_LLM_SCORES = (0.0, 0.5, 0.75, 1.0)
+
+_TABLE_ID_RE = re.compile(r"^T\d+$", re.IGNORECASE)
+_PASSAGE_ID_RE = re.compile(r"^P\d+$", re.IGNORECASE)
 
 
 def _snap_llm_score(value: Any) -> float:
@@ -36,14 +40,99 @@ def _normalize_table_ids(table_ids: Optional[List[str]]) -> Set[str]:
     return {str(t).upper() for t in table_ids}
 
 
-def extract_gt_table_ids(ground_truth: Optional[Dict[str, Any]]) -> Optional[List[str]]:
+@functools.lru_cache(maxsize=8)
+def load_uid_to_table_id_mapping(path: str) -> Dict[str, str]:
+    """Load HybridQA table uid -> T<id> mapping from JSON."""
+    if not path or not os.path.isfile(path):
+        return {}
+    data = load_json(path)
+    if isinstance(data, dict) and isinstance(data.get("uid_to_table_id"), dict):
+        mapping = data["uid_to_table_id"]
+    elif isinstance(data, dict):
+        mapping = data
+    else:
+        return {}
+    return {str(uid): str(table_id) for uid, table_id in mapping.items()}
+
+
+@functools.lru_cache(maxsize=8)
+def load_uid_to_passage_id_mapping(path: str) -> Dict[str, str]:
+    """Load HybridQA passage uid -> P<id> mapping from JSON."""
+    if not path or not os.path.isfile(path):
+        return {}
+    data = load_json(path)
+    if not isinstance(data, dict):
+        return {}
+    return {str(uid): str(passage_id) for uid, passage_id in data.items()}
+
+
+def map_gt_table_id(item_id: str, uid_to_table_id: Optional[Dict[str, str]] = None) -> str:
+    """Normalize a ground-truth table id to canonical ``T<id>`` form."""
+    value = str(item_id).strip()
+    if _TABLE_ID_RE.match(value):
+        return value.upper()
+    mapping = uid_to_table_id or {}
+    mapped = mapping.get(value)
+    if mapped:
+        return mapped.upper()
+    return value.upper()
+
+
+def map_gt_passage_id(
+    item_id: str,
+    uid_to_passage_id: Optional[Dict[str, str]] = None,
+) -> str:
+    """Normalize a ground-truth passage id to canonical ``P<id>`` form."""
+    value = str(item_id).strip()
+    if _PASSAGE_ID_RE.match(value):
+        return value.upper()
+    mapping = uid_to_passage_id or {}
+    mapped = mapping.get(value)
+    if mapped:
+        return mapped.upper()
+    return value.upper()
+
+
+def _map_gt_ids(
+    item_ids: List[Any],
+    mapper,
+    uid_mapping: Optional[Dict[str, str]] = None,
+) -> List[str]:
+    return [mapper(str(item_id), uid_mapping) for item_id in item_ids]
+
+
+def extract_gt_table_ids(
+    ground_truth: Optional[Dict[str, Any]],
+    *,
+    uid_to_table_id: Optional[Dict[str, str]] = None,
+) -> Optional[List[str]]:
     """Return ground-truth table IDs from either ``tables`` or ``table`` key."""
     if not isinstance(ground_truth, dict):
         return None
     for key in ("tables", "table"):
         value = ground_truth.get(key)
         if isinstance(value, list):
-            return [str(t) for t in value]
+            return _map_gt_ids(value, map_gt_table_id, uid_to_table_id)
+    return None
+
+
+def extract_gt_passage_ids(
+    ground_truth: Optional[Dict[str, Any]],
+    *,
+    uid_to_passage_id: Optional[Dict[str, str]] = None,
+    passage_type: str = "synth",
+) -> Optional[List[str]]:
+    """Return ground-truth passage IDs from passage/text keys in ``ground_truth``."""
+    if not isinstance(ground_truth, dict):
+        return None
+    if passage_type == "raw":
+        keys = ("passages", "texts", "text")
+    else:
+        keys = ("passages", "texts", "synth_text")
+    for key in keys:
+        value = ground_truth.get(key)
+        if isinstance(value, list):
+            return _map_gt_ids(value, map_gt_passage_id, uid_to_passage_id)
     return None
 
 

@@ -11,7 +11,10 @@ from src.metrics import (
     compute_lake_coverage,
     compute_table_precision,
     compute_table_recall,
+    extract_gt_passage_ids,
     extract_gt_table_ids,
+    map_gt_passage_id,
+    map_gt_table_id,
     is_report_eligible_iteration,
     is_successful_iteration,
 )
@@ -53,6 +56,41 @@ class TestMetrics(unittest.TestCase):
         )
         self.assertIsNone(extract_gt_table_ids(None))
         self.assertIsNone(extract_gt_table_ids({}))
+
+    def test_map_gt_table_ids(self):
+        uid_to_table = {"22fe9439-57f6-5815-b223-8fa1d650485b": "T5060"}
+        self.assertEqual(map_gt_table_id("T5060"), "T5060")
+        self.assertEqual(
+            map_gt_table_id("22fe9439-57f6-5815-b223-8fa1d650485b", uid_to_table),
+            "T5060",
+        )
+        self.assertEqual(
+            extract_gt_table_ids(
+                {"table": ["22fe9439-57f6-5815-b223-8fa1d650485b", "T1"]},
+                uid_to_table_id=uid_to_table,
+            ),
+            ["T5060", "T1"],
+        )
+
+    def test_map_gt_passage_ids(self):
+        uid_to_passage = {"abc_0-5": "P42"}
+        self.assertEqual(map_gt_passage_id("P42"), "P42")
+        self.assertEqual(map_gt_passage_id("abc_0-5", uid_to_passage), "P42")
+        self.assertEqual(
+            extract_gt_passage_ids(
+                {"synth_text": ["abc_0-5", "P7"]},
+                uid_to_passage_id=uid_to_passage,
+            ),
+            ["P42", "P7"],
+        )
+        self.assertEqual(
+            extract_gt_passage_ids(
+                {"text": ["raw-uid-1"]},
+                uid_to_passage_id=uid_to_passage,
+                passage_type="raw",
+            ),
+            ["RAW-UID-1"],
+        )
 
     def test_lake_coverage(self):
         self.assertEqual(compute_lake_coverage({"T1", "T2"}, 1000), 0.002)

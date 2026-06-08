@@ -24,6 +24,7 @@ from src.metrics import (
     MetricsTracker,
     count_lake_tables,
     extract_gt_table_ids,
+    load_uid_to_table_id_mapping,
     is_report_eligible_iteration,
     is_successful_iteration,
 )
@@ -344,7 +345,11 @@ class QueryRunner:
 
         metrics_tracker: Optional[MetricsTracker] = None
         if compute_metrics:
-            gt_tables = extract_gt_table_ids(ground_truth)
+            uid_to_table_id = load_uid_to_table_id_mapping(self.args.uid_to_table_id_path)
+            gt_tables = extract_gt_table_ids(
+                ground_truth,
+                uid_to_table_id=uid_to_table_id,
+            )
             metrics_tracker = MetricsTracker(
                 user_query=user_query,
                 gt_tables=gt_tables,

@@ -96,6 +96,10 @@ def resolve_default_paths(args) -> None:
         args.uid_to_passage_id_path = os.path.join(
             args.data_dir, f"dpdisc_uid_to_passage_id{passage_suffix}.json"
         )
+    if not getattr(args, "uid_to_table_id_path", None):
+        args.uid_to_table_id_path = os.path.join(
+            args.data_dir, "dpdisc_uid_to_table_id.json"
+        )
     if not getattr(args, "passage_descriptions_path", None):
         args.passage_descriptions_path = os.path.join(
             args.data_dir, f"passage_descriptions{passage_suffix}.json"

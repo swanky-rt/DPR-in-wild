@@ -88,6 +88,12 @@ class ArgParser(argparse.ArgumentParser):
         )
 
         self.add_argument(
+            "--uid_to_table_id_path",
+            type=str,
+            help="Path to HybridQA table uid -> T<id> mapping (default: <data_dir>/dpdisc_uid_to_table_id.json)",
+        )
+
+        self.add_argument(
             "--passage_descriptions_path",
             type=str,
             help="Path to passage metadata JSON (default: <data_dir>/passage_descriptions.json)",
