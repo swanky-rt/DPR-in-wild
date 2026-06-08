@@ -10,7 +10,7 @@ from tqdm import tqdm
 
 from src.cli_ui import get_ui
 from src.embeddings import (
-    cluster_table_rank_summary,
+    cluster_similarity_rank_summary,
     filter_clusters_by_tables_passages,
     get_passage_similarity_ranks,
     get_table_similarity_ranks,
@@ -242,6 +242,8 @@ class QueryRunner:
         self.answered_subquestions: List[str] = []
         # cluster_id -> untried sub-questions for that cluster (reused across budget)
         self.pending_subquestions: Dict[str, List[str]] = {}
+        # cluster_id -> number of budget iterations that selected this cluster
+        self.cluster_visit_counts: Dict[str, int] = {}
         self.iterations: List[Dict[str, Any]] = []
         self.relevant_table_ids: List[str] = []
         self.relevant_passage_ids: List[str] = []
@@ -275,6 +277,7 @@ class QueryRunner:
 
         self.answered_subquestions = []
         self.pending_subquestions = {}
+        self.cluster_visit_counts = {}
         self.iterations = []
 
         def compute_relevance() -> None:
@@ -498,21 +501,40 @@ class QueryRunner:
             cluster_description = cluster.get("description", "")
             table_ids = [t["table_id"] for t in cluster.get("tables", [])]
             passage_ids = [p["passage_id"] for p in cluster.get("passages", [])]
-            rank_summary = cluster_table_rank_summary(table_ids, self.table_rank_by_id)
+            rank_summary = cluster_similarity_rank_summary(
+                table_ids,
+                self.table_rank_by_id,
+                passage_ids,
+                self.passage_rank_by_id,
+                include_passages=self.args.use_passages,
+            )
             meta = (
                 f"ranks best={rank_summary['best_rank']} "
                 f"avg={rank_summary['avg_rank']} tables={len(table_ids)} "
                 f"passages={len(passage_ids)}"
             )
+            if self.args.use_passages and passage_ids:
+                meta += (
+                    f" passage_ranks best={rank_summary.get('passage_best_rank')} "
+                    f"avg={rank_summary.get('passage_avg_rank')}"
+                )
             ui = get_ui()
             if ui.rich_cli:
                 ui.set_cluster(cluster_id, cluster_description, meta)
+            rank_log = (
+                f"  similarity ranks — best={rank_summary['best_rank']}, "
+                f"avg={rank_summary['avg_rank']}, tables={len(table_ids)}, "
+                f"passages={len(passage_ids)}"
+            )
+            if self.args.use_passages and passage_ids:
+                rank_log += (
+                    f", passage_best={rank_summary.get('passage_best_rank')}, "
+                    f"passage_avg={rank_summary.get('passage_avg_rank')}"
+                )
             log(
                 f"Selected cluster {cluster_id}:\n"
                 f"  {cluster_description}\n"
-                f"  similarity ranks — best={rank_summary['best_rank']}, "
-                f"avg={rank_summary['avg_rank']}, tables={len(table_ids)}, "
-                f"passages={len(passage_ids)}",
+                f"{rank_log}",
                 silent=self.args.silent,
             )
 
@@ -588,6 +610,11 @@ class QueryRunner:
                 silent=self.args.silent,
             )
             return {}
+
+        self.cluster_visit_counts[cluster_id] = (
+            self.cluster_visit_counts.get(cluster_id, 0) + 1
+        )
+        n_visits = self.cluster_visit_counts[cluster_id]
 
         # Select a sub-question from the pool
         sub_question = self.rng.choice(pool)
@@ -668,25 +695,41 @@ class QueryRunner:
             )
         ui.show_sql_answer(answer)
 
+        failed_sql_attempts = [
+            attempt
+            for attempt in sql_attempts
+            if not attempt.get("ok")
+            or int(attempt.get("row_count", 0) or 0) == 0
+        ]
+
         iteration: Dict[str, Any] = {
             "step": step,
             "selected_cluster": {
                 "id": cluster.get("cluster_id"),
                 "description": cluster.get("description"),
-                "table_ids": table_ids,
-                "passage_ids": passage_ids,
+                "n_visits": n_visits,
+                "table_ids": [
+                    (t["table_id"], t.get("title", ""))
+                    for t in cluster.get("tables", [])
+                ],
+                "passage_ids": [
+                    (p["passage_id"], p.get("title", ""))
+                    for p in cluster.get("passages", [])
+                ],
                 "similarity_ranks": rank_summary,
             },
             "sub_question": sub_question,
             "needs_sql": needs_sql,
             "answer": answer,
-            "passages": passages,
-            "sql": sql if needs_sql else None,
+            "sql": (
+                sql
+                if needs_sql and is_successful_iteration(exec_result)
+                else None
+            ),
             "execution": exec_result if needs_sql else None,
-            "sql_attempts": sql_attempts,
+            "failed_sql_attempts": failed_sql_attempts if needs_sql else None,
+            "untried_subquestions": pool,
         }
-        if generated_subquestions:
-            iteration["generated_subquestions"] = generated_subquestions
         if excluded_this_iteration:
             iteration["excluded_clusters"] = excluded_this_iteration
         return iteration

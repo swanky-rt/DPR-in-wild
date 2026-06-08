@@ -128,19 +128,57 @@ def get_relevant_table_ids(
     return top_k_table_ids_from_ranks(ranks, k)
 
 
+def _cluster_item_rank_summary(
+    item_ids: List[str],
+    rank_by_id: Dict[str, int],
+    ranks_key: str,
+) -> Dict[str, Any]:
+    """Best (min) and average 1-based similarity ranks for items in a cluster."""
+    ranks = [rank_by_id[iid] for iid in item_ids if iid in rank_by_id]
+    if not ranks:
+        return {"best_rank": None, "avg_rank": None, ranks_key: {}}
+    return {
+        "best_rank": min(ranks),
+        "avg_rank": round(sum(ranks) / len(ranks), 2),
+        ranks_key: {iid: rank_by_id[iid] for iid in item_ids if iid in rank_by_id},
+    }
+
+
 def cluster_table_rank_summary(
     table_ids: List[str],
     rank_by_table: Dict[str, int],
 ) -> Dict[str, Any]:
     """Best (min) and average 1-based similarity ranks for tables in a cluster."""
-    ranks = [rank_by_table[tid] for tid in table_ids if tid in rank_by_table]
-    if not ranks:
-        return {"best_rank": None, "avg_rank": None, "table_ranks": {}}
-    return {
-        "best_rank": min(ranks),
-        "avg_rank": round(sum(ranks) / len(ranks), 2),
-        "table_ranks": {tid: rank_by_table[tid] for tid in table_ids if tid in rank_by_table},
-    }
+    return _cluster_item_rank_summary(table_ids, rank_by_table, "table_ranks")
+
+
+def cluster_passage_rank_summary(
+    passage_ids: List[str],
+    rank_by_passage: Dict[str, int],
+) -> Dict[str, Any]:
+    """Best (min) and average 1-based similarity ranks for passages in a cluster."""
+    return _cluster_item_rank_summary(passage_ids, rank_by_passage, "passage_ranks")
+
+
+def cluster_similarity_rank_summary(
+    table_ids: List[str],
+    rank_by_table: Dict[str, int],
+    passage_ids: Optional[List[str]] = None,
+    rank_by_passage: Optional[Dict[str, int]] = None,
+    *,
+    include_passages: bool = False,
+) -> Dict[str, Any]:
+    """Similarity rank summary for tables and, when enabled, passages in a cluster."""
+    summary = cluster_table_rank_summary(table_ids, rank_by_table)
+    if include_passages and passage_ids:
+        passage_summary = cluster_passage_rank_summary(
+            passage_ids,
+            rank_by_passage or {},
+        )
+        summary["passage_best_rank"] = passage_summary["best_rank"]
+        summary["passage_avg_rank"] = passage_summary["avg_rank"]
+        summary["passage_ranks"] = passage_summary["passage_ranks"]
+    return summary
 
 
 def filter_clusters_by_tables_passages(

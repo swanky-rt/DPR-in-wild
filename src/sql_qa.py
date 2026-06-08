@@ -4,7 +4,7 @@ from typing import List, Optional
 
 from src.llm import LLMClient, chat, parse_json_from_llm
 from src.passage_embeddings import build_passage_text
-from src.sql_db import extract_sql_from_llm
+from src.sql_db import extract_sql_from_llm, extract_tables_from_sql
 
 
 def format_passages_for_prompt(passages: List[dict], max_chars: Optional[int] = 12000) -> str:
@@ -165,6 +165,24 @@ Rules:
     return extract_sql_from_llm(raw)
 
 
+def _citation_rules(*, has_passages: bool, has_sql: bool) -> str:
+    rules = [
+        "- Ground every factual claim in the provided evidence only.",
+        "- Do not invent facts beyond the evidence.",
+    ]
+    if has_passages:
+        rules.append(
+            "- When a claim comes from a passage, cite its ID in brackets "
+            "(e.g., [P42])."
+        )
+    if has_sql:
+        rules.append(
+            "- When a claim comes from SQL results, cite the table ID(s) "
+            "that supplied the data (e.g., [T7280])."
+        )
+    return "\n".join(rules)
+
+
 def answer_from_context(
     llm: LLMClient,
     sub_question: str,
@@ -177,16 +195,25 @@ def answer_from_context(
 ) -> str:
     """Answer using passages and, when provided, SQL results."""
     passage_block = format_passages_for_prompt(passages)
+    has_passages = bool(passages)
+    has_sql = bool(sql and execution_result is not None)
 
     sql_block = ""
-    if sql and execution_result is not None:
+    if has_sql:
         if not execution_result.get("ok"):
             sql_block = f"SQL failed: {execution_result.get('error')}"
         else:
             rows = execution_result.get("rows") or []
             preview = str(rows[:max_rows])
+            table_ids = sorted(extract_tables_from_sql(sql))
+            tables_line = (
+                f"Tables referenced: {', '.join(table_ids)}\n\n"
+                if table_ids
+                else ""
+            )
             sql_block = (
                 f"SQL Query:\n{sql}\n\n"
+                f"{tables_line}"
                 f"Results ({execution_result.get('row_count', 0)} rows):\n{preview}"
             )
 
@@ -199,6 +226,11 @@ Passages:
 """
     if sql_block:
         prompt += f"\nSQL results:\n{sql_block}\n"
+
+    prompt += f"""
+Citation rules:
+{_citation_rules(has_passages=has_passages, has_sql=has_sql)}
+"""
 
     return chat(
         llm,
@@ -224,6 +256,10 @@ def answer_from_sql_results(
 
     rows = execution_result.get("rows") or []
     preview = str(rows[:max_rows])
+    table_ids = sorted(extract_tables_from_sql(sql))
+    tables_line = (
+        f"Tables referenced: {', '.join(table_ids)}\n\n" if table_ids else ""
+    )
 
     prompt = f"""Answer the question using ONLY the SQL results below. Be concise (2-5 sentences). Mention key numbers. If results are empty, say so.
 
@@ -232,8 +268,11 @@ Question: {sub_question}
 SQL Query:
 {sql}
 
-Results ({execution_result.get('row_count', 0)} rows{", showing up to " + str(max_rows) if max_rows else ""}):
+{tables_line}Results ({execution_result.get('row_count', 0)} rows{", showing up to " + str(max_rows) if max_rows else ""}):
 {preview}
+
+Citation rules:
+{_citation_rules(has_passages=False, has_sql=True)}
 """
     return chat(
         llm,
