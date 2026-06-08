@@ -142,4 +142,41 @@ For each query you will see:
 - `args.json`: run configuration
 - `<query_id>/iteration_<idx>.json`: per-budget-step artifacts (sub-question, SQL, attempts, execution preview, answer)
 - `<query_id>/result.json`: aggregated results for the query
+- `<query_id>/metrics.json`: evaluation metrics (when `--compute_metrics` is enabled, or after offline recomputation)
 - `results_all.json`: all query results for the run
+
+### Evaluation metrics
+
+Metrics are off by default. Enable them during a run with `--compute_metrics`, or compute them afterward on saved results.
+
+**During a run:**
+```bash
+python -m src.run \
+  --user_query "..." \
+  --compute_metrics \
+  --judge_models "openai:gpt-5-mini,litellm:azure/gpt-4o"
+```
+
+| Flag | Default | Purpose |
+|------|---------|---------|
+| `--compute_metrics` | off | Compute and save metrics alongside the run |
+| `--judge_models` | `gpt-5-mini` | Comma-separated LLM judges for research-quality rubric; prefix with `openai:`, `litellm:`, or `vllm:` to mix backends |
+| `--no_llm_judge` | off | Skip LLM judging; still compute retrieval and operational metrics |
+
+Judge models are separate from `--llm_model` (the agent). Diversity embeddings reuse `--embedding_provider`, `--embedding_model`, and `--gpu` from the run config.
+
+**After a run (offline recomputation):**
+```bash
+python scripts/compute_metrics.py --results_dir results/<timestamp>
+python scripts/compute_metrics.py --results_dir results/<timestamp> --no_llm_judge
+```
+
+Reads `args.json` from the run directory for paths, budget, and embedding settings.
+
+**Three metric families** (in `metrics.json`):
+
+1. **Retrieval** — ground-truth hit quality when `ground_truth` is present (table/passage recall, precision, `gt_in_top_k`, `gt_reachable`).
+2. **Operational** — run diagnostics (`sql_success_rate`, cluster attrition, embedding-based finding diversity).
+3. **Research quality** — LLM rubric per finding (grounded, relevance, distinctness, report usefulness); `finding_score` is the product of sub-scores; `report_score` = sum of finding scores / budget.
+
+Per-step breakdowns live under `per_step`. Token/cost/latency for metrics-only API calls are under `usage`.
