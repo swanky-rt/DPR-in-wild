@@ -7,6 +7,7 @@ from argparse import Namespace
 from typing import Any, Dict, List, Optional, Tuple
 
 from src.embedding_client import get_embedding_client
+from src.metrics.aggregate import aggregate_run_metrics
 from src.metrics.common import (
     count_lake_tables,
     extract_gt_passage_ids,
@@ -191,6 +192,14 @@ def recompute_query_metrics(
     return metrics
 
 
+def _summary_output_path(results_dir: str) -> str:
+    return os.path.join(results_dir, "metrics_summary.json")
+
+
+def _query_id_from_dir(query_dir: str, result: Dict[str, Any]) -> str:
+    return str(result.get("query_id") or os.path.basename(query_dir.rstrip(os.sep)))
+
+
 def recompute_results_dir(
     results_dir: str,
     *,
@@ -199,13 +208,14 @@ def recompute_results_dir(
     args_override: Optional[Namespace] = None,
     silent: bool = False,
     rich_cli: bool = True,
-) -> List[Dict[str, Any]]:
+) -> Dict[str, Any]:
     args = args_override or _load_run_args(results_dir)
     if args_override is not None:
         args = _prepare_run_args(results_dir, args)
     inference_clusters = load_json(args.inference_clusters_path)
+    query_dirs = discover_query_dirs(results_dir)
     outputs: List[Dict[str, Any]] = []
-    for query_dir in discover_query_dirs(results_dir):
+    for query_dir in query_dirs:
         result_path = os.path.join(query_dir, "result.json")
         result = load_json(result_path)
         budget = int(getattr(args, "budget", 0) or 0) or len(result.get("iterations") or [])
@@ -226,8 +236,17 @@ def recompute_results_dir(
             )
         outputs.append(
             {
+                "query_id": _query_id_from_dir(query_dir, result),
                 "query_dir": query_dir,
                 "metrics": metrics,
             }
         )
-    return outputs
+
+    summary = aggregate_run_metrics(outputs)
+    summary_path = _summary_output_path(results_dir)
+    save_json(summary_path, summary)
+    return {
+        "summary_path": summary_path,
+        "summary": summary,
+        "queries": outputs,
+    }

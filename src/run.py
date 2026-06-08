@@ -37,6 +37,7 @@ from src.clustering import ensure_inference_clusters
 from src.queries import resolve_queries
 from src.query_runner import QueryRunner
 from src.tracking import format_usage_line, get_tracker, reset_tracker
+from src.metrics.aggregate import aggregate_run_metrics, outputs_from_results
 from src.utils import log, resolve_default_paths, save_json, set_seed
 
 
@@ -101,15 +102,19 @@ if __name__ == "__main__":
         tracker = get_tracker()
         run_usage = tracker.to_dict()
         run_time_taken = round(time.perf_counter() - run_started, 3)
+        results_payload: dict = {
+            "usage": run_usage,
+            "time_taken": run_time_taken,
+            "results": all_results,
+        }
+        if args.compute_metrics:
+            metric_outputs = outputs_from_results(all_results)
+            if metric_outputs:
+                metrics_summary = aggregate_run_metrics(metric_outputs)
+                results_payload["metrics_summary"] = metrics_summary
+                save_json(os.path.join(log_dir, "metrics_summary.json"), metrics_summary)
         results_fpath = os.path.join(log_dir, "results_all.json")
-        save_json(
-            results_fpath,
-            {
-                "usage": run_usage,
-                "time_taken": run_time_taken,
-                "results": all_results,
-            },
-        )
+        save_json(results_fpath, results_payload)
         usage_line = format_usage_line(tracker.total)
         ui.set_results_summary(
             results_fpath,

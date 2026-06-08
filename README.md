@@ -143,7 +143,8 @@ For each query you will see:
 - `<query_id>/iteration_<idx>.json`: per-budget-step artifacts (sub-question, SQL, attempts, execution preview, answer)
 - `<query_id>/result.json`: aggregated results for the query
 - `<query_id>/metrics.json`: evaluation metrics (when `--compute_metrics` is enabled, or after offline recomputation)
-- `results_all.json`: all query results for the run
+- `results_all.json`: all query results for the run (includes `metrics_summary` when `--compute_metrics` is enabled)
+- `metrics_summary.json`: per-query and overall average scores (multi-query runs with metrics)
 
 ### Evaluation metrics
 
@@ -183,3 +184,5 @@ Reads `args.json` from the run directory for paths, budget, and embedding settin
 3. **Research quality** — LLM rubric per finding (grounded, relevance, distinctness, report usefulness); `finding_score` is the product of sub-scores; `report_score` = sum of finding scores / budget.
 
 Per-step breakdowns live under `per_step`. Token/cost/latency for metrics-only API calls are under `usage`.
+
+**Run-level summary:** When multiple queries are evaluated, `metrics_summary.json` is written at the run directory root (alongside `results_all.json` during inline runs). It contains `per_query` headline scores and `overall` averages (e.g. mean `report_score`, retrieval, and operational metrics).

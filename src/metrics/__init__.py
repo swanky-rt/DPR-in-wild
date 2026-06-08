@@ -13,12 +13,14 @@ from src.metrics.common import (
     map_gt_passage_id,
     map_gt_table_id,
 )
+from src.metrics.aggregate import aggregate_run_metrics, outputs_from_results
 from src.metrics.recompute import discover_query_dirs, recompute_query_metrics, recompute_results_dir
 from src.metrics.research_quality import build_judge_clients, parse_judge_model_specs
 from src.metrics.tracker import MetricsTracker
 
 __all__ = [
     "MetricsTracker",
+    "aggregate_run_metrics",
     "build_judge_clients",
     "count_lake_tables",
     "discover_query_dirs",
@@ -32,6 +34,7 @@ __all__ = [
     "load_uid_to_table_id_mapping",
     "map_gt_passage_id",
     "map_gt_table_id",
+    "outputs_from_results",
     "parse_judge_model_specs",
     "recompute_query_metrics",
     "recompute_results_dir",

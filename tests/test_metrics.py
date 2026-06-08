@@ -343,6 +343,74 @@ class TestMetrics(unittest.TestCase):
         single = compute_diversity(["only"], _FakeEmbedder())
         self.assertIsNone(single["mean"])
 
+    def test_aggregate_run_metrics(self):
+        from src.metrics.aggregate import aggregate_run_metrics, format_run_metrics_summary
+
+        outputs = [
+            {
+                "query_id": "q1",
+                "metrics": {
+                    "research_quality": {
+                        "report_score": 0.5,
+                        "finding_scores_sum": 2.0,
+                        "n_findings_scored": 2,
+                    },
+                    "retrieval": {
+                        "gt_in_top_k": 1.0,
+                        "gt_reachable": 0.5,
+                        "cumulative": {
+                            "table_recall": 0.8,
+                            "table_precision": 0.6,
+                            "lake_coverage": 0.1,
+                        },
+                    },
+                    "operational": {
+                        "cumulative": {
+                            "sql_success_rate": 0.75,
+                            "cluster_attrition_rate": 0.2,
+                            "diversity": {"mean": 0.9, "max": 1.0},
+                            "n_findings": 2,
+                        }
+                    },
+                },
+            },
+            {
+                "query_id": "q2",
+                "metrics": {
+                    "research_quality": {
+                        "report_score": 0.25,
+                        "finding_scores_sum": 1.0,
+                        "n_findings_scored": 1,
+                    },
+                    "retrieval": {
+                        "gt_in_top_k": 0.0,
+                        "gt_reachable": 1.0,
+                        "cumulative": {
+                            "table_recall": 0.4,
+                            "table_precision": 0.2,
+                            "lake_coverage": 0.05,
+                        },
+                    },
+                    "operational": {
+                        "cumulative": {
+                            "sql_success_rate": 0.5,
+                            "cluster_attrition_rate": 0.4,
+                            "diversity": {"mean": 0.7, "max": 0.8},
+                            "n_findings": 1,
+                        }
+                    },
+                },
+            },
+        ]
+        summary = aggregate_run_metrics(outputs)
+        self.assertEqual(summary["n_queries"], 2)
+        self.assertEqual(summary["overall"]["report_score"], 0.375)
+        self.assertEqual(summary["overall"]["retrieval"]["table_recall"], 0.6)
+        self.assertEqual(summary["overall"]["operational"]["sql_success_rate"], 0.625)
+        text = format_run_metrics_summary(summary)
+        self.assertIn("q1", text)
+        self.assertIn("Overall avg report_score: 0.3750", text)
+
 
 if __name__ == "__main__":
     unittest.main()

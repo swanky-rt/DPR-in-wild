@@ -11,6 +11,7 @@ PROJECT_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 if PROJECT_ROOT not in sys.path:
     sys.path.insert(0, PROJECT_ROOT)
 
+from src.metrics.aggregate import format_run_metrics_summary
 from src.metrics.recompute import recompute_results_dir
 from src.tracking import UsageSummary, format_usage_line
 
@@ -58,13 +59,14 @@ def main() -> int:
         print(f"Not a directory: {results_dir}", file=sys.stderr)
         return 1
 
-    outputs = recompute_results_dir(
+    result = recompute_results_dir(
         results_dir,
         research_quality_enabled=not args.no_llm_judge,
         judge_models=args.judge_models,
         silent=args.silent,
         rich_cli=args.rich_cli,
     )
+    outputs = result["queries"]
     if not outputs:
         print(f"No query directories with result.json found under {results_dir}", file=sys.stderr)
         return 1
@@ -79,6 +81,10 @@ def main() -> int:
         print(f"  n_findings_scored={rq.get('n_findings_scored')}")
         if usage.get("n_calls"):
             print(f"  metrics {format_usage_line(UsageSummary(**usage))}")
+
+    print()
+    print(format_run_metrics_summary(result["summary"]))
+    print(f"\nSaved run summary to {result['summary_path']}")
     return 0
 
 
