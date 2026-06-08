@@ -21,8 +21,9 @@ def main() -> int:
         "for a saved query run directory."
     )
     parser.add_argument(
-        "results_dir",
+        "--results_dir",
         type=str,
+        required=True,
         help="Run directory (contains args.json) or a single query directory (contains result.json).",
     )
     parser.add_argument(
