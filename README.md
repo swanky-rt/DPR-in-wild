@@ -31,7 +31,7 @@
 
 4. Create the `.env` file with your API credentials (model names are set via `--llm_model` and `--embedding_model` on the CLI).
 
-    **Remote / gateway (openai or litellm):**
+    **Remote (OpenAI or LiteLLM):**
     ```
     LLM_API_KEY=<your_key_here>
     LLM_API_BASE=https://api.openai.com/v1
