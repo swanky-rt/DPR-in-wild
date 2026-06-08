@@ -11,6 +11,7 @@ from src.metrics import (
     compute_lake_coverage,
     compute_table_precision,
     compute_table_recall,
+    extract_gt_table_ids,
     is_report_eligible_iteration,
     is_successful_iteration,
 )
@@ -36,6 +37,22 @@ class TestMetrics(unittest.TestCase):
         used = {"T1", "T2", "T99"}
         self.assertEqual(compute_table_recall(used, gt), 0.5)
         self.assertEqual(compute_table_precision(used, gt), 2 / 3)
+
+    def test_extract_gt_table_ids(self):
+        self.assertEqual(
+            extract_gt_table_ids({"tables": ["T1", "T2"]}),
+            ["T1", "T2"],
+        )
+        self.assertEqual(
+            extract_gt_table_ids({"table": ["T3", "T4"]}),
+            ["T3", "T4"],
+        )
+        self.assertEqual(
+            extract_gt_table_ids({"tables": ["T1"], "table": ["T2"]}),
+            ["T1"],
+        )
+        self.assertIsNone(extract_gt_table_ids(None))
+        self.assertIsNone(extract_gt_table_ids({}))
 
     def test_lake_coverage(self):
         self.assertEqual(compute_lake_coverage({"T1", "T2"}, 1000), 0.002)

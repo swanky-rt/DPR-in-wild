@@ -20,7 +20,13 @@ from src.embeddings import (
 )
 from src.embedding_client import get_embedding_client
 from src.llm import get_llm_client
-from src.metrics import MetricsTracker, count_lake_tables, is_report_eligible_iteration, is_successful_iteration
+from src.metrics import (
+    MetricsTracker,
+    count_lake_tables,
+    extract_gt_table_ids,
+    is_report_eligible_iteration,
+    is_successful_iteration,
+)
 from src.report import generate_final_report
 from src.sql_db import (
     build_cluster_sqlite,
@@ -338,9 +344,7 @@ class QueryRunner:
 
         metrics_tracker: Optional[MetricsTracker] = None
         if compute_metrics:
-            gt_tables: Optional[List[str]] = None
-            if isinstance(ground_truth, dict):
-                gt_tables = ground_truth.get("tables")
+            gt_tables = extract_gt_table_ids(ground_truth)
             metrics_tracker = MetricsTracker(
                 user_query=user_query,
                 gt_tables=gt_tables,

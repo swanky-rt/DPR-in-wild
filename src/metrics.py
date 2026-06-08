@@ -36,6 +36,17 @@ def _normalize_table_ids(table_ids: Optional[List[str]]) -> Set[str]:
     return {str(t).upper() for t in table_ids}
 
 
+def extract_gt_table_ids(ground_truth: Optional[Dict[str, Any]]) -> Optional[List[str]]:
+    """Return ground-truth table IDs from either ``tables`` or ``table`` key."""
+    if not isinstance(ground_truth, dict):
+        return None
+    for key in ("tables", "table"):
+        value = ground_truth.get(key)
+        if isinstance(value, list):
+            return [str(t) for t in value]
+    return None
+
+
 @functools.lru_cache(maxsize=8)
 def count_lake_tables(tables_lake_dir: str) -> int:
     """Number of tables in the data lake (from schema_descriptions.json)."""
