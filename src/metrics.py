@@ -18,6 +18,7 @@ VALID_LLM_SCORES = (0.0, 0.5, 0.75, 1.0)
 
 _TABLE_ID_RE = re.compile(r"^T\d+$", re.IGNORECASE)
 _PASSAGE_ID_RE = re.compile(r"^P\d+$", re.IGNORECASE)
+_PASSAGE_CITATION_RE = re.compile(r"\[P(\d+)\]", re.IGNORECASE)
 
 
 def _snap_llm_score(value: Any) -> float:
@@ -38,6 +39,10 @@ def _normalize_table_ids(table_ids: Optional[List[str]]) -> Set[str]:
     if not table_ids:
         return set()
     return {str(t).upper() for t in table_ids}
+
+
+def _normalize_passage_ids(passage_ids: Optional[List[str]]) -> Set[str]:
+    return _normalize_table_ids(passage_ids)
 
 
 @functools.lru_cache(maxsize=8)
@@ -207,6 +212,59 @@ def compute_gt_reachable(
         if cluster_tables & rel:
             reachable |= cluster_tables
     return len(gt_tables & reachable) / len(gt_tables)
+
+
+def extract_passages_from_answer(text: str) -> Set[str]:
+    """Return passage IDs cited in an answer as ``[P<id>]`` markers."""
+    if not text:
+        return set()
+    return {f"P{match}" for match in _PASSAGE_CITATION_RE.findall(text)}
+
+
+def compute_passage_recall(
+    cited_passages: Set[str],
+    gt_passages: Set[str],
+) -> Optional[float]:
+    return compute_table_recall(cited_passages, gt_passages)
+
+
+def compute_passage_precision(
+    cited_passages: Set[str],
+    gt_passages: Set[str],
+) -> Optional[float]:
+    return compute_table_precision(cited_passages, gt_passages)
+
+
+def compute_passage_gt_in_top_k(
+    gt_passages: Set[str],
+    relevant_passage_ids: List[str],
+) -> Optional[float]:
+    if not gt_passages:
+        return None
+    top_k = _normalize_passage_ids(relevant_passage_ids)
+    return len(gt_passages & top_k) / len(gt_passages)
+
+
+def compute_passage_gt_reachable(
+    gt_passages: Set[str],
+    inference_clusters: List[dict],
+    relevant_passage_ids: List[str],
+) -> Optional[float]:
+    if not gt_passages:
+        return None
+    rel = _normalize_passage_ids(relevant_passage_ids)
+    reachable: Set[str] = set()
+    for cluster in inference_clusters:
+        cluster_passages = _normalize_passage_ids(
+            [
+                p["passage_id"]
+                for p in cluster.get("passages", [])
+                if p.get("passage_id")
+            ]
+        )
+        if cluster_passages & rel:
+            reachable |= cluster_passages
+    return len(gt_passages & reachable) / len(gt_passages)
 
 
 def _cosine_similarity_matrix(embeddings: np.ndarray) -> np.ndarray:
@@ -472,6 +530,10 @@ class MetricsTracker:
         initial_candidate_clusters: int,
         k_relevant_tables: int,
         embedder: EmbeddingClient,
+        gt_passages: Optional[List[str]] = None,
+        relevant_passage_ids: Optional[List[str]] = None,
+        k_relevant_passages: int = 0,
+        use_passages: bool = False,
         llm: Optional[LLMClient] = None,
         temperature: float = 0.0,
         llm_judge_enabled: bool = True,
@@ -483,12 +545,17 @@ class MetricsTracker:
         self.inference_clusters = inference_clusters
         self.initial_candidate_clusters = initial_candidate_clusters
         self.k_relevant_tables = k_relevant_tables
+        self.use_passages = use_passages
+        self.gt_passages = _normalize_passage_ids(gt_passages)
+        self.relevant_passage_ids = list(relevant_passage_ids or [])
+        self.k_relevant_passages = k_relevant_passages
         self.embedder = embedder
         self.llm = llm
         self.temperature = temperature
         self.llm_judge_enabled = llm_judge_enabled and llm is not None
 
         self.tables_used_cumulative: Set[str] = set()
+        self.passages_cited_cumulative: Set[str] = set()
         self.successful_findings: List[Dict[str, str]] = []
         self.steps_completed = 0
         self.steps_with_iteration = 0
@@ -509,6 +576,71 @@ class MetricsTracker:
             ),
             "k_relevant_tables": k_relevant_tables,
             "n_gt_tables": len(self.gt_tables),
+        }
+        if self.use_passages:
+            self.retrieval.update(
+                {
+                    "passage_gt_in_top_k": _round4(
+                        compute_passage_gt_in_top_k(
+                            self.gt_passages,
+                            self.relevant_passage_ids,
+                        )
+                    ),
+                    "passage_gt_reachable": _round4(
+                        compute_passage_gt_reachable(
+                            self.gt_passages,
+                            self.inference_clusters,
+                            self.relevant_passage_ids,
+                        )
+                    ),
+                    "k_relevant_passages": k_relevant_passages,
+                    "n_gt_passages": len(self.gt_passages),
+                }
+            )
+
+    def _passage_cumulative_metrics(self) -> Dict[str, Any]:
+        if not self.use_passages:
+            return {}
+        recall = compute_passage_recall(
+            self.passages_cited_cumulative,
+            self.gt_passages,
+        )
+        precision = compute_passage_precision(
+            self.passages_cited_cumulative,
+            self.gt_passages,
+        )
+        return {
+            "passage_recall": _round4(recall),
+            "passage_precision": _round4(precision),
+            "n_passages_cited": len(self.passages_cited_cumulative),
+        }
+
+    def _passage_step_metrics(
+        self,
+        passages_step: Set[str],
+    ) -> Dict[str, Any]:
+        if not self.use_passages:
+            return {}
+        return {
+            "passages_cited": sorted(passages_step),
+            "passage_recall_at_budget": _round4(
+                compute_passage_recall(
+                    self.passages_cited_cumulative,
+                    self.gt_passages,
+                )
+            ),
+            "passage_recall_marginal": _round4(
+                compute_passage_recall(passages_step, self.gt_passages)
+            ),
+            "passage_precision_step": _round4(
+                compute_passage_precision(passages_step, self.gt_passages)
+            ),
+            "passage_precision_cumulative": _round4(
+                compute_passage_precision(
+                    self.passages_cited_cumulative,
+                    self.gt_passages,
+                )
+            ),
         }
 
     def _cumulative_metrics(self) -> Dict[str, Any]:
@@ -542,6 +674,7 @@ class MetricsTracker:
             "n_clusters_excluded": self.clusters_excluded_cumulative,
             "diversity": diversity,
             "n_successful_findings": len(self.successful_findings),
+            **self._passage_cumulative_metrics(),
         }
 
     def record_empty_step(self, step: int, clusters_excluded_step: int) -> Dict[str, Any]:
@@ -583,6 +716,7 @@ class MetricsTracker:
                 self.embedder,
             ),
             "llm_judge": None,
+            **self._passage_step_metrics(set()),
         }
         self.per_step_history.append(step_metrics)
         return step_metrics
@@ -602,6 +736,12 @@ class MetricsTracker:
         tables_step = extract_tables_from_sql(sql)
         iteration["tables_used"] = sorted(tables_step)
 
+        answer = iteration.get("answer") or ""
+        passages_step = _normalize_passage_ids(
+            list(extract_passages_from_answer(answer))
+        )
+        iteration["passages_cited"] = sorted(passages_step)
+
         execution = iteration.get("execution") or {}
         successful = is_successful_iteration(execution)
         if successful:
@@ -609,11 +749,12 @@ class MetricsTracker:
             self.successful_findings.append(
                 {
                     "sub_question": iteration.get("sub_question") or "",
-                    "answer": iteration.get("answer") or "",
+                    "answer": answer,
                 }
             )
 
         self.tables_used_cumulative |= tables_step
+        self.passages_cited_cumulative |= passages_step
 
         recall_at_budget = compute_table_recall(
             self.tables_used_cumulative, self.gt_tables
@@ -668,6 +809,7 @@ class MetricsTracker:
             ),
             "diversity": diversity,
             "llm_judge": llm_judge,
+            **self._passage_step_metrics(passages_step),
         }
         iteration["metrics"] = step_metrics
         self.per_step_history.append(step_metrics)

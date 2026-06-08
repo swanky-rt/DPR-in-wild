@@ -9,10 +9,15 @@ from src.metrics import (
     compute_gt_in_top_k,
     compute_gt_reachable,
     compute_lake_coverage,
+    compute_passage_gt_in_top_k,
+    compute_passage_gt_reachable,
+    compute_passage_precision,
+    compute_passage_recall,
     compute_table_precision,
     compute_table_recall,
     extract_gt_passage_ids,
     extract_gt_table_ids,
+    extract_passages_from_answer,
     map_gt_passage_id,
     map_gt_table_id,
     is_report_eligible_iteration,
@@ -86,11 +91,35 @@ class TestMetrics(unittest.TestCase):
         self.assertEqual(
             extract_gt_passage_ids(
                 {"text": ["raw-uid-1"]},
-                uid_to_passage_id=uid_to_passage,
+                uid_to_passage_id={"raw-uid-1": "P99"},
                 passage_type="raw",
             ),
-            ["RAW-UID-1"],
+            ["P99"],
         )
+
+    def test_extract_passages_from_answer(self):
+        answer = "Road density is higher in urban areas [P42], especially near [p7]."
+        self.assertEqual(
+            extract_passages_from_answer(answer),
+            {"P42", "P7"},
+        )
+
+    def test_passage_recall_and_precision(self):
+        gt = {"P1", "P2", "P3", "P4"}
+        cited = {"P1", "P2", "P99"}
+        self.assertEqual(compute_passage_recall(cited, gt), 0.5)
+        self.assertEqual(compute_passage_precision(cited, gt), 2 / 3)
+
+    def test_passage_gt_retrieval_metrics(self):
+        gt = {"P1", "P2", "P3"}
+        top_k = ["P1", "P5", "P6"]
+        clusters = [
+            {"passages": [{"passage_id": "P1"}, {"passage_id": "P7"}]},
+            {"passages": [{"passage_id": "P8"}]},
+            {"passages": [{"passage_id": "P2"}, {"passage_id": "P5"}]},
+        ]
+        self.assertEqual(compute_passage_gt_in_top_k(gt, top_k), 1 / 3)
+        self.assertEqual(compute_passage_gt_reachable(gt, clusters, top_k), 2 / 3)
 
     def test_lake_coverage(self):
         self.assertEqual(compute_lake_coverage({"T1", "T2"}, 1000), 0.002)

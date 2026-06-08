@@ -23,7 +23,9 @@ from src.llm import get_llm_client
 from src.metrics import (
     MetricsTracker,
     count_lake_tables,
+    extract_gt_passage_ids,
     extract_gt_table_ids,
+    load_uid_to_passage_id_mapping,
     load_uid_to_table_id_mapping,
     is_report_eligible_iteration,
     is_successful_iteration,
@@ -350,6 +352,16 @@ class QueryRunner:
                 ground_truth,
                 uid_to_table_id=uid_to_table_id,
             )
+            gt_passages = None
+            if self.args.use_passages:
+                uid_to_passage_id = load_uid_to_passage_id_mapping(
+                    self.args.uid_to_passage_id_path
+                )
+                gt_passages = extract_gt_passage_ids(
+                    ground_truth,
+                    uid_to_passage_id=uid_to_passage_id,
+                    passage_type=self.args.passage_type,
+                )
             metrics_tracker = MetricsTracker(
                 user_query=user_query,
                 gt_tables=gt_tables,
@@ -359,6 +371,10 @@ class QueryRunner:
                 initial_candidate_clusters=initial_candidate_clusters,
                 k_relevant_tables=self.args.k_relevant_tables,
                 embedder=self.embedder,
+                gt_passages=gt_passages,
+                relevant_passage_ids=self.relevant_passage_ids,
+                k_relevant_passages=self.args.k_relevant_passages,
+                use_passages=self.args.use_passages,
                 llm=self.llm,
                 temperature=0.0,
                 llm_judge_enabled=not self.args.no_llm_judge,
