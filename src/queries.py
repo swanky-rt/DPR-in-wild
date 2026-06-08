@@ -146,6 +146,9 @@ def sample_queries(
 def resolve_queries(args) -> List[Dict[str, Any]]:
     query_ids = _parse_query_ids(getattr(args, "query_id", None))
 
+    if args.user_query and args.query_file:
+        raise ValueError("Provide either --user_query or --query_file, not both.")
+
     if args.user_query:
         if query_ids:
             raise ValueError("--query_id cannot be used with --user_query.")

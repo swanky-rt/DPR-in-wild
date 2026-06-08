@@ -1,0 +1,242 @@
+"""Parallel query execution via submitit (Slurm or local process pool)."""
+
+from __future__ import annotations
+
+import json
+import os
+import sys
+import time
+from typing import Any, Dict, List, Optional, Tuple
+
+from src.clustering import ensure_inference_clusters
+from src.cli_ui import init_ui
+from src.metrics.aggregate import format_run_metrics_summary
+from src.pipeline import (
+    args_from_dict,
+    find_latest_run_dir,
+    load_run_queries,
+    merge_results_from_disk,
+    save_run_queries,
+    write_results_all,
+)
+from src.queries import resolve_queries
+from src.query_runner import QueryRunner
+from src.tracking import UsageSummary, format_usage_line, reset_tracker
+from src.utils import load_json, set_seed
+
+SUBMITIT_ARG_NAMES = frozenset(
+    {
+        "submitit",
+        "local",
+        "max_workers",
+        "slurm_partition",
+        "timeout_min",
+        "cpus_per_task",
+        "gpus_per_node",
+        "mem_gb",
+        "merge_only",
+        "run_dir",
+    }
+)
+
+
+def worker_args(args) -> Dict[str, Any]:
+    """Pickle-friendly args for submitit workers (no Rich UI, no submitit flags)."""
+    raw = {k: v for k, v in vars(args).items() if k not in SUBMITIT_ARG_NAMES}
+    raw["rich_cli"] = False
+    raw["silent"] = True
+    raw["use_timestamp_dir"] = False
+    return raw
+
+
+def resolve_run_dir(args) -> Optional[str]:
+    if args.run_dir:
+        return os.path.abspath(args.run_dir)
+    if args.merge_only:
+        return find_latest_run_dir(args.output_dir)
+    return None
+
+
+def run_query_job(
+    args_dict: Dict[str, Any],
+    query_record: Dict[str, Any],
+    log_dir: str,
+    inference_clusters_path: str,
+) -> Dict[str, Any]:
+    """Submitit worker entrypoint: execute one query in an isolated process."""
+    args = args_from_dict(args_dict)
+    set_seed(args.seed)
+    init_ui(silent=True, rich_cli=False)
+    reset_tracker()
+
+    inference_clusters = load_json(inference_clusters_path)
+    runner = QueryRunner(args, inference_clusters, log_dir)
+    return runner.run(query_record)
+
+
+def _usage_from_payload(payload: Dict[str, Any]) -> UsageSummary:
+    usage_raw = payload["usage"]
+    if "total" in usage_raw:
+        return UsageSummary(**usage_raw["total"])
+    return UsageSummary(**usage_raw)
+
+
+def report_merged_results(
+    log_dir: str,
+    queries: List[Dict[str, Any]],
+    *,
+    compute_metrics: bool,
+    run_time_taken: Optional[float] = None,
+) -> str:
+    payload = merge_results_from_disk(
+        log_dir,
+        queries,
+        compute_metrics=compute_metrics,
+        run_time_taken=run_time_taken,
+    )
+    results_path = write_results_all(log_dir, payload)
+    usage = _usage_from_payload(payload)
+    print(f"\nMerged {len(payload['results'])} queries into {results_path}")
+    print(f"Run usage: {format_usage_line(usage)} ({usage.n_calls} API calls)")
+    summary = payload.get("metrics_summary")
+    if summary:
+        print()
+        print(format_run_metrics_summary(summary))
+    return results_path
+
+
+def run_merge_only(args) -> int:
+    log_dir = resolve_run_dir(args)
+    if not log_dir:
+        print(
+            "No run directory found; pass --run_dir or ensure --output_dir "
+            "contains a prior --submitit run with run_queries.json.",
+            file=sys.stderr,
+        )
+        return 1
+    if not os.path.isdir(log_dir):
+        print(f"Not a directory: {log_dir}", file=sys.stderr)
+        return 1
+
+    args_path = os.path.join(log_dir, "args.json")
+    if os.path.isfile(args_path):
+        with open(args_path, encoding="utf-8") as f:
+            saved = json.load(f)
+        compute_metrics = bool(saved.get("compute_metrics", args.compute_metrics))
+    else:
+        compute_metrics = bool(args.compute_metrics)
+
+    queries = load_run_queries(log_dir)
+    try:
+        report_merged_results(log_dir, queries, compute_metrics=compute_metrics)
+    except FileNotFoundError as exc:
+        print(exc, file=sys.stderr)
+        return 1
+    return 0
+
+
+def run_submitit_pipeline(args, log_dir: str) -> int:
+    submitit_folder = os.path.join(log_dir, "submitit_logs")
+    os.makedirs(submitit_folder, exist_ok=True)
+
+    print(f"Run directory: {log_dir}")
+    print(f"Submitit logs: {submitit_folder}\n")
+
+    inference_clusters = ensure_inference_clusters(args)
+    print(f"Inference clusters: {len(inference_clusters)}")
+
+    queries = resolve_queries(args)
+    if len(queries) <= 1:
+        print("Warning: only one query; --submitit adds overhead vs sequential mode")
+
+    save_run_queries(log_dir, queries)
+
+    args_dict = worker_args(args)
+    clusters_path = args.inference_clusters_path
+    executor = _build_submitit_executor(submitit_folder, args)
+
+    print(f"\nSubmitting {len(queries)} jobs …")
+    run_started = time.perf_counter()
+    jobs = _submit_query_jobs(executor, args_dict, queries, log_dir, clusters_path)
+    for query_id, job in jobs:
+        print(f"  submitted {query_id} → job {job.job_id}")
+
+    print("\nWaiting for jobs …")
+    completed, failures = _wait_for_submitit_jobs(jobs)
+
+    if failures:
+        print(
+            f"\n{len(failures)} job(s) failed; merging {len(completed)} successful result(s).",
+            file=sys.stderr,
+        )
+        if not completed:
+            return 1
+        completed_set = set(completed)
+        queries = [q for q in queries if str(q["query_id"]) in completed_set]
+
+    report_merged_results(
+        log_dir,
+        queries,
+        compute_metrics=bool(args.compute_metrics),
+        run_time_taken=time.perf_counter() - run_started,
+    )
+    return 1 if failures else 0
+
+
+def _build_submitit_executor(folder: str, args):
+    import submitit
+
+    if args.local:
+        return submitit.LocalExecutor(folder=folder, max_workers=args.max_workers)
+
+    executor = submitit.AutoExecutor(folder=folder)
+    slurm: Dict[str, Any] = {}
+    if args.slurm_partition:
+        slurm["slurm_partition"] = args.slurm_partition
+    if args.timeout_min is not None:
+        slurm["timeout_min"] = args.timeout_min
+    if args.cpus_per_task is not None:
+        slurm["cpus_per_task"] = args.cpus_per_task
+    if args.gpus_per_node is not None:
+        slurm["gpus_per_node"] = args.gpus_per_node
+    if args.mem_gb is not None:
+        slurm["mem_gb"] = args.mem_gb
+    if slurm:
+        executor.update_parameters(**slurm)
+    return executor
+
+
+def _submit_query_jobs(
+    executor,
+    args_dict: Dict[str, Any],
+    queries: List[Dict[str, Any]],
+    log_dir: str,
+    inference_clusters_path: str,
+) -> List[Tuple[str, Any]]:
+    jobs: List[Tuple[str, Any]] = []
+    for query in queries:
+        job = executor.submit(
+            run_query_job,
+            args_dict,
+            query,
+            log_dir,
+            inference_clusters_path,
+        )
+        jobs.append((str(query["query_id"]), job))
+    return jobs
+
+
+def _wait_for_submitit_jobs(
+    jobs: List[Tuple[str, Any]],
+) -> Tuple[List[str], List[Tuple[str, Exception]]]:
+    completed: List[str] = []
+    failures: List[Tuple[str, Exception]] = []
+    for query_id, job in jobs:
+        try:
+            job.result()
+            completed.append(query_id)
+            print(f"  finished {query_id} (job {job.job_id})")
+        except Exception as exc:
+            failures.append((query_id, exc))
+            print(f"  FAILED {query_id} (job {job.job_id}): {exc}", file=sys.stderr)
+    return completed, failures

@@ -129,6 +129,46 @@
       --llm_model gpt-5-mini
     ```
 
+3. Run queries in parallel (local or Slurm via [submitit](https://github.com/facebookincubator/submitit)):
+
+    One job per query; the coordinator runs clustering once, submits workers, then merges `results_all.json`.
+
+    **Local (process pool):**
+    ```bash
+    python -m src.run \
+      --submitit --local --max_workers 2 \
+      --data_dir data/hybridqa \
+      --output_dir results \
+      --query_file data/hybridqa/queries_60.json \
+      --n_queries 3 \
+      --budget 10 \
+      --llm_provider litellm \
+      --llm_model azure/gpt-5-mini
+    ```
+
+    **Slurm cluster:**
+    ```bash
+    python -m src.run \
+      --submitit \
+      --data_dir data/hybridqa \
+      --output_dir results \
+      --query_file data/hybridqa/queries_60.json \
+      --n_queries 10 \
+      --slurm_partition gpu \
+      --timeout_min 120 \
+      --cpus_per_task 4 \
+      --budget 10
+    ```
+
+    Re-merge after partial failures on a prior `--submitit` run (requires `run_queries.json`
+    in the run directory; uses latest run under `--output_dir` if `--run_dir` is omitted):
+    ```bash
+    python -m src.run --merge_only --output_dir results
+    python -m src.run --merge_only --run_dir results/20260101-120000
+    ```
+
+    Slurm-specific flags: `--slurm_partition`, `--timeout_min`, `--cpus_per_task`, `--gpus_per_node`, `--mem_gb`. Use `--submitit --local --max_workers N` for local parallelism.
+
 #### Pipeline details
 
 - **Table embeddings (one-time)**: if `data/hybridqa/table_embeddings.json` does not exist, it is generated from `schema_descriptions.json` using `--embedding_provider` and `--embedding_model`.
@@ -140,6 +180,7 @@
 
 For each query you will see:
 - `args.json`: run configuration
+- `run_queries.json`: saved query list for the run (`--submitit` only; used by `--merge_only`)
 - `<query_id>/iteration_<idx>.json`: per-budget-step artifacts (sub-question, SQL, attempts, execution preview, answer)
 - `<query_id>/result.json`: aggregated results for the query
 - `<query_id>/metrics.json`: evaluation metrics (when `--compute_metrics` is enabled, or after offline recomputation)

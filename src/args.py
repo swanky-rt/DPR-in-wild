@@ -283,6 +283,74 @@ class ArgParser(argparse.ArgumentParser):
             help="Compute embedding-based finding diversity in operational metrics.",
         )
 
+        # Parallel execution via submitit (one Slurm/local job per query)
+        self.add_argument(
+            "--submitit",
+            action=argparse.BooleanOptionalAction,
+            default=False,
+            help="Run each query as a separate submitit job (Slurm or local process pool).",
+        )
+        self.add_argument(
+            "--local",
+            action=argparse.BooleanOptionalAction,
+            default=False,
+            help="With --submitit: use LocalExecutor instead of Slurm AutoExecutor.",
+        )
+        self.add_argument(
+            "--max_workers",
+            type=int,
+            default=2,
+            help="With --submitit --local: max concurrent local jobs.",
+        )
+        self.add_argument(
+            "--slurm_partition",
+            type=str,
+            default=None,
+            help="With --submitit: Slurm partition for each query job.",
+        )
+        self.add_argument(
+            "--timeout_min",
+            type=int,
+            default=None,
+            help="With --submitit: Slurm wall-time limit per query job (minutes).",
+        )
+        self.add_argument(
+            "--cpus_per_task",
+            type=int,
+            default=None,
+            help="With --submitit: Slurm CPUs per query job.",
+        )
+        self.add_argument(
+            "--gpus_per_node",
+            type=int,
+            default=None,
+            help="With --submitit: Slurm GPUs per query job.",
+        )
+        self.add_argument(
+            "--mem_gb",
+            type=int,
+            default=None,
+            help="With --submitit: Slurm memory (GB) per query job.",
+        )
+        self.add_argument(
+            "--merge_only",
+            action=argparse.BooleanOptionalAction,
+            default=False,
+            help=(
+                "Merge a prior --submitit run into results_all.json (requires "
+                "run_queries.json in the run directory; no new jobs)."
+            ),
+        )
+        self.add_argument(
+            "--run_dir",
+            type=str,
+            default=None,
+            help=(
+                "Run directory for --merge_only; defaults to the latest "
+                "--submitit run under --output_dir."
+            ),
+        )
+
         # BERTopic / clustering hyperparameters (tuned on ~100 tables)
         self.add_argument("--umap_n_neighbors", type=int, default=10)
         self.add_argument("--umap_min_dist", type=float, default=0.1)
