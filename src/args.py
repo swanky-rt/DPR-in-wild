@@ -105,7 +105,10 @@ class ArgParser(argparse.ArgumentParser):
         self.add_argument(
             "--passage_descriptions_path",
             type=str,
-            help="Path to passage metadata JSON (default: <data_dir>/passage_descriptions.json)",
+            help=(
+                "Path to passage metadata JSON (default: <data_dir>/passage_descriptions.json "
+                "for synth, passage_descriptions_raw.json for raw)"
+            ),
         )
 
         self.add_argument(

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import os
+import shutil
 import subprocess
 import sys
 import time
@@ -38,9 +39,16 @@ from src.queries import resolve_queries
 from src.report import generate_final_report
 from src.sql_db import materialize_lake_sqlite
 from src.tracking import format_usage_line, get_tracker, reset_tracker
-from src.utils import ensure_dir, load_json, log, save_json
+from src.utils import (
+    ensure_dir,
+    load_json,
+    log,
+    passage_descriptions_filename,
+    query_passage_descriptions_path,
+    resolve_passage_descriptions_source,
+    save_json,
+)
 
-AGENT_OUTPUT_FILENAME = "agent_output.json"
 DEFAULT_OPENCODE_TIMEOUT_SEC = 1800
 PROJECT_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
@@ -74,7 +82,7 @@ def build_opencode_prompt(
     passage_block = ""
     if use_passages and passage_descriptions_path:
         passage_block = f"""
-Passage metadata file: {passage_descriptions_path}
+Passage descriptions: {passage_descriptions_path}
 Load a passage: {_lake_tool_cmd(query_dir, "passage", "P<id>")}
 Cite passages in answers as [P<id>].
 """
@@ -99,16 +107,13 @@ Run SQL:
 Record a finding (required after each step; use --no-sql for passage-only findings):
 {_lake_tool_cmd(query_dir, "commit", "--sub-question", '"..."', "--answer", '"..."')}
 {_lake_tool_cmd(query_dir, "commit", "--sub-question", '"..."', "--answer", '"..."', "--no-sql")}
+Cite tables in answers as [T<id>].
 
 Check budget status:
 {_lake_tool_cmd(query_dir, "status")}
 {passage_block}
-When finished, write {AGENT_OUTPUT_FILENAME} in the working directory:
-{{
-  "answer": "<final report synthesizing your findings>"
-}}
-
-Use only lake evidence. Do not use outside knowledge.
+Use only lake evidence. Do not use outside knowledge. Do not invent facts beyond the evidence.
+Do not modify the lake in any way. Decide on the best course of action in each step without prompting for confirmation.
 """
 
 
@@ -144,18 +149,42 @@ def _compute_relevance(
     return topk_table_ids, topk_passage_ids
 
 
+def _materialize_passage_descriptions(
+    query_dir: str,
+    source_path: str,
+    passage_type: str,
+) -> str:
+    """Link or copy passage descriptions into the query workspace for the agent."""
+    dest = query_passage_descriptions_path(query_dir, passage_type)
+    if not os.path.isfile(source_path):
+        raise FileNotFoundError(f"{passage_descriptions_filename(passage_type)} not found at {source_path}")
+    if os.path.lexists(dest):
+        return dest
+    abs_source = os.path.abspath(source_path)
+    try:
+        os.symlink(abs_source, dest)
+    except OSError:
+        shutil.copy2(abs_source, dest)
+    return dest
+
+
 def _setup_query_workspace(
     args: Namespace,
     query_dir: str,
     sqlite_db_path: str,
 ) -> None:
+    passage_descriptions_path = None
+    if args.use_passages:
+        passage_descriptions_path = _materialize_passage_descriptions(
+            query_dir,
+            resolve_passage_descriptions_source(args),
+            args.passage_type,
+        )
     write_config(
         query_dir,
         {
             "sqlite_path": sqlite_db_path,
-            "passage_descriptions_path": (
-                args.passage_descriptions_path if args.use_passages else None
-            ),
+            "passage_descriptions_path": passage_descriptions_path,
             "budget": args.budget,
             "max_sql_attempts": args.max_sql_attempts,
         },
@@ -197,21 +226,6 @@ def write_iteration_artifacts(
             save_json(os.path.join(query_dir, f"iteration_{step:03d}.json"), skipped)
 
     return recorded
-
-
-def resolve_final_report(
-    llm,
-    user_query: str,
-    report_iterations: List[Dict[str, Any]],
-    agent_output_path: str,
-    temperature: float,
-) -> str:
-    if os.path.isfile(agent_output_path):
-        agent_output = load_json(agent_output_path)
-        answer = (agent_output.get("answer") or "").strip()
-        if answer:
-            return answer
-    return generate_final_report(llm, user_query, report_iterations, temperature)
 
 
 def _build_metrics_tracker(
@@ -353,11 +367,10 @@ def finalize_query_from_workspace(
     ]
 
     llm = get_llm_client(args.llm_provider, args.llm_model)
-    report = resolve_final_report(
+    report = generate_final_report(
         llm,
         user_query,
         report_iterations,
-        os.path.join(query_dir, AGENT_OUTPUT_FILENAME),
         args.temperature,
     )
 
@@ -449,7 +462,9 @@ def run_opencode_query(
         max_sql_attempts=args.max_sql_attempts,
         use_passages=args.use_passages,
         passage_descriptions_path=(
-            args.passage_descriptions_path if args.use_passages else None
+            query_passage_descriptions_path(query_dir, args.passage_type)
+            if args.use_passages
+            else None
         ),
     )
     prompt_path = os.path.join(query_dir, "prompt.txt")
@@ -513,6 +528,14 @@ def run_opencode_query(
     return result
 
 
+def _remove_materialized_sqlite(sqlite_db_path: str) -> None:
+    """Delete the on-disk lake DB and any SQLite journal sidecar files."""
+    for suffix in ("", "-wal", "-shm"):
+        path = f"{sqlite_db_path}{suffix}"
+        if os.path.isfile(path):
+            os.remove(path)
+
+
 def run_opencode_baseline(args: Namespace, log_dir: str) -> str:
     """Run the OpenCode baseline and return results_all.json path."""
     from src.pipeline import (
@@ -536,62 +559,69 @@ def run_opencode_baseline(args: Namespace, log_dir: str) -> str:
         )
         log(f"Materialized data lake SQLite: {sqlite_db_path}", silent=args.silent)
 
-        inference_clusters: List[dict] = []
-        if os.path.isfile(args.inference_clusters_path):
-            inference_clusters = load_json(args.inference_clusters_path)
-
-        queries = resolve_queries(args)
-        save_run_queries(log_dir, queries)
-        if ui.rich_cli:
-            ui.configure_queries(len(queries))
-            ui.set_phase("OpenCode baseline")
-
-        embedder = get_embedding_client(
-            args.embedding_provider,
-            args.embedding_model,
-            gpu=args.gpu,
-        )
-
         results: List[Dict[str, Any]] = []
-        if ui.rich_cli:
-            for i, query in enumerate(queries, start=1):
-                results.append(
-                    run_opencode_query(
-                        args,
-                        query,
-                        log_dir,
-                        sqlite_db_path,
-                        inference_clusters,
-                        embedder,
-                        query_index=i,
-                    )
-                )
-                ui.finish_query()
-        else:
-            for query in tqdm(queries, desc="Queries", disable=args.silent):
-                results.append(
-                    run_opencode_query(
-                        args,
-                        query,
-                        log_dir,
-                        sqlite_db_path,
-                        inference_clusters,
-                        embedder,
-                    )
-                )
+        results_path = ""
+        payload: Dict[str, Any] = {}
 
-        payload = build_results_payload(
-            results,
-            compute_metrics=bool(args.compute_metrics),
-            run_time_taken=time.perf_counter() - run_started,
-            usage=get_tracker().to_dict(),
-        )
-        results_path = write_results_all(log_dir, payload)
-        ui.set_results_summary(
-            results_path,
-            n_queries=len(queries),
-            n_completed=len(results),
-        )
+        try:
+            inference_clusters: List[dict] = []
+            if os.path.isfile(args.inference_clusters_path):
+                inference_clusters = load_json(args.inference_clusters_path)
+
+            queries = resolve_queries(args)
+            save_run_queries(log_dir, queries)
+            if ui.rich_cli:
+                ui.configure_queries(len(queries))
+                ui.set_phase("OpenCode baseline")
+
+            embedder = get_embedding_client(
+                args.embedding_provider,
+                args.embedding_model,
+                gpu=args.gpu,
+            )
+
+            if ui.rich_cli:
+                for i, query in enumerate(queries, start=1):
+                    results.append(
+                        run_opencode_query(
+                            args,
+                            query,
+                            log_dir,
+                            sqlite_db_path,
+                            inference_clusters,
+                            embedder,
+                            query_index=i,
+                        )
+                    )
+                    ui.finish_query()
+            else:
+                for query in tqdm(queries, desc="Queries", disable=args.silent):
+                    results.append(
+                        run_opencode_query(
+                            args,
+                            query,
+                            log_dir,
+                            sqlite_db_path,
+                            inference_clusters,
+                            embedder,
+                        )
+                    )
+
+            payload = build_results_payload(
+                results,
+                compute_metrics=bool(args.compute_metrics),
+                run_time_taken=time.perf_counter() - run_started,
+                usage=get_tracker().to_dict(),
+            )
+            results_path = write_results_all(log_dir, payload)
+            ui.set_results_summary(
+                results_path,
+                n_queries=len(queries),
+                n_completed=len(results),
+            )
+        finally:
+            _remove_materialized_sqlite(sqlite_db_path)
+            log(f"Removed materialized SQLite: {sqlite_db_path}", silent=args.silent)
 
     print_run_completion(
         n_queries=len(results),

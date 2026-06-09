@@ -72,6 +72,39 @@ def default_inference_clusters_filename(
     return f"inference_clusters_tables-passages-{passage_type}.json"
 
 
+def passage_path_suffix(passage_type: str = "synth") -> str:
+    passage_type = passage_type or "synth"
+    return "" if passage_type == "synth" else f"_{passage_type}"
+
+
+def passage_descriptions_filename(passage_type: str = "synth") -> str:
+    return f"passage_descriptions{passage_path_suffix(passage_type)}.json"
+
+
+def default_passage_descriptions_path(
+    data_dir: str,
+    passage_type: str = "synth",
+) -> str:
+    return os.path.join(data_dir, passage_descriptions_filename(passage_type))
+
+
+def query_passage_descriptions_path(query_dir: str, passage_type: str = "synth") -> str:
+    return os.path.join(query_dir, passage_descriptions_filename(passage_type))
+
+
+def resolve_passage_descriptions_source(args) -> str:
+    """Return passage descriptions JSON path for the configured passage_type."""
+    if getattr(args, "passage_descriptions_path", None):
+        return args.passage_descriptions_path
+    data_dir = getattr(args, "data_dir", None)
+    if not data_dir:
+        raise ValueError(
+            "passage_descriptions_path or data_dir is required when use_passages=True"
+        )
+    passage_type = getattr(args, "passage_type", "synth") or "synth"
+    return default_passage_descriptions_path(data_dir, passage_type)
+
+
 def resolve_default_paths(args) -> None:
     """Fill in path defaults that depend on data_dir."""
     use_passages = bool(getattr(args, "use_passages", False))
@@ -85,7 +118,7 @@ def resolve_default_paths(args) -> None:
         args.table_embeddings_path = os.path.join(args.data_dir, "table_embeddings.json")
     if not args.tables_lake_dir:
         args.tables_lake_dir = os.path.join(args.data_dir, "lake")
-    passage_suffix = "" if passage_type == "synth" else f"_{passage_type}"
+    passage_suffix = passage_path_suffix(passage_type)
     if not getattr(args, "passage_embeddings_path", None):
         args.passage_embeddings_path = os.path.join(
             args.data_dir, f"passage_embeddings{passage_suffix}.json"
@@ -101,9 +134,7 @@ def resolve_default_paths(args) -> None:
             args.data_dir, "dpdisc_uid_to_table_id.json"
         )
     if not getattr(args, "passage_descriptions_path", None):
-        args.passage_descriptions_path = os.path.join(
-            args.data_dir, f"passage_descriptions{passage_suffix}.json"
-        )
+        args.passage_descriptions_path = resolve_passage_descriptions_source(args)
     # Default query file only when neither single-query nor file was given
     if not getattr(args, "query_file", None) and not getattr(args, "user_query", None):
         args.query_file = os.path.join(args.data_dir, "queries.json")

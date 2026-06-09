@@ -11,11 +11,18 @@ from argparse import Namespace
 from unittest.mock import patch
 
 from src.opencode import (
+    _remove_materialized_sqlite,
+    _setup_query_workspace,
     build_opencode_prompt,
     finalize_query_from_workspace,
     findings_to_iterations,
     invoke_opencode,
     write_iteration_artifacts,
+)
+from src.utils import (
+    passage_descriptions_filename,
+    query_passage_descriptions_path,
+    resolve_passage_descriptions_source,
 )
 from src.opencode_lake_tool import cmd_commit, cmd_passage, cmd_sql, write_config
 from src.sql_db import materialize_lake_sqlite
@@ -24,6 +31,36 @@ from src.sql_db import materialize_lake_sqlite
 FIXTURES = os.path.join(os.path.dirname(__file__), "fixtures")
 LAKE_DIR = os.path.join(FIXTURES, "opencode_lake")
 PASSAGES_PATH = os.path.join(FIXTURES, "opencode_passages.json")
+QUERY_RECORD = {
+    "query_id": "q1",
+    "query_text": "Test question?",
+    "coverage": "low",
+}
+
+
+def _finalize_test_args(**overrides) -> Namespace:
+    defaults = {
+        "budget": 2,
+        "compute_metrics": False,
+        "temperature": 1.0,
+        "llm_provider": "openai",
+        "llm_model": "gpt-5-mini",
+        "tables_lake_dir": LAKE_DIR,
+        "use_passages": False,
+        "passage_type": "synth",
+        "uid_to_table_id_path": "",
+        "uid_to_passage_id_path": "",
+        "k_relevant_tables": 10,
+        "k_relevant_passages": 10,
+        "compute_embed_diversity": False,
+        "embedding_provider": "local",
+        "embedding_model": "test",
+        "gpu": False,
+        "judge_models": "gpt-5-mini",
+        "no_llm_judge": True,
+    }
+    defaults.update(overrides)
+    return Namespace(**defaults)
 
 
 def _run_tool(workdir: str, *args: str) -> dict:
@@ -195,34 +232,16 @@ class TestOpenCodeAdapter(unittest.TestCase):
             sql=None,
             needs_sql=True,
         )
+        with open(
+            os.path.join(self.query_dir, "agent_output.json"),
+            "w",
+            encoding="utf-8",
+        ) as f:
+            json.dump({"answer": "Agent-authored report"}, f)
 
-        args = Namespace(
-            budget=2,
-            compute_metrics=False,
-            temperature=1.0,
-            llm_provider="openai",
-            llm_model="gpt-5-mini",
-            tables_lake_dir=LAKE_DIR,
-            use_passages=False,
-            passage_type="synth",
-            uid_to_table_id_path="",
-            uid_to_passage_id_path="",
-            k_relevant_tables=10,
-            k_relevant_passages=10,
-            compute_embed_diversity=False,
-            embedding_provider="local",
-            embedding_model="test",
-            gpu=False,
-            judge_models="gpt-5-mini",
-            no_llm_judge=True,
-        )
         result = finalize_query_from_workspace(
-            args,
-            {
-                "query_id": "q1",
-                "query_text": "Test question?",
-                "coverage": "low",
-            },
+            _finalize_test_args(),
+            QUERY_RECORD,
             self.query_dir,
             topk_table_ids=["T1"],
             topk_passage_ids=[],
@@ -230,28 +249,103 @@ class TestOpenCodeAdapter(unittest.TestCase):
         )
         self.assertEqual(result["query_id"], "q1")
         self.assertEqual(result["method"], "opencode")
+        self.assertEqual(result["answer"], "Synthetic report")
         self.assertEqual(len(result["iterations"]), 1)
+        mock_report.assert_called_once()
         self.assertTrue(os.path.isfile(os.path.join(self.query_dir, "result.json")))
 
 
 class TestOpenCodePrompt(unittest.TestCase):
+    def setUp(self) -> None:
+        self.tmp = tempfile.mkdtemp()
+        self.query_dir = os.path.join(self.tmp, "q1")
+        os.makedirs(self.query_dir)
+
+    def tearDown(self) -> None:
+        shutil.rmtree(self.tmp, ignore_errors=True)
+
     def test_prompt_mentions_budget_and_passages(self) -> None:
+        passage_path = query_passage_descriptions_path(self.query_dir, "synth")
         prompt = build_opencode_prompt(
             query_id="q1",
             user_query="What is X?",
             schema_descriptions_path="/tmp/schema.json",
             sqlite_db_path="/tmp/lake.sqlite",
-            query_dir="/tmp/query",
+            query_dir=self.query_dir,
             budget=5,
             max_sql_attempts=3,
             use_passages=True,
-            passage_descriptions_path=PASSAGES_PATH,
+            passage_descriptions_path=passage_path,
         )
         self.assertIn("at most 5 findings", prompt)
         self.assertIn("up to 3 SQL attempts", prompt)
-        self.assertIn(PASSAGES_PATH, prompt)
+        self.assertIn(passage_path, prompt)
+        self.assertIn("Passage descriptions:", prompt)
+        self.assertNotIn("agent_output.json", prompt)
         self.assertIn("opencode_lake_tool", prompt)
         self.assertIn("PYTHONPATH=", prompt)
+
+    def test_setup_query_workspace_materializes_passage_descriptions(self) -> None:
+        for passage_type, explicit_path in (("synth", True), ("raw", False)):
+            with self.subTest(passage_type=passage_type):
+                query_dir = os.path.join(self.tmp, f"q_{passage_type}")
+                os.makedirs(query_dir, exist_ok=True)
+                data_dir = os.path.join(self.tmp, f"data_{passage_type}")
+                os.makedirs(data_dir, exist_ok=True)
+                source = os.path.join(self.tmp, passage_descriptions_filename(passage_type))
+                shutil.copy(PASSAGES_PATH, source)
+
+                if explicit_path:
+                    args = Namespace(
+                        use_passages=True,
+                        passage_descriptions_path=source,
+                        passage_type=passage_type,
+                        budget=2,
+                        max_sql_attempts=3,
+                    )
+                else:
+                    resolved = os.path.join(
+                        data_dir, passage_descriptions_filename(passage_type)
+                    )
+                    self.assertEqual(
+                        resolve_passage_descriptions_source(
+                            Namespace(
+                                use_passages=True,
+                                passage_descriptions_path=None,
+                                passage_type=passage_type,
+                                data_dir=data_dir,
+                            )
+                        ),
+                        resolved,
+                    )
+                    shutil.copy(source, resolved)
+                    args = Namespace(
+                        use_passages=True,
+                        passage_descriptions_path=None,
+                        passage_type=passage_type,
+                        data_dir=data_dir,
+                        budget=2,
+                        max_sql_attempts=3,
+                    )
+
+                _setup_query_workspace(args, query_dir, "/tmp/lake.sqlite")
+                dest = query_passage_descriptions_path(query_dir, passage_type)
+                self.assertTrue(os.path.lexists(dest))
+                with open(dest, encoding="utf-8") as f:
+                    data = json.load(f)
+                self.assertIn("P1", data)
+
+
+class TestRemoveMaterializedSqlite(unittest.TestCase):
+    def test_removes_db_and_journal_files(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            db_path = os.path.join(tmp, "data_lake.sqlite")
+            for suffix in ("", "-wal", "-shm"):
+                with open(f"{db_path}{suffix}", "w", encoding="utf-8") as f:
+                    f.write("x")
+            _remove_materialized_sqlite(db_path)
+            for suffix in ("", "-wal", "-shm"):
+                self.assertFalse(os.path.isfile(f"{db_path}{suffix}"))
 
 
 class TestInvokeOpenCode(unittest.TestCase):

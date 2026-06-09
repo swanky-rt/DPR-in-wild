@@ -216,7 +216,7 @@ python -m src.run \
 - `--submitit` is not supported with `--method opencode` (sequential runs only).
 - Runs set `"method": "opencode"` in `result.json`; `args.json` records `--method opencode`.
 
-Per query, the agent works in `<run_dir>/<query_id>/` using the lake tool, then writes `agent_output.json` with a final report. The harness materializes `data_lake.sqlite` once per run.
+Per query, the agent works in `<run_dir>/<query_id>/` using the lake tool; the harness synthesizes the final report from committed findings (same as the main pipeline). Passage descriptions are linked into each query directory when `--use_passages` is set. The harness materializes `data_lake.sqlite` once per run and removes it when the run finishes.
 
 #### Output format
 
