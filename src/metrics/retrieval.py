@@ -31,22 +31,22 @@ def compute_lake_coverage(used_tables: Set[str], total_lake_tables: int) -> Opti
 
 def compute_table_gt_in_top_k(
     gt_tables: Set[str],
-    relevant_table_ids: List[str],
+    topk_table_ids: List[str],
 ) -> Optional[float]:
     if not gt_tables:
         return None
-    top_k = normalize_table_ids(relevant_table_ids)
+    top_k = normalize_table_ids(topk_table_ids)
     return len(gt_tables & top_k) / len(gt_tables)
 
 
 def compute_table_gt_reachable(
     gt_tables: Set[str],
     inference_clusters: List[dict],
-    relevant_table_ids: List[str],
+    topk_table_ids: List[str],
 ) -> Optional[float]:
     if not gt_tables:
         return None
-    rel = set(relevant_table_ids)
+    rel = set(topk_table_ids)
     reachable: Set[str] = set()
     for cluster in inference_clusters:
         cluster_tables = {
@@ -73,22 +73,22 @@ def compute_passage_precision(
 
 def compute_passage_gt_in_top_k(
     gt_passages: Set[str],
-    relevant_passage_ids: List[str],
+    topk_passage_ids: List[str],
 ) -> Optional[float]:
     if not gt_passages:
         return None
-    top_k = normalize_passage_ids(relevant_passage_ids)
+    top_k = normalize_passage_ids(topk_passage_ids)
     return len(gt_passages & top_k) / len(gt_passages)
 
 
 def compute_passage_gt_reachable(
     gt_passages: Set[str],
     inference_clusters: List[dict],
-    relevant_passage_ids: List[str],
+    topk_passage_ids: List[str],
 ) -> Optional[float]:
     if not gt_passages:
         return None
-    rel = normalize_passage_ids(relevant_passage_ids)
+    rel = normalize_passage_ids(topk_passage_ids)
     reachable: Set[str] = set()
     for cluster in inference_clusters:
         cluster_passages = normalize_passage_ids(
@@ -107,8 +107,8 @@ def build_retrieval_summary(
     *,
     gt_tables: Set[str],
     gt_passages: Set[str],
-    relevant_table_ids: List[str],
-    relevant_passage_ids: List[str],
+    topk_table_ids: List[str],
+    topk_passage_ids: List[str],
     inference_clusters: List[dict],
     k_relevant_tables: int,
     k_relevant_passages: int,
@@ -116,11 +116,11 @@ def build_retrieval_summary(
 ) -> dict:
     summary = {
         "table_gt_in_top_k": round4(
-            compute_table_gt_in_top_k(gt_tables, relevant_table_ids)
+            compute_table_gt_in_top_k(gt_tables, topk_table_ids)
         ),
         "table_gt_reachable": round4(
             compute_table_gt_reachable(
-                gt_tables, inference_clusters, relevant_table_ids
+                gt_tables, inference_clusters, topk_table_ids
             )
         ),
         "k_relevant_tables": k_relevant_tables,
@@ -130,13 +130,13 @@ def build_retrieval_summary(
         summary.update(
             {
                 "passage_gt_in_top_k": round4(
-                    compute_passage_gt_in_top_k(gt_passages, relevant_passage_ids)
+                    compute_passage_gt_in_top_k(gt_passages, topk_passage_ids)
                 ),
                 "passage_gt_reachable": round4(
                     compute_passage_gt_reachable(
                         gt_passages,
                         inference_clusters,
-                        relevant_passage_ids,
+                        topk_passage_ids,
                     )
                 ),
                 "k_relevant_passages": k_relevant_passages,

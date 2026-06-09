@@ -183,12 +183,12 @@ def cluster_similarity_rank_summary(
 
 def filter_clusters_by_tables_passages(
     inference_clusters: List[dict],
-    relevant_table_ids: List[str],
-    relevant_passage_ids: Optional[List[str]] = None,
+    topk_table_ids: List[str],
+    topk_passage_ids: Optional[List[str]] = None,
 ) -> List[dict]:
-    """Keep clusters that contain at least one relevant table or passage."""
-    rel_tables = set(relevant_table_ids)
-    rel_passages = set(relevant_passage_ids or [])
+    """Keep clusters that contain at least one top-k table or passage."""
+    rel_tables = set(topk_table_ids)
+    rel_passages = set(topk_passage_ids or [])
     out = []
     for cluster in inference_clusters:
         tids = {t["table_id"] for t in cluster.get("tables", [])}

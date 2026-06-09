@@ -257,8 +257,8 @@ class QueryRunner:
         # cluster_id -> number of budget iterations that selected this cluster
         self.cluster_visit_counts: Dict[str, int] = {}
         self.iterations: List[Dict[str, Any]] = []
-        self.relevant_table_ids: List[str] = []
-        self.relevant_passage_ids: List[str] = []
+        self.topk_table_ids: List[str] = []
+        self.topk_passage_ids: List[str] = []
         self.table_rank_by_id: Dict[str, int] = {}
         self.passage_rank_by_id: Dict[str, int] = {}
         self.candidate_clusters: List[dict] = []
@@ -301,7 +301,7 @@ class QueryRunner:
                 embedding_provider=self.args.embedding_provider,
                 embedder=self.embedder,
             )
-            self.relevant_table_ids = top_k_table_ids_from_ranks(
+            self.topk_table_ids = top_k_table_ids_from_ranks(
                 self.table_rank_by_id,
                 self.args.k_relevant_tables,
             )
@@ -313,13 +313,13 @@ class QueryRunner:
                     embedding_provider=self.args.embedding_provider,
                     embedder=self.embedder,
                 )
-                self.relevant_passage_ids = top_k_ids_from_ranks(
+                self.topk_passage_ids = top_k_ids_from_ranks(
                     self.passage_rank_by_id,
                     self.args.k_relevant_passages,
                 )
             else:
                 self.passage_rank_by_id = {}
-                self.relevant_passage_ids = []
+                self.topk_passage_ids = []
 
         if rich:
             ui.set_status("relevance")
@@ -337,8 +337,8 @@ class QueryRunner:
         self.failed_clusters = []
         self.candidate_clusters = filter_clusters_by_tables_passages(
             self.inference_clusters,
-            self.relevant_table_ids,
-            relevant_passage_ids=self.relevant_passage_ids if self.args.use_passages else None,
+            self.topk_table_ids,
+            topk_passage_ids=self.topk_passage_ids if self.args.use_passages else None,
         )
         total_inference_clusters = len(self.inference_clusters)
         retained_clusters = len(self.candidate_clusters)
@@ -369,14 +369,14 @@ class QueryRunner:
                 budget=self.args.budget,
                 gt_tables=gt_tables,
                 total_lake_tables=count_lake_tables(self.args.tables_lake_dir),
-                relevant_table_ids=self.relevant_table_ids,
+                topk_table_ids=self.topk_table_ids,
                 inference_clusters=self.inference_clusters,
                 initial_candidate_clusters=initial_candidate_clusters,
                 k_relevant_tables=self.args.k_relevant_tables,
                 embedder=self.embedder if self.args.compute_embed_diversity else None,
                 compute_embed_diversity=bool(self.args.compute_embed_diversity),
                 gt_passages=gt_passages,
-                relevant_passage_ids=self.relevant_passage_ids,
+                topk_passage_ids=self.topk_passage_ids,
                 k_relevant_passages=self.args.k_relevant_passages,
                 use_passages=self.args.use_passages,
                 judge_llms=(
@@ -481,8 +481,8 @@ class QueryRunner:
             "coverage": query_record.get("coverage"),
             "ground_truth": ground_truth,
             "answer": report,
-            "relevant_table_ids": self.relevant_table_ids,
-            "relevant_passage_ids": self.relevant_passage_ids,
+            "topk_table_ids": self.topk_table_ids,
+            "topk_passage_ids": self.topk_passage_ids,
             "total_inference_clusters": total_inference_clusters,
             "retained_clusters": retained_clusters,
             "report_iterations": report_iterations,

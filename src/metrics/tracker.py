@@ -44,14 +44,14 @@ class MetricsTracker:
         budget: int,
         gt_tables: Optional[List[str]],
         total_lake_tables: int,
-        relevant_table_ids: List[str],
+        topk_table_ids: List[str],
         inference_clusters: List[dict],
         initial_candidate_clusters: int,
         k_relevant_tables: int,
         embedder: Optional[EmbeddingClient] = None,
         compute_embed_diversity: bool = False,
         gt_passages: Optional[List[str]] = None,
-        relevant_passage_ids: Optional[List[str]] = None,
+        topk_passage_ids: Optional[List[str]] = None,
         k_relevant_passages: int = 0,
         use_passages: bool = False,
         judge_llms: Optional[List[LLMClient]] = None,
@@ -66,8 +66,8 @@ class MetricsTracker:
         self.gt_tables = normalize_table_ids(gt_tables)
         self.gt_passages = normalize_passage_ids(gt_passages)
         self.total_lake_tables = total_lake_tables
-        self.relevant_table_ids = list(relevant_table_ids)
-        self.relevant_passage_ids = list(relevant_passage_ids or [])
+        self.topk_table_ids = list(topk_table_ids)
+        self.topk_passage_ids = list(topk_passage_ids or [])
         self.inference_clusters = inference_clusters
         self.initial_candidate_clusters = initial_candidate_clusters
         self.k_relevant_tables = k_relevant_tables
@@ -99,8 +99,8 @@ class MetricsTracker:
         self.retrieval = build_retrieval_summary(
             gt_tables=self.gt_tables,
             gt_passages=self.gt_passages,
-            relevant_table_ids=self.relevant_table_ids,
-            relevant_passage_ids=self.relevant_passage_ids,
+            topk_table_ids=self.topk_table_ids,
+            topk_passage_ids=self.topk_passage_ids,
             inference_clusters=self.inference_clusters,
             k_relevant_tables=k_relevant_tables,
             k_relevant_passages=k_relevant_passages,
