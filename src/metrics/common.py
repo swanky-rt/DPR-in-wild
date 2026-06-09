@@ -178,10 +178,20 @@ def is_successful_iteration(execution: Optional[dict]) -> bool:
     return bool(execution.get("ok")) and int(execution.get("row_count", 0) or 0) > 0
 
 
+def answered_with_passage_evidence(iteration: dict) -> bool:
+    """True when the answer cites at least one passage."""
+    answer = (iteration.get("answer") or "").strip()
+    if not answer:
+        return False
+    return bool(extract_passages_from_answer(answer))
+
+
 def is_report_eligible_iteration(iteration: dict) -> bool:
-    """Include successful SQL runs and passage-only answers in the final report."""
+    """Include successful SQL runs, passage-only answers, and passage fallback when SQL fails."""
     if iteration.get("needs_sql"):
-        return is_successful_iteration(iteration.get("execution"))
+        if is_successful_iteration(iteration.get("execution")):
+            return True
+        return answered_with_passage_evidence(iteration)
     return True
 
 

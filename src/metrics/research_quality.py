@@ -337,6 +337,6 @@ def build_research_quality_summary(
         "finding_scores_sum": round4(total),
         "report_score": round4(report_score),
         "budget": budget,
-        "n_findings_scored": sum(1 for score in finding_scores if score > 0),
+        "n_findings_valid": sum(1 for score in finding_scores if score > 0),
         "finding_scores": [round4(score) or 0.0 for score in finding_scores],
     }

@@ -25,8 +25,8 @@ from src.metrics.research_quality import (
     parse_judge_model_specs,
 )
 from src.metrics.retrieval import (
-    compute_gt_in_top_k,
-    compute_gt_reachable,
+    compute_table_gt_in_top_k,
+    compute_table_gt_reachable,
     compute_lake_coverage,
     compute_passage_gt_in_top_k,
     compute_passage_gt_reachable,
@@ -144,8 +144,8 @@ class TestMetrics(unittest.TestCase):
             {"tables": [{"table_id": "T8"}]},
             {"tables": [{"table_id": "T2"}, {"table_id": "T5"}]},
         ]
-        self.assertEqual(compute_gt_in_top_k(gt, top_k), 1 / 3)
-        self.assertEqual(compute_gt_reachable(gt, clusters, top_k), 2 / 3)
+        self.assertEqual(compute_table_gt_in_top_k(gt, top_k), 1 / 3)
+        self.assertEqual(compute_table_gt_reachable(gt, clusters, top_k), 2 / 3)
 
     def test_is_successful_iteration(self):
         self.assertTrue(is_successful_iteration({"ok": True, "row_count": 1}))
@@ -166,6 +166,16 @@ class TestMetrics(unittest.TestCase):
                 {
                     "needs_sql": True,
                     "execution": {"ok": False, "row_count": 0},
+                    "answer": "Could not determine from SQL.",
+                }
+            )
+        )
+        self.assertTrue(
+            is_report_eligible_iteration(
+                {
+                    "needs_sql": True,
+                    "execution": {"ok": False, "row_count": 0},
+                    "answer": "Urban density is higher [P42].",
                 }
             )
         )
@@ -190,6 +200,15 @@ class TestMetrics(unittest.TestCase):
                     "needs_sql": True,
                     "execution": {"ok": False, "row_count": 0},
                     "answer": "failed",
+                }
+            )
+        )
+        self.assertTrue(
+            is_finding_iteration(
+                {
+                    "needs_sql": True,
+                    "execution": {"ok": False, "row_count": 0},
+                    "answer": "Answer from passages [P7].",
                 }
             )
         )
@@ -235,7 +254,7 @@ class TestMetrics(unittest.TestCase):
         )
         self.assertEqual(summary["finding_scores_sum"], 1.5)
         self.assertEqual(summary["report_score"], 0.375)
-        self.assertEqual(summary["n_findings_scored"], 2)
+        self.assertEqual(summary["n_findings_valid"], 2)
 
     def test_summarize_metrics_usage(self):
         from src.metrics.usage import capture_metrics_usage_start, summarize_metrics_usage
@@ -343,6 +362,30 @@ class TestMetrics(unittest.TestCase):
         single = compute_diversity(["only"], _FakeEmbedder())
         self.assertIsNone(single["mean"])
 
+    def test_sql_success_rate_uses_attempts_only(self):
+        from src.metrics.operational import build_operational_cumulative_metrics
+
+        metrics = build_operational_cumulative_metrics(
+            sql_attempts=2,
+            sql_successes=1,
+            clusters_excluded_cumulative=0,
+            initial_candidate_clusters=10,
+            diversity={"mean": None, "max": None},
+            n_findings=1,
+        )
+        self.assertEqual(metrics["sql_success_rate"], 0.5)
+        self.assertEqual(metrics["n_sql_attempts"], 2)
+
+        no_attempts = build_operational_cumulative_metrics(
+            sql_attempts=0,
+            sql_successes=0,
+            clusters_excluded_cumulative=0,
+            initial_candidate_clusters=10,
+            diversity={"mean": None, "max": None},
+            n_findings=0,
+        )
+        self.assertIsNone(no_attempts["sql_success_rate"])
+
     def test_aggregate_run_metrics(self):
         from src.metrics.aggregate import aggregate_run_metrics, format_run_metrics_summary
 
@@ -353,14 +396,18 @@ class TestMetrics(unittest.TestCase):
                     "research_quality": {
                         "report_score": 0.5,
                         "finding_scores_sum": 2.0,
-                        "n_findings_scored": 2,
+                        "n_findings_valid": 2,
                     },
                     "retrieval": {
-                        "gt_in_top_k": 1.0,
-                        "gt_reachable": 0.5,
+                        "table_gt_in_top_k": 1.0,
+                        "table_gt_reachable": 0.5,
+                        "passage_gt_in_top_k": 0.8,
+                        "passage_gt_reachable": 0.6,
                         "cumulative": {
                             "table_recall": 0.8,
                             "table_precision": 0.6,
+                            "passage_recall": 0.7,
+                            "passage_precision": 0.5,
                             "lake_coverage": 0.1,
                         },
                     },
@@ -380,14 +427,18 @@ class TestMetrics(unittest.TestCase):
                     "research_quality": {
                         "report_score": 0.25,
                         "finding_scores_sum": 1.0,
-                        "n_findings_scored": 1,
+                        "n_findings_valid": 1,
                     },
                     "retrieval": {
-                        "gt_in_top_k": 0.0,
-                        "gt_reachable": 1.0,
+                        "table_gt_in_top_k": 0.0,
+                        "table_gt_reachable": 1.0,
+                        "passage_gt_in_top_k": 0.2,
+                        "passage_gt_reachable": 0.4,
                         "cumulative": {
                             "table_recall": 0.4,
                             "table_precision": 0.2,
+                            "passage_recall": 0.3,
+                            "passage_precision": 0.1,
                             "lake_coverage": 0.05,
                         },
                     },
@@ -406,9 +457,12 @@ class TestMetrics(unittest.TestCase):
         self.assertEqual(summary["n_queries"], 2)
         self.assertEqual(summary["overall"]["report_score"], 0.375)
         self.assertEqual(summary["overall"]["retrieval"]["table_recall"], 0.6)
+        self.assertEqual(summary["overall"]["retrieval"]["passage_recall"], 0.5)
         self.assertEqual(summary["overall"]["operational"]["sql_success_rate"], 0.625)
         text = format_run_metrics_summary(summary)
         self.assertIn("q1", text)
+        self.assertIn("Overall avg table_recall:", text)
+        self.assertIn("Overall avg passage_recall:", text)
         self.assertIn("Overall avg report_score: 0.3750", text)
 
 

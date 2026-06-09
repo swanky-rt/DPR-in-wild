@@ -35,29 +35,22 @@ def extract_query_summary(
     diversity = operational.get("diversity") or {}
 
     retrieval_summary: Dict[str, Any] = {
-        "gt_in_top_k": retrieval.get("gt_in_top_k"),
-        "gt_reachable": retrieval.get("gt_reachable"),
+        "table_gt_in_top_k": retrieval.get("table_gt_in_top_k"),
+        "table_gt_reachable": retrieval.get("table_gt_reachable"),
         "table_recall": retrieval_cum.get("table_recall"),
         "table_precision": retrieval_cum.get("table_precision"),
         "lake_coverage": retrieval_cum.get("lake_coverage"),
+        "passage_gt_in_top_k": retrieval.get("passage_gt_in_top_k"),
+        "passage_gt_reachable": retrieval.get("passage_gt_reachable"),
+        "passage_recall": retrieval_cum.get("passage_recall"),
+        "passage_precision": retrieval_cum.get("passage_precision"),
     }
-    if retrieval.get("passage_gt_in_top_k") is not None or retrieval_cum.get(
-        "passage_recall"
-    ) is not None:
-        retrieval_summary.update(
-            {
-                "passage_gt_in_top_k": retrieval.get("passage_gt_in_top_k"),
-                "passage_gt_reachable": retrieval.get("passage_gt_reachable"),
-                "passage_recall": retrieval_cum.get("passage_recall"),
-                "passage_precision": retrieval_cum.get("passage_precision"),
-            }
-        )
 
     summary: Dict[str, Any] = {
         "query_id": query_id,
         "report_score": rq.get("report_score"),
         "finding_scores_sum": rq.get("finding_scores_sum"),
-        "n_findings_scored": rq.get("n_findings_scored"),
+        "n_findings_valid": rq.get("n_findings_valid"),
         "retrieval": retrieval_summary,
         "operational": {
             "sql_success_rate": operational.get("sql_success_rate"),
@@ -101,8 +94,8 @@ def aggregate_run_metrics(
     ]
 
     retrieval_keys = [
-        "gt_in_top_k",
-        "gt_reachable",
+        "table_gt_in_top_k",
+        "table_gt_reachable",
         "table_recall",
         "table_precision",
         "lake_coverage",
@@ -125,8 +118,8 @@ def aggregate_run_metrics(
             "finding_scores_sum": _mean(
                 [q.get("finding_scores_sum") for q in per_query]
             ),
-            "n_findings_scored": _mean_int(
-                [q.get("n_findings_scored") for q in per_query]
+            "n_findings_valid": _mean_int(
+                [q.get("n_findings_valid") for q in per_query]
             ),
             "retrieval": _aggregate_nested(per_query, "retrieval", retrieval_keys),
             "operational": _aggregate_nested(
@@ -151,13 +144,22 @@ def format_run_metrics_summary(summary: Dict[str, Any]) -> str:
         lines.append(f"{query_id:<24} {score_text:>14}")
     lines.append("")
     retrieval = overall.get("retrieval") or {}
-    if retrieval.get("table_recall") is not None:
+    for key in (
+        "table_recall",
+        "table_precision",
+        "table_gt_in_top_k",
+        "table_gt_reachable",
+        "passage_recall",
+        "passage_precision",
+        "passage_gt_in_top_k",
+        "passage_gt_reachable",
+    ):
+        value = retrieval.get(key)
+        if value is not None:
+            lines.append(f"Overall avg {key}: {value:.4f}")
+    if retrieval.get("lake_coverage") is not None:
         lines.append(
-            f"Overall avg table_recall: {retrieval['table_recall']:.4f}"
-        )
-    if retrieval.get("gt_reachable") is not None:
-        lines.append(
-            f"Overall avg gt_reachable: {retrieval['gt_reachable']:.4f}"
+            f"Overall avg lake_coverage: {retrieval['lake_coverage']:.4f}"
         )
     operational = overall.get("operational") or {}
     if operational.get("sql_success_rate") is not None:

@@ -651,7 +651,7 @@ class RichConsoleUI:
         if summary:
             self.log(
                 f"Metrics: report_score={summary.get('report_score')}, "
-                f"findings={summary.get('n_findings_scored')}"
+                f"findings={summary.get('n_findings_valid')}"
             )
         self._state.metrics_active = False
         self._state.status = "metrics complete"

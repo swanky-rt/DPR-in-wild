@@ -48,7 +48,7 @@ class _MetricsActivityTracker:
     def on_finish(self, summary: Optional[Dict[str, object]] = None) -> None:
         if summary:
             report_score = summary.get("report_score")
-            n_findings = summary.get("n_findings_scored")
+            n_findings = summary.get("n_findings_valid")
             self.activity = f"complete · report_score={report_score}"
             self._append(
                 f"Finished · report_score={report_score}, findings={n_findings}"
@@ -141,7 +141,7 @@ class UIMetricsReporter:
         if summary:
             ui.log(
                 f"Metrics: report_score={summary.get('report_score')}, "
-                f"findings={summary.get('n_findings_scored')}"
+                f"findings={summary.get('n_findings_valid')}"
             )
         ui.set_status("metrics complete")
 

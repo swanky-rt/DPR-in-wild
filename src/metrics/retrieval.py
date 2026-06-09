@@ -29,7 +29,7 @@ def compute_lake_coverage(used_tables: Set[str], total_lake_tables: int) -> Opti
     return len(used_tables) / total_lake_tables
 
 
-def compute_gt_in_top_k(
+def compute_table_gt_in_top_k(
     gt_tables: Set[str],
     relevant_table_ids: List[str],
 ) -> Optional[float]:
@@ -39,7 +39,7 @@ def compute_gt_in_top_k(
     return len(gt_tables & top_k) / len(gt_tables)
 
 
-def compute_gt_reachable(
+def compute_table_gt_reachable(
     gt_tables: Set[str],
     inference_clusters: List[dict],
     relevant_table_ids: List[str],
@@ -115,9 +115,13 @@ def build_retrieval_summary(
     use_passages: bool,
 ) -> dict:
     summary = {
-        "gt_in_top_k": round4(compute_gt_in_top_k(gt_tables, relevant_table_ids)),
-        "gt_reachable": round4(
-            compute_gt_reachable(gt_tables, inference_clusters, relevant_table_ids)
+        "table_gt_in_top_k": round4(
+            compute_table_gt_in_top_k(gt_tables, relevant_table_ids)
+        ),
+        "table_gt_reachable": round4(
+            compute_table_gt_reachable(
+                gt_tables, inference_clusters, relevant_table_ids
+            )
         ),
         "k_relevant_tables": k_relevant_tables,
         "n_gt_tables": len(gt_tables),

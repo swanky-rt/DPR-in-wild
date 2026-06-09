@@ -87,6 +87,7 @@ class MetricsTracker:
         self.finding_scores: List[float] = []
         self.steps_completed = 0
         self.steps_with_iteration = 0
+        self.sql_attempts = 0
         self.sql_successes = 0
         self.clusters_excluded_cumulative = 0
         self.per_step_history: List[Dict[str, Any]] = []
@@ -139,6 +140,7 @@ class MetricsTracker:
         operational_step = build_operational_step_metrics(
             step=step,
             sql_success_step=sql_success_step,
+            sql_attempts=self.sql_attempts,
             sql_successes=self.sql_successes,
             clusters_excluded_step=clusters_excluded_step,
             clusters_excluded_cumulative=self.clusters_excluded_cumulative,
@@ -202,9 +204,12 @@ class MetricsTracker:
         passages_step = normalize_passage_ids(list(extract_passages_from_answer(answer)))
         iteration["passages_cited"] = sorted(passages_step)
 
-        sql_success_step = is_successful_iteration(iteration.get("execution"))
-        if sql_success_step:
-            self.sql_successes += 1
+        sql_success_step = False
+        if iteration.get("needs_sql"):
+            self.sql_attempts += 1
+            sql_success_step = is_successful_iteration(iteration.get("execution"))
+            if sql_success_step:
+                self.sql_successes += 1
 
         is_finding = is_finding_iteration(iteration)
 
@@ -260,7 +265,7 @@ class MetricsTracker:
             use_passages=self.use_passages,
         )
         operational_cumulative = build_operational_cumulative_metrics(
-            steps_completed=self.steps_completed,
+            sql_attempts=self.sql_attempts,
             sql_successes=self.sql_successes,
             clusters_excluded_cumulative=self.clusters_excluded_cumulative,
             initial_candidate_clusters=self.initial_candidate_clusters,

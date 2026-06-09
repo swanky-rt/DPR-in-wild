@@ -90,14 +90,14 @@ def compute_diversity(
 
 def build_operational_cumulative_metrics(
     *,
-    steps_completed: int,
+    sql_attempts: int,
     sql_successes: int,
     clusters_excluded_cumulative: int,
     initial_candidate_clusters: int,
     diversity: Dict[str, Optional[float]],
     n_findings: int,
 ) -> dict:
-    sql_rate = sql_successes / steps_completed if steps_completed else None
+    sql_rate = sql_successes / sql_attempts if sql_attempts else None
     attrition_rate = (
         clusters_excluded_cumulative / initial_candidate_clusters
         if initial_candidate_clusters
@@ -105,6 +105,7 @@ def build_operational_cumulative_metrics(
     )
     return {
         "sql_success_rate": round4(sql_rate),
+        "n_sql_attempts": sql_attempts,
         "cluster_attrition_rate": round4(attrition_rate),
         "n_clusters_excluded": clusters_excluded_cumulative,
         "diversity": diversity,
@@ -116,6 +117,7 @@ def build_operational_step_metrics(
     *,
     step: int,
     sql_success_step: bool,
+    sql_attempts: int,
     sql_successes: int,
     clusters_excluded_step: int,
     clusters_excluded_cumulative: int,
@@ -127,7 +129,7 @@ def build_operational_step_metrics(
     return {
         "sql_success_step": sql_success_step,
         "sql_success_rate_cumulative": round4(
-            sql_successes / step if step else None
+            sql_successes / sql_attempts if sql_attempts else None
         ),
         "cluster_attrition_step": clusters_excluded_step,
         "cluster_attrition_cumulative": clusters_excluded_cumulative,

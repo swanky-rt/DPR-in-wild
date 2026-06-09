@@ -85,7 +85,7 @@ def main() -> int:
         print(f"Updated metrics for {item['query_dir']}")
         print(f"  report_score={rq.get('report_score')}")
         print(f"  finding_scores_sum={rq.get('finding_scores_sum')}")
-        print(f"  n_findings_scored={rq.get('n_findings_scored')}")
+        print(f"  n_findings_valid={rq.get('n_findings_valid')}")
         if usage.get("n_calls"):
             print(f"  metrics {format_usage_line(UsageSummary(**usage))}")
 
