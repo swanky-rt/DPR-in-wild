@@ -183,7 +183,18 @@
 
 An alternative runner gives a coding agent minimal structure and budgeted access to the data lake via `src.opencode_lake_tool` (SQL, passages, finding commits). Outputs match the pipeline layout so evaluation works unchanged.
 
-Requires [OpenCode](https://github.com/sst/opencode) on your `PATH`.
+Requires [OpenCode](https://github.com/sst/opencode) on your `PATH`. On Linux (e.g. a Slurm login node), install into your home directory:
+
+```bash
+mkdir -p "$HOME/.local/bin"
+XDG_BIN_DIR="$HOME/.local/bin" curl -fsSL https://opencode.ai/install | bash
+echo 'export PATH="$HOME/.local/bin:$PATH"' >> ~/.zshrc
+source ~/.zshrc
+which opencode
+opencode --help
+```
+
+Then run:
 
 ```bash
 python -m src.run \
