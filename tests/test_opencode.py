@@ -289,6 +289,8 @@ class TestOpenCodePrompt(unittest.TestCase):
         self.assertNotIn("agent_output.json", prompt)
         self.assertIn("opencode_lake_tool", prompt)
         self.assertIn("PYTHONPATH=", prompt)
+        self.assertIn("fully unattended", prompt)
+        self.assertIn("Never ask questions", prompt)
 
     def test_setup_query_workspace_materializes_passage_descriptions(self) -> None:
         for passage_type, explicit_path in (("synth", True), ("raw", False)):

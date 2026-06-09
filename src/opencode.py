@@ -142,7 +142,13 @@ Check budget status:
 {_lake_tool_cmd(query_dir, "status")}
 {passage_block}
 Use only lake evidence. Do not use outside knowledge. Do not invent facts beyond the evidence.
-Do not modify the lake in any way. Decide on the best course of action in each step without prompting for confirmation.
+Do not modify the lake in any way.
+
+Autonomous execution (required):
+- You are running fully unattended; no human is available to answer questions.
+- Never ask questions, present option menus, or end a turn waiting for user input.
+- If multiple next steps are possible, choose the one most likely to gather evidence and execute it immediately.
+- Keep running sql/commit cycles until `status` reports the budget is exhausted ({budget} findings).
 """
 
 
