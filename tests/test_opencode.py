@@ -14,6 +14,7 @@ from src.opencode import (
     build_opencode_prompt,
     finalize_query_from_workspace,
     findings_to_iterations,
+    invoke_opencode,
     write_iteration_artifacts,
 )
 from src.opencode_lake_tool import cmd_commit, cmd_passage, cmd_sql, write_config
@@ -250,6 +251,36 @@ class TestOpenCodePrompt(unittest.TestCase):
         self.assertIn("up to 3 SQL attempts", prompt)
         self.assertIn(PASSAGES_PATH, prompt)
         self.assertIn("opencode_lake_tool", prompt)
+        self.assertIn("PYTHONPATH=", prompt)
+
+
+class TestInvokeOpenCode(unittest.TestCase):
+    @patch("src.opencode.subprocess.run")
+    def test_invoke_opencode_uses_devnull_stdin(self, mock_run) -> None:
+        mock_run.return_value = type(
+            "Completed",
+            (),
+            {"returncode": 0, "stdout": "done", "stderr": ""},
+        )()
+        with tempfile.TemporaryDirectory() as tmp:
+            prompt_path = os.path.join(tmp, "prompt.txt")
+            with open(prompt_path, "w", encoding="utf-8") as f:
+                f.write("test prompt")
+            cwd = os.path.join(tmp, "query")
+            os.makedirs(cwd)
+
+            result = invoke_opencode(
+                model="openai/gpt-4o-mini",
+                prompt_path=prompt_path,
+                cwd=cwd,
+            )
+
+        mock_run.assert_called_once()
+        kwargs = mock_run.call_args.kwargs
+        self.assertIs(kwargs["stdin"], subprocess.DEVNULL)
+        cmd = mock_run.call_args.args[0]
+        self.assertEqual(cmd, ["opencode", "run", "--model", "openai/gpt-4o-mini", "test prompt"])
+        self.assertEqual(result["status"], "completed")
 
 
 if __name__ == "__main__":

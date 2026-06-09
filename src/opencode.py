@@ -42,11 +42,13 @@ from src.utils import ensure_dir, load_json, log, save_json
 
 AGENT_OUTPUT_FILENAME = "agent_output.json"
 DEFAULT_OPENCODE_TIMEOUT_SEC = 1800
+PROJECT_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 
 def _lake_tool_cmd(workdir: str, *args: str) -> str:
     return " ".join(
         [
+            f"PYTHONPATH={PROJECT_ROOT}",
             sys.executable,
             "-m",
             "src.opencode_lake_tool",
@@ -301,13 +303,18 @@ def invoke_opencode(
     with open(prompt_path, encoding="utf-8") as f:
         prompt = f.read()
 
+    # OpenCode blocks on inherited stdin when spawned non-interactively; use DEVNULL.
     cmd = ["opencode", "run", "--model", model, prompt]
+    env = os.environ.copy()
+    env["PYTHONPATH"] = PROJECT_ROOT
     completed = subprocess.run(
         cmd,
         cwd=cwd,
         text=True,
         capture_output=True,
         timeout=timeout_sec,
+        stdin=subprocess.DEVNULL,
+        env=env,
     )
     return {
         "model": model,
