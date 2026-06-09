@@ -392,6 +392,7 @@ class TestMetrics(unittest.TestCase):
         outputs = [
             {
                 "query_id": "q1",
+                "coverage": "low",
                 "metrics": {
                     "research_quality": {
                         "report_score": 0.5,
@@ -423,6 +424,7 @@ class TestMetrics(unittest.TestCase):
             },
             {
                 "query_id": "q2",
+                "coverage": "high",
                 "metrics": {
                     "research_quality": {
                         "report_score": 0.25,
@@ -455,11 +457,18 @@ class TestMetrics(unittest.TestCase):
         ]
         summary = aggregate_run_metrics(outputs)
         self.assertEqual(summary["n_queries"], 2)
+        self.assertEqual(list(summary.keys()), ["n_queries", "overall", "per_coverage", "per_query"])
         self.assertEqual(summary["overall"]["report_score"], 0.375)
         self.assertEqual(summary["overall"]["retrieval"]["table_recall"], 0.6)
         self.assertEqual(summary["overall"]["retrieval"]["passage_recall"], 0.5)
         self.assertEqual(summary["overall"]["operational"]["sql_success_rate"], 0.625)
+        self.assertEqual(summary["per_coverage"]["low"]["report_score"], 0.5)
+        self.assertEqual(summary["per_coverage"]["high"]["report_score"], 0.25)
         text = format_run_metrics_summary(summary)
+        self.assertLess(text.index("Overall avg report_score:"), text.index("q1"))
+        self.assertIn("Per coverage", text)
+        self.assertIn("low (1 queries)", text)
+        self.assertIn("high (1 queries)", text)
         self.assertIn("q1", text)
         self.assertIn("Overall avg table_recall:", text)
         self.assertIn("Overall avg passage_recall:", text)

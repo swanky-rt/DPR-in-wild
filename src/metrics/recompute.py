@@ -250,6 +250,7 @@ def recompute_results_dir(
                 "query_id": _query_id_from_dir(query_dir, result),
                 "query_dir": query_dir,
                 "metrics": metrics,
+                "coverage": result.get("coverage"),
             }
         )
 
