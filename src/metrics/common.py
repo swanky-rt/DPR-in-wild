@@ -7,7 +7,7 @@ import os
 import re
 from typing import Any, Dict, List, Optional, Set
 
-from src.utils import load_json
+from src.utils import load_json, save_json
 
 TABLE_ID_RE = re.compile(r"^T\d+$", re.IGNORECASE)
 PASSAGE_ID_RE = re.compile(r"^P\d+$", re.IGNORECASE)
@@ -200,6 +200,33 @@ def is_finding_iteration(iteration: dict) -> bool:
     if not is_report_eligible_iteration(iteration):
         return False
     return bool((iteration.get("answer") or "").strip())
+
+
+def assign_finding_indices(iterations: List[dict]) -> None:
+    """Set finding_idx on each iteration (1-based report index, or None)."""
+    idx = 0
+    for it in iterations:
+        if is_report_eligible_iteration(it):
+            idx += 1
+            it["finding_idx"] = idx
+        else:
+            it["finding_idx"] = None
+
+
+def sync_finding_indices_to_query_dir(query_dir: str, iterations: List[dict]) -> None:
+    """Write finding_idx from iterations into per-step iteration JSON files."""
+    for it in iterations:
+        step = it.get("step")
+        if not step:
+            continue
+        path = os.path.join(query_dir, f"iteration_{step:03d}.json")
+        if not os.path.isfile(path):
+            continue
+        payload = load_json(path)
+        if payload.get("skipped"):
+            continue
+        payload["finding_idx"] = it.get("finding_idx")
+        save_json(path, payload)
 
 
 def extract_passages_from_answer(text: str) -> Set[str]:

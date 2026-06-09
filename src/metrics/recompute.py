@@ -9,11 +9,13 @@ from typing import Any, Dict, List, Optional, Tuple
 from src.embedding_client import get_embedding_client
 from src.metrics.aggregate import aggregate_run_metrics
 from src.metrics.common import (
+    assign_finding_indices,
     count_lake_tables,
     extract_gt_passage_ids,
     extract_gt_table_ids,
     load_uid_to_passage_id_mapping,
     load_uid_to_table_id_mapping,
+    sync_finding_indices_to_query_dir,
 )
 from src.metrics.progress import metrics_reporter
 from src.metrics.research_quality import build_judge_clients
@@ -194,6 +196,14 @@ def recompute_query_metrics(
 
     final_report = result.get("answer") or ""
     iterations = result.get("iterations") or []
+    assign_finding_indices(iterations)
+    sync_finding_indices_to_query_dir(query_dir, iterations)
+    result["iterations"] = iterations
+    report_iterations = [
+        it for it in iterations if it.get("finding_idx") is not None
+    ]
+    if report_iterations:
+        result["report_iterations"] = report_iterations
     metrics = tracker.finalize(final_report, iterations)
     save_json(os.path.join(query_dir, "metrics.json"), metrics)
     result["metrics"] = metrics

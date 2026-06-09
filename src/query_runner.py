@@ -23,6 +23,7 @@ from src.embedding_client import get_embedding_client
 from src.llm import get_llm_client
 from src.metrics import (
     MetricsTracker,
+    assign_finding_indices,
     build_judge_clients,
     count_lake_tables,
     extract_gt_passage_ids,
@@ -31,6 +32,7 @@ from src.metrics import (
     load_uid_to_table_id_mapping,
     is_report_eligible_iteration,
     is_successful_iteration,
+    sync_finding_indices_to_query_dir,
 )
 from src.report import generate_final_report
 from src.sql_db import (
@@ -465,6 +467,8 @@ class QueryRunner:
         report_iterations = [
             it for it in self.iterations if is_report_eligible_iteration(it)
         ]
+        assign_finding_indices(self.iterations)
+        sync_finding_indices_to_query_dir(out_dir, self.iterations)
         report = generate_final_report(
             self.llm,
             user_query,

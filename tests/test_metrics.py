@@ -6,6 +6,7 @@ from unittest.mock import patch
 import numpy as np
 
 from src.metrics.common import (
+    assign_finding_indices,
     extract_gt_passage_ids,
     extract_gt_table_ids,
     extract_passages_from_answer,
@@ -228,6 +229,33 @@ class TestMetrics(unittest.TestCase):
                 }
             )
         )
+
+    def test_assign_finding_indices(self):
+        iterations = [
+            {
+                "step": 1,
+                "needs_sql": True,
+                "execution": {"ok": True, "row_count": 2},
+            },
+            {
+                "step": 2,
+                "needs_sql": True,
+                "execution": {"ok": False, "row_count": 0},
+                "answer": "Could not determine from SQL.",
+            },
+            {
+                "step": 3,
+                "needs_sql": True,
+                "execution": {"ok": False, "row_count": 0},
+                "answer": "Urban density is higher [P42].",
+            },
+            {"step": 4, "needs_sql": False, "answer": "from passages"},
+        ]
+        assign_finding_indices(iterations)
+        self.assertEqual(iterations[0]["finding_idx"], 1)
+        self.assertIsNone(iterations[1]["finding_idx"])
+        self.assertEqual(iterations[2]["finding_idx"], 2)
+        self.assertEqual(iterations[3]["finding_idx"], 3)
 
     def test_snap_scores(self):
         self.assertEqual(snap_binary_score("yes"), 1.0)
