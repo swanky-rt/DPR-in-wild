@@ -12,7 +12,7 @@ from tqdm import tqdm
 
 from src.cli_ui import init_ui
 from src.clustering import ensure_inference_clusters
-from src.metrics.aggregate import aggregate_run_metrics, outputs_from_results
+from src.metrics.aggregate import aggregate_run_metrics, format_run_metrics_summary, outputs_from_results
 from src.queries import resolve_queries
 from src.query_runner import QueryRunner
 from src.tracking import UsageSummary, format_usage_line, get_tracker, reset_tracker
@@ -131,6 +131,24 @@ def write_results_all(log_dir: str, payload: Dict[str, Any]) -> str:
     return path
 
 
+def print_run_completion(
+    *,
+    n_queries: int,
+    results_path: str,
+    usage: UsageSummary,
+    metrics_summary: Optional[Dict[str, Any]] = None,
+    silent: bool = False,
+) -> None:
+    """Print optional metrics summary, then the standard run footer (always last)."""
+    if silent:
+        return
+    if metrics_summary:
+        print()
+        print(format_run_metrics_summary(metrics_summary))
+    print(f"\nMerged {n_queries} queries into {results_path}")
+    print(f"Run usage: {format_usage_line(usage)} ({usage.n_calls} API calls)")
+
+
 def merge_results_from_disk(
     log_dir: str,
     queries: List[Dict[str, Any]],
@@ -234,11 +252,13 @@ def run_pipeline(args, log_dir: Optional[str] = None) -> str:
             n_completed=len(results),
             usage_summary=format_usage_line(tracker.total),
         )
-        log(
-            f"\nDone. Results in {results_path}\n"
-            f"Run usage: {format_usage_line(tracker.total)} "
-            f"({tracker.total.n_calls} API calls)",
-            silent=args.silent,
-        )
+
+    print_run_completion(
+        n_queries=len(results),
+        results_path=results_path,
+        usage=tracker.total,
+        metrics_summary=payload.get("metrics_summary"),
+        silent=args.silent,
+    )
 
     return results_path

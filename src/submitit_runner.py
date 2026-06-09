@@ -10,18 +10,18 @@ from typing import Any, Dict, List, Optional, Tuple
 
 from src.clustering import ensure_inference_clusters
 from src.cli_ui import init_ui
-from src.metrics.aggregate import format_run_metrics_summary
 from src.pipeline import (
     args_from_dict,
     find_latest_run_dir,
     load_run_queries,
     merge_results_from_disk,
+    print_run_completion,
     save_run_queries,
     write_results_all,
 )
 from src.queries import resolve_queries
 from src.query_runner import QueryRunner
-from src.tracking import UsageSummary, format_usage_line, reset_tracker
+from src.tracking import UsageSummary, reset_tracker
 from src.utils import load_json, set_seed
 
 SUBMITIT_ARG_NAMES = frozenset(
@@ -96,12 +96,12 @@ def report_merged_results(
     )
     results_path = write_results_all(log_dir, payload)
     usage = _usage_from_payload(payload)
-    print(f"\nMerged {len(payload['results'])} queries into {results_path}")
-    print(f"Run usage: {format_usage_line(usage)} ({usage.n_calls} API calls)")
-    summary = payload.get("metrics_summary")
-    if summary:
-        print()
-        print(format_run_metrics_summary(summary))
+    print_run_completion(
+        n_queries=len(payload["results"]),
+        results_path=results_path,
+        usage=usage,
+        metrics_summary=payload.get("metrics_summary"),
+    )
     return results_path
 
 
