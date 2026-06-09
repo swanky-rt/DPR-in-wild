@@ -11,8 +11,11 @@ from argparse import Namespace
 from unittest.mock import patch
 
 from src.opencode import (
+    _agent_asked_for_input,
+    _budget_remaining,
     _remove_materialized_sqlite,
     _setup_query_workspace,
+    build_continuation_prompt,
     build_opencode_prompt,
     finalize_query_from_workspace,
     findings_to_iterations,
@@ -25,6 +28,7 @@ from src.utils import (
     passage_descriptions_filename,
     query_passage_descriptions_path,
     resolve_passage_descriptions_source,
+    save_json,
 )
 from src.opencode_lake_tool import cmd_commit, cmd_passage, cmd_sql, write_config
 from src.sql_db import materialize_lake_sqlite
@@ -398,7 +402,41 @@ class TestRunOpenCodeJob(unittest.TestCase):
         self.assertEqual(call_kwargs["sqlite_db_path"], sqlite_path)
 
 
+class TestOpenCodeContinuationHelpers(unittest.TestCase):
+    def test_agent_asked_for_input_detects_menu_prompt(self) -> None:
+        stdout = (
+            "I can run a join or inspect tables.\n"
+            "Which of the above do you want me to do now?"
+        )
+        self.assertTrue(_agent_asked_for_input(stdout))
+
+    def test_agent_asked_for_input_ignores_completed_work(self) -> None:
+        stdout = "Recorded finding 2 and budget remains."
+        self.assertFalse(_agent_asked_for_input(stdout))
+
+    def test_build_continuation_prompt_references_prior_output(self) -> None:
+        stdout = "Which table should I inspect first?"
+        prompt = build_continuation_prompt(stdout)
+        self.assertIn("best judgment", prompt)
+        self.assertIn("Which table should I inspect first?", prompt)
+
+
 class TestInvokeOpenCode(unittest.TestCase):
+    def _write_lake_tool_config(self, workdir: str, *, budget: int = 2) -> None:
+        write_config(
+            workdir,
+            {
+                "sqlite_path": os.path.join(workdir, "lake.sqlite"),
+                "passage_descriptions_path": None,
+                "budget": budget,
+                "max_sql_attempts": 3,
+            },
+        )
+        save_json(
+            os.path.join(workdir, "lake_tool_state.json"),
+            {"step": 1, "attempts_this_step": 0, "findings": [], "sql_attempts": {}},
+        )
+
     @patch("src.opencode.subprocess.run")
     def test_invoke_opencode_uses_devnull_stdin(self, mock_run) -> None:
         mock_run.return_value = type(
@@ -423,8 +461,63 @@ class TestInvokeOpenCode(unittest.TestCase):
         kwargs = mock_run.call_args.kwargs
         self.assertIs(kwargs["stdin"], subprocess.DEVNULL)
         cmd = mock_run.call_args.args[0]
-        self.assertEqual(cmd, ["opencode", "run", "--model", "openai/gpt-4o-mini", "test prompt"])
+        self.assertEqual(
+            cmd,
+            [
+                "opencode",
+                "run",
+                "--model",
+                "openai/gpt-4o-mini",
+                "--dir",
+                cwd,
+                "test prompt",
+            ],
+        )
         self.assertEqual(result["status"], "completed")
+        self.assertEqual(result["continuations"], 0)
+
+    @patch("src.opencode.subprocess.run")
+    def test_invoke_opencode_continues_after_human_input_prompt(self, mock_run) -> None:
+        mock_run.side_effect = [
+            type(
+                "Completed",
+                (),
+                {
+                    "returncode": 0,
+                    "stdout": "Which of the above do you want me to do now?",
+                    "stderr": "",
+                },
+            )(),
+            type(
+                "Completed",
+                (),
+                {"returncode": 0, "stdout": "Committed finding.", "stderr": ""},
+            )(),
+        ]
+        with tempfile.TemporaryDirectory() as tmp:
+            prompt_path = os.path.join(tmp, "prompt.txt")
+            with open(prompt_path, "w", encoding="utf-8") as f:
+                f.write("test prompt")
+            cwd = os.path.join(tmp, "query")
+            os.makedirs(cwd)
+            self._write_lake_tool_config(cwd, budget=2)
+
+            result = invoke_opencode(
+                model="openai/gpt-4o-mini",
+                prompt_path=prompt_path,
+                cwd=cwd,
+            )
+
+        self.assertEqual(mock_run.call_count, 2)
+        first_cmd = mock_run.call_args_list[0].args[0]
+        second_cmd = mock_run.call_args_list[1].args[0]
+        self.assertNotIn("--continue", first_cmd)
+        self.assertIn("--continue", second_cmd)
+        self.assertIn("best judgment", second_cmd[-1])
+        self.assertIn("Which of the above", second_cmd[-1])
+        self.assertEqual(result["status"], "completed")
+        self.assertEqual(result["continuations"], 1)
+        self.assertEqual(_budget_remaining(cwd), 2)
 
 
 if __name__ == "__main__":

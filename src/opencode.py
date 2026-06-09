@@ -34,7 +34,13 @@ from src.metrics.common import (
 from src.metrics.progress import make_metrics_reporter
 from src.metrics.tracker import MetricsTracker
 from src.metrics.research_quality import build_judge_clients
-from src.opencode_lake_tool import init_state, load_state, save_state, write_config
+from src.opencode_lake_tool import (
+    init_state,
+    load_config,
+    load_state,
+    save_state,
+    write_config,
+)
 from src.queries import resolve_queries
 from src.report import generate_final_report
 from src.sql_db import materialize_lake_sqlite
@@ -51,6 +57,8 @@ from src.utils import (
 )
 
 DEFAULT_OPENCODE_TIMEOUT_SEC = 1800
+DEFAULT_MAX_OPENCODE_CONTINUATIONS = 24
+OPENCODE_ROUND_SEPARATOR = "\n\n--- opencode continuation ---\n\n"
 PROJECT_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 
@@ -342,21 +350,89 @@ def _record_metrics(
             metrics_tracker.record_empty_step(step, 0)
 
 
-def invoke_opencode(
+def _findings_count(workdir: str) -> int:
+    state = load_state(workdir)
+    return len(state.get("findings") or [])
+
+
+def _budget_remaining(workdir: str) -> int:
+    try:
+        config = load_config(workdir)
+    except FileNotFoundError:
+        return 0
+    budget = int(config["budget"])
+    return max(0, budget - _findings_count(workdir))
+
+
+def _max_continuation_rounds(workdir: str) -> int:
+    try:
+        config = load_config(workdir)
+    except FileNotFoundError:
+        return DEFAULT_MAX_OPENCODE_CONTINUATIONS
+    budget = int(config["budget"])
+    return max(budget * 2, DEFAULT_MAX_OPENCODE_CONTINUATIONS)
+
+
+def _extract_agent_continuation_context(stdout: str, *, max_chars: int = 1500) -> str:
+    """Return trailing stdout likely containing the agent's last prompt."""
+    text = (stdout or "").strip()
+    if not text:
+        return "(no prior output captured)"
+    lines = [line.strip() for line in text.splitlines() if line.strip()]
+    tail_lines = lines[-12:] if len(lines) > 12 else lines
+    context = "\n".join(tail_lines).strip()
+    if len(context) > max_chars:
+        context = "…\n" + context[-max_chars:]
+    return context
+
+
+def _agent_asked_for_input(stdout: str) -> bool:
+    text = (stdout or "").strip()
+    if not text:
+        return False
+    tail = "\n".join(text.splitlines()[-8:]).lower()
+    markers = (
+        "which of",
+        "do you want",
+        "would you like",
+        "should i ",
+        "please confirm",
+        "let me know",
+        'say "',
+        "say '",
+    )
+    if any(marker in tail for marker in markers):
+        return True
+    lines = [line.strip() for line in text.splitlines() if line.strip()]
+    return bool(lines) and lines[-1].endswith("?")
+
+
+def build_continuation_prompt(stdout: str) -> str:
+    context = _extract_agent_continuation_context(stdout)
+    return f"""No human is available. Proceed autonomously using your best judgment.
+
+You previously asked or proposed:
+{context}
+
+Do not ask further questions or present option menus. Choose the best course of action yourself and continue executing sql/commit cycles until `status` reports the budget is exhausted."""
+
+
+def _run_opencode_once(
     *,
     model: str,
-    prompt_path: str,
+    message: str,
     cwd: str,
-    timeout_sec: int = DEFAULT_OPENCODE_TIMEOUT_SEC,
-) -> Dict[str, Any]:
-    with open(prompt_path, encoding="utf-8") as f:
-        prompt = f.read()
-
+    timeout_sec: int,
+    continue_session: bool,
+) -> subprocess.CompletedProcess[str]:
     # OpenCode blocks on inherited stdin when spawned non-interactively; use DEVNULL.
-    cmd = ["opencode", "run", "--model", model, prompt]
+    cmd = ["opencode", "run", "--model", model, "--dir", cwd]
+    if continue_session:
+        cmd.append("--continue")
+    cmd.append(message)
     env = os.environ.copy()
     env["PYTHONPATH"] = PROJECT_ROOT
-    completed = subprocess.run(
+    return subprocess.run(
         cmd,
         cwd=cwd,
         text=True,
@@ -365,13 +441,104 @@ def invoke_opencode(
         stdin=subprocess.DEVNULL,
         env=env,
     )
+
+
+def invoke_opencode(
+    *,
+    model: str,
+    prompt_path: str,
+    cwd: str,
+    timeout_sec: int = DEFAULT_OPENCODE_TIMEOUT_SEC,
+    max_continuations: Optional[int] = None,
+) -> Dict[str, Any]:
+    with open(prompt_path, encoding="utf-8") as f:
+        prompt = f.read()
+
+    max_rounds = max_continuations or _max_continuation_rounds(cwd)
+    rounds: List[Dict[str, Any]] = []
+    stdout_parts: List[str] = []
+    stderr_parts: List[str] = []
+
+    message = prompt
+    continue_session = False
+    completed: Optional[subprocess.CompletedProcess[str]] = None
+
+    try:
+        while len(rounds) < max_rounds:
+            findings_before = _findings_count(cwd)
+            completed = _run_opencode_once(
+                model=model,
+                message=message,
+                cwd=cwd,
+                timeout_sec=timeout_sec,
+                continue_session=continue_session,
+            )
+            stdout_parts.append(completed.stdout or "")
+            stderr_parts.append(completed.stderr or "")
+            findings_after = _findings_count(cwd)
+            rounds.append(
+                {
+                    "round": len(rounds) + 1,
+                    "continue_session": continue_session,
+                    "returncode": completed.returncode,
+                    "findings_before": findings_before,
+                    "findings_after": findings_after,
+                    "budget_remaining": _budget_remaining(cwd),
+                    "agent_asked_for_input": _agent_asked_for_input(
+                        completed.stdout or ""
+                    ),
+                    "message_preview": message[:240],
+                }
+            )
+
+            if completed.returncode != 0:
+                break
+            if _budget_remaining(cwd) <= 0:
+                break
+            if not _agent_asked_for_input(completed.stdout or ""):
+                break
+            if findings_after == findings_before and len(rounds) >= 2:
+                prior = rounds[-2]
+                if (
+                    prior.get("findings_after") == findings_after
+                    and prior.get("agent_asked_for_input")
+                ):
+                    break
+
+            message = build_continuation_prompt(completed.stdout or "")
+            continue_session = True
+    except subprocess.TimeoutExpired as exc:
+        stdout_parts.append(exc.stdout or "")
+        stderr_parts.append(exc.stderr or "")
+        rounds.append(
+            {
+                "round": len(rounds) + 1,
+                "continue_session": continue_session,
+                "returncode": None,
+                "status": "timeout",
+            }
+        )
+        return {
+            "model": model,
+            "returncode": None,
+            "stdout": OPENCODE_ROUND_SEPARATOR.join(stdout_parts),
+            "stderr": OPENCODE_ROUND_SEPARATOR.join(stderr_parts),
+            "prompt_path": prompt_path,
+            "status": "timeout",
+            "rounds": rounds,
+            "continuations": max(0, len(rounds) - 1),
+        }
+
+    assert completed is not None
     return {
         "model": model,
         "returncode": completed.returncode,
-        "stdout": completed.stdout or "",
-        "stderr": completed.stderr or "",
+        "stdout": OPENCODE_ROUND_SEPARATOR.join(stdout_parts),
+        "stderr": OPENCODE_ROUND_SEPARATOR.join(stderr_parts),
         "prompt_path": prompt_path,
         "status": "completed" if completed.returncode == 0 else "failed",
+        "rounds": rounds,
+        "continuations": max(0, len(rounds) - 1),
     }
 
 
