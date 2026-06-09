@@ -1,6 +1,7 @@
 """Main entrypoint for the DPR discovery pipeline."""
 
 from src.args import ArgParser
+from src.opencode import run_opencode_baseline
 from src.pipeline import absolutize_path_attrs, make_log_dir, run_pipeline, save_run_args
 from src.submitit_runner import run_merge_only, run_submitit_pipeline
 from src.utils import resolve_default_paths, set_seed
@@ -19,6 +20,9 @@ def main() -> int:
     if args.merge_only:
         return run_merge_only(args)
 
+    if args.submitit and args.method == "opencode":
+        raise SystemExit("error: --submitit is not supported with --method opencode")
+
     log_dir = make_log_dir(args)
     args_file = save_run_args(args, log_dir)
     print(f"\nArguments saved to {args_file}\n")
@@ -26,7 +30,10 @@ def main() -> int:
     if args.submitit:
         return run_submitit_pipeline(args, log_dir)
 
-    run_pipeline(args, log_dir=log_dir)
+    if args.method == "opencode":
+        run_opencode_baseline(args, log_dir=log_dir)
+    else:
+        run_pipeline(args, log_dir=log_dir)
     return 0
 
 

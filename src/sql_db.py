@@ -1,6 +1,5 @@
 """SQLite helpers: load lake tables and run SQL for a cluster."""
 
-import json
 import os
 import re
 import sqlite3
@@ -21,6 +20,34 @@ def load_cluster_table_metas(tables_lake_dir: str, table_ids: List[str]) -> Dict
     for tid in table_ids:
         metas[tid] = load_table_from_lake(tables_lake_dir, tid)
     return metas
+
+
+def list_lake_table_ids(tables_lake_dir: str) -> List[str]:
+    """Return table ids from schema_descriptions.json in the data lake."""
+    schema_path = os.path.join(tables_lake_dir, "schema_descriptions.json")
+    if not os.path.isfile(schema_path):
+        raise FileNotFoundError(f"schema_descriptions.json not found: {schema_path}")
+    schema = load_json(schema_path)
+    if not isinstance(schema, dict):
+        raise ValueError(f"Expected object in {schema_path}")
+    return list(schema.keys())
+
+
+def materialize_lake_sqlite(tables_lake_dir: str, dest_path: str) -> str:
+    """Build an on-disk SQLite DB containing every table in the data lake."""
+    table_ids = list_lake_table_ids(tables_lake_dir)
+    table_metas = load_cluster_table_metas(tables_lake_dir, table_ids)
+    conn, _schema_string = build_cluster_sqlite(table_metas)
+    try:
+        os.makedirs(os.path.dirname(dest_path) or ".", exist_ok=True)
+        dest = sqlite3.connect(dest_path)
+        try:
+            conn.backup(dest)
+        finally:
+            dest.close()
+    finally:
+        conn.close()
+    return os.path.abspath(dest_path)
 
 
 def _sql_safe_identifier(name: str) -> str:

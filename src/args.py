@@ -333,6 +333,17 @@ class ArgParser(argparse.ArgumentParser):
             help="With --submitit: Slurm memory (GB) per query job.",
         )
         self.add_argument(
+            "--method",
+            type=str,
+            default="dpr_discovery",
+            choices=["dpr_discovery", "opencode"],
+            help=(
+                "Runner to use: dpr_discovery (default pipeline) or opencode "
+                "(OpenCode coding-agent baseline)."
+            ),
+        )
+
+        self.add_argument(
             "--merge_only",
             action=argparse.BooleanOptionalAction,
             default=False,

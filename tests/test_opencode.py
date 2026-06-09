@@ -1,0 +1,256 @@
+"""Tests for OpenCode baseline lake tool and result adapter."""
+
+import json
+import os
+import shutil
+import subprocess
+import sys
+import tempfile
+import unittest
+from argparse import Namespace
+from unittest.mock import patch
+
+from src.opencode import (
+    build_opencode_prompt,
+    finalize_query_from_workspace,
+    findings_to_iterations,
+    write_iteration_artifacts,
+)
+from src.opencode_lake_tool import cmd_commit, cmd_passage, cmd_sql, write_config
+from src.sql_db import materialize_lake_sqlite
+
+
+FIXTURES = os.path.join(os.path.dirname(__file__), "fixtures")
+LAKE_DIR = os.path.join(FIXTURES, "opencode_lake")
+PASSAGES_PATH = os.path.join(FIXTURES, "opencode_passages.json")
+
+
+def _run_tool(workdir: str, *args: str) -> dict:
+    cmd = [sys.executable, "-m", "src.opencode_lake_tool", "--workdir", workdir, *args]
+    completed = subprocess.run(cmd, text=True, capture_output=True, check=False)
+    payload = json.loads(completed.stdout or "{}")
+    payload["_returncode"] = completed.returncode
+    payload["_stderr"] = completed.stderr
+    return payload
+
+
+class TestOpenCodeLakeTool(unittest.TestCase):
+    def setUp(self) -> None:
+        self.tmp = tempfile.mkdtemp()
+        self.workdir = os.path.join(self.tmp, "query_q1")
+        os.makedirs(self.workdir)
+        self.sqlite_path = materialize_lake_sqlite(
+            LAKE_DIR,
+            os.path.join(self.tmp, "lake.sqlite"),
+        )
+        write_config(
+            self.workdir,
+            {
+                "sqlite_path": self.sqlite_path,
+                "passage_descriptions_path": PASSAGES_PATH,
+                "budget": 2,
+                "max_sql_attempts": 2,
+            },
+        )
+
+    def tearDown(self) -> None:
+        shutil.rmtree(self.tmp, ignore_errors=True)
+
+    def test_sql_and_commit_enforce_budget(self) -> None:
+        first = _run_tool(
+            self.workdir,
+            "sql",
+            'SELECT name, capacity FROM "T1" ORDER BY capacity DESC',
+        )
+        self.assertTrue(first["ok"])
+        self.assertEqual(first["execution"]["row_count"], 2)
+
+        commit1 = _run_tool(
+            self.workdir,
+            "commit",
+            "--sub-question",
+            "Which stadium is largest?",
+            "--answer",
+            "Alpha Stadium has the highest capacity.",
+        )
+        self.assertTrue(commit1["ok"])
+        self.assertEqual(commit1["finding"]["step"], 1)
+
+        fail_sql = _run_tool(self.workdir, "sql", 'SELECT bad_col FROM "T1"')
+        self.assertTrue(fail_sql["ok"])
+        self.assertFalse(fail_sql["execution"]["ok"])
+
+        retry = _run_tool(
+            self.workdir,
+            "sql",
+            'SELECT name FROM "T1" LIMIT 1',
+        )
+        self.assertTrue(retry["ok"])
+
+        commit2 = _run_tool(
+            self.workdir,
+            "commit",
+            "--sub-question",
+            "Name one stadium",
+            "--answer",
+            "Alpha Stadium appears in the data.",
+        )
+        self.assertTrue(commit2["ok"])
+
+        blocked = _run_tool(
+            self.workdir,
+            "sql",
+            'SELECT name FROM "T1"',
+        )
+        self.assertFalse(blocked["ok"])
+        self.assertIn("Budget exhausted", blocked["error"])
+
+    def test_max_sql_attempts_per_step(self) -> None:
+        for _ in range(2):
+            out = _run_tool(self.workdir, "sql", 'SELECT bad_col FROM "T1"')
+            self.assertTrue(out["ok"])
+            self.assertFalse(out["execution"]["ok"])
+
+        blocked = _run_tool(self.workdir, "sql", 'SELECT name FROM "T1"')
+        self.assertFalse(blocked["ok"])
+        self.assertIn("Max SQL attempts", blocked["error"])
+
+    def test_passage_lookup(self) -> None:
+        out = _run_tool(self.workdir, "passage", "P1")
+        self.assertTrue(out["ok"])
+        self.assertEqual(out["passage_id"], "P1")
+        self.assertIn("Urban areas", out["passage"]["text"])
+
+    def test_passage_only_commit(self) -> None:
+        out = _run_tool(
+            self.workdir,
+            "commit",
+            "--sub-question",
+            "Road density?",
+            "--answer",
+            "Urban areas are denser [P1].",
+            "--no-sql",
+        )
+        self.assertTrue(out["ok"])
+        self.assertFalse(out["finding"]["needs_sql"])
+        self.assertIsNone(out["finding"]["sql"])
+
+
+class TestOpenCodeAdapter(unittest.TestCase):
+    def setUp(self) -> None:
+        self.tmp = tempfile.mkdtemp()
+        self.query_dir = os.path.join(self.tmp, "q1")
+        os.makedirs(self.query_dir)
+
+    def tearDown(self) -> None:
+        shutil.rmtree(self.tmp, ignore_errors=True)
+
+    def test_findings_to_iterations_and_artifacts(self) -> None:
+        findings = [
+            {
+                "step": 1,
+                "sub_question": "Q1",
+                "answer": "A1",
+                "needs_sql": True,
+                "sql": "SELECT 1",
+                "execution": {"ok": True, "row_count": 1, "rows": [], "error": None},
+                "failed_sql_attempts": None,
+            }
+        ]
+        iterations = findings_to_iterations(findings)
+        recorded = write_iteration_artifacts(self.query_dir, iterations, budget=3)
+        self.assertEqual(len(recorded), 1)
+        self.assertTrue(os.path.isfile(os.path.join(self.query_dir, "iteration_001.json")))
+        self.assertTrue(os.path.isfile(os.path.join(self.query_dir, "iteration_002.json")))
+        with open(
+            os.path.join(self.query_dir, "iteration_002.json"), encoding="utf-8"
+        ) as f:
+            skipped = json.load(f)
+        self.assertTrue(skipped["skipped"])
+
+    @patch("src.opencode.get_llm_client")
+    @patch("src.opencode.generate_final_report")
+    def test_finalize_query_from_workspace(self, mock_report, mock_llm) -> None:
+        mock_report.return_value = "Synthetic report"
+        sqlite_path = materialize_lake_sqlite(
+            LAKE_DIR,
+            os.path.join(self.tmp, "lake.sqlite"),
+        )
+        write_config(
+            self.query_dir,
+            {
+                "sqlite_path": sqlite_path,
+                "passage_descriptions_path": None,
+                "budget": 2,
+                "max_sql_attempts": 3,
+            },
+        )
+        sql_out = cmd_sql(self.query_dir, 'SELECT name FROM "T1"')
+        self.assertEqual(sql_out, 0)
+        cmd_commit(
+            self.query_dir,
+            sub_question="Names?",
+            answer="Alpha Stadium",
+            sql=None,
+            needs_sql=True,
+        )
+
+        args = Namespace(
+            budget=2,
+            compute_metrics=False,
+            temperature=1.0,
+            llm_provider="openai",
+            llm_model="gpt-5-mini",
+            tables_lake_dir=LAKE_DIR,
+            use_passages=False,
+            passage_type="synth",
+            uid_to_table_id_path="",
+            uid_to_passage_id_path="",
+            k_relevant_tables=10,
+            k_relevant_passages=10,
+            compute_embed_diversity=False,
+            embedding_provider="local",
+            embedding_model="test",
+            gpu=False,
+            judge_models="gpt-5-mini",
+            no_llm_judge=True,
+        )
+        result = finalize_query_from_workspace(
+            args,
+            {
+                "query_id": "q1",
+                "query_text": "Test question?",
+                "coverage": "low",
+            },
+            self.query_dir,
+            topk_table_ids=["T1"],
+            topk_passage_ids=[],
+            inference_clusters=[],
+        )
+        self.assertEqual(result["query_id"], "q1")
+        self.assertEqual(result["method"], "opencode")
+        self.assertEqual(len(result["iterations"]), 1)
+        self.assertTrue(os.path.isfile(os.path.join(self.query_dir, "result.json")))
+
+
+class TestOpenCodePrompt(unittest.TestCase):
+    def test_prompt_mentions_budget_and_passages(self) -> None:
+        prompt = build_opencode_prompt(
+            query_id="q1",
+            user_query="What is X?",
+            schema_descriptions_path="/tmp/schema.json",
+            sqlite_db_path="/tmp/lake.sqlite",
+            query_dir="/tmp/query",
+            budget=5,
+            max_sql_attempts=3,
+            use_passages=True,
+            passage_descriptions_path=PASSAGES_PATH,
+        )
+        self.assertIn("at most 5 findings", prompt)
+        self.assertIn("up to 3 SQL attempts", prompt)
+        self.assertIn(PASSAGES_PATH, prompt)
+        self.assertIn("opencode_lake_tool", prompt)
+
+
+if __name__ == "__main__":
+    unittest.main()

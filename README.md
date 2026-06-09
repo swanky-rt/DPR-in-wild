@@ -179,6 +179,34 @@
 - **Per-budget loop**: each iteration ranks tables by embedding similarity to the user query, samples a relevant table cluster, generates a sub-question, generates SQL, executes it in SQLite, and retries/debugs SQL using a LangGraph loop when the query errors or returns 0 rows.
 - **Outputs**: written under `--output_dir` (default `results/`) and, by default, inside a timestamp subdirectory.
 
+#### OpenCode baseline
+
+An alternative runner gives a coding agent minimal structure and budgeted access to the data lake via `src.opencode_lake_tool` (SQL, passages, finding commits). Outputs match the pipeline layout so evaluation works unchanged.
+
+Requires [OpenCode](https://github.com/sst/opencode) on your `PATH`.
+
+```bash
+python -m src.run \
+  --method opencode \
+  --data_dir data/hybridqa \
+  --output_dir results \
+  --user_query "What are the historical trends in Olympic medal counts?" \
+  --llm_provider litellm \
+  --llm_model azure/gpt-5-mini \
+  --budget 5 \
+  --max_sql_attempts 3 \
+  --use_passages \
+  --passage_type synth
+```
+
+- `--budget`: max findings (same semantics as the main pipeline).
+- `--max_sql_attempts`: max SQL tries per finding before `commit`.
+- `--use_passages` / `--passage_type`: enable passage lookup via the lake tool.
+- `--submitit` is not supported with `--method opencode` (sequential runs only).
+- Runs set `"method": "opencode"` in `result.json`; `args.json` records `--method opencode`.
+
+Per query, the agent works in `<run_dir>/<query_id>/` using the lake tool, then writes `agent_output.json` with a final report. The harness materializes `data_lake.sqlite` once per run.
+
 #### Output format
 
 For each query you will see:
