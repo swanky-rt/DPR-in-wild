@@ -225,20 +225,22 @@ _SQL_TABLE_KEYWORDS = frozenset(
 )
 
 
+_TABLE_REF_RE = re.compile(
+    r"""(?is)\b(?:from|join)\s+"""
+    r'''(?:"([^"]+)"|'([^']+)'|`([^`]+)`|([a-zA-Z_]\w*))'''
+)
+
+
 def extract_tables_from_sql(sql: str) -> Set[str]:
     """Return table ids referenced in FROM / JOIN clauses."""
     if not sql:
         return set()
-    matches = re.findall(
-        r"(?:FROM|JOIN)\s+([a-zA-Z_]\w*)",
-        sql,
-        re.IGNORECASE,
-    )
-    return {
-        m.upper()
-        for m in matches
-        if m.lower() not in _SQL_TABLE_KEYWORDS
-    }
+    found: Set[str] = set()
+    for match in _TABLE_REF_RE.finditer(sql):
+        name = next(group for group in match.groups() if group is not None)
+        if name.lower() not in _SQL_TABLE_KEYWORDS:
+            found.add(name.upper())
+    return found
 
 
 def extract_sql_from_llm(raw: str) -> str:

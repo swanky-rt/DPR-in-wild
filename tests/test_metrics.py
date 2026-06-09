@@ -53,6 +53,24 @@ class TestMetrics(unittest.TestCase):
         tables = extract_tables_from_sql(sql)
         self.assertEqual(tables, {"T1480", "T3527", "T7130"})
 
+    def test_extract_tables_from_sql_quoted_identifiers(self):
+        self.assertEqual(
+            extract_tables_from_sql("SELECT * FROM T809 LIMIT 10"),
+            {"T809"},
+        )
+        self.assertEqual(
+            extract_tables_from_sql('SELECT * FROM "T809" LIMIT 10'),
+            {"T809"},
+        )
+        self.assertEqual(
+            extract_tables_from_sql("SELECT * FROM 'T809' LIMIT 10"),
+            {"T809"},
+        )
+        self.assertEqual(
+            extract_tables_from_sql("SELECT a FROM `T809` JOIN `T810` ON a.id = b.id"),
+            {"T809", "T810"},
+        )
+
     def test_table_recall_and_precision(self):
         gt = {"T1", "T2", "T3", "T4"}
         used = {"T1", "T2", "T99"}

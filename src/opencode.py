@@ -84,9 +84,36 @@ def build_opencode_prompt(
     if use_passages and passage_descriptions_path:
         passage_block = f"""
 Passage descriptions: {passage_descriptions_path}
-Load a passage: {_lake_tool_cmd(query_dir, "passage", "P<id>")}
-Cite passages in answers as [P<id>].
+Load a passage: {_lake_tool_cmd(query_dir, "passage", "P42")}
 """
+
+    commit_sql_example = _lake_tool_cmd(
+        query_dir,
+        "commit",
+        "--sub-question",
+        '"What is the stadium capacity?"',
+        "--answer",
+        '"The capacity is 50,000 [T809]."',
+    )
+    citation_rules = f"""Citation rules (required in every --answer):
+- Ground every factual claim in lake evidence only.
+- When a claim comes from SQL results, cite the table ID(s) in brackets (e.g., [T809]).
+- SQL-backed commit example:
+  {commit_sql_example}"""
+    if use_passages and passage_descriptions_path:
+        commit_passage_example = _lake_tool_cmd(
+            query_dir,
+            "commit",
+            "--sub-question",
+            '"What does the passage say about density?"',
+            "--answer",
+            '"Urban density is higher in the core [P42]."',
+            "--no-sql",
+        )
+        citation_rules += f"""
+- When a claim comes from a passage, cite its ID in brackets (e.g., [P42]).
+- Passage-only commit example:
+  {commit_passage_example}"""
 
     return f"""You are a research agent answering a question using only the provided data lake.
 
@@ -102,13 +129,14 @@ Working directory: {query_dir}
 Budget: record at most {budget} findings. Each finding is one evidence-gathering step.
 Per finding you may run up to {max_sql_attempts} SQL attempts before committing it.
 
-Run SQL:
-{_lake_tool_cmd(query_dir, "sql", '"SELECT ..."')}
+Run SQL (table names may be unquoted or double-quoted, e.g. T809 or "T809"):
+{_lake_tool_cmd(query_dir, "sql", '"SELECT * FROM T809 LIMIT 10"')}
 
-Record a finding (required after each step; use --no-sql for passage-only findings):
+Record a finding (required after each step):
 {_lake_tool_cmd(query_dir, "commit", "--sub-question", '"..."', "--answer", '"..."')}
 {_lake_tool_cmd(query_dir, "commit", "--sub-question", '"..."', "--answer", '"..."', "--no-sql")}
-Cite tables in answers as [T<id>].
+
+{citation_rules}
 
 Check budget status:
 {_lake_tool_cmd(query_dir, "status")}
