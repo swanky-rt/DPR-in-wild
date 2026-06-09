@@ -122,7 +122,7 @@
     python -m src.run \
       --data_dir data/hybridqa \
       --output_dir results \
-      --query_file data/hybridqa/queries_60.json \
+      --query_file data/hybridqa/dpdisc_dr_queries_100.json \
       --n_queries 3 \
       --stratified_sampling \
       --budget 10 \
@@ -140,7 +140,7 @@
       --submitit --local --max_workers 2 \
       --data_dir data/hybridqa \
       --output_dir results \
-      --query_file data/hybridqa/queries_60.json \
+      --query_file data/hybridqa/dpdisc_dr_queries_100.json \
       --n_queries 3 \
       --budget 10 \
       --llm_provider litellm \
@@ -153,7 +153,7 @@
       --submitit \
       --data_dir data/hybridqa \
       --output_dir results \
-      --query_file data/hybridqa/queries_60.json \
+      --query_file data/hybridqa/dpdisc_dr_queries_100.json \
       --n_queries 10 \
       --slurm_partition gpu \
       --timeout_min 120 \
@@ -210,10 +210,25 @@ python -m src.run \
   --passage_type synth
 ```
 
+Parallel OpenCode (local process pool):
+
+```bash
+python -m src.run \
+  --method opencode \
+  --submitit --local --max_workers 2 \
+  --data_dir data/hybridqa \
+  --output_dir results \
+  --query_file data/hybridqa/dpdisc_dr_queries_100.json \
+  --n_queries 3 \
+  --budget 5 \
+  --llm_provider litellm \
+  --llm_model azure/gpt-5-mini
+```
+
 - `--budget`: max findings (same semantics as the main pipeline).
 - `--max_sql_attempts`: max SQL tries per finding before `commit`.
 - `--use_passages` / `--passage_type`: enable passage lookup via the lake tool.
-- `--submitit` is not supported with `--method opencode` (sequential runs only).
+- `--submitit` runs one job per query (same flags as the main pipeline). The coordinator materializes `data_lake.sqlite` once; workers need `opencode` on `PATH` (install on compute nodes for Slurm). Set `--timeout_min` generously — each query defaults to a 30-minute OpenCode subprocess timeout.
 - Runs set `"method": "opencode"` in `result.json`; `args.json` records `--method opencode`.
 
 Per query, the agent works in `<run_dir>/<query_id>/` using the lake tool; the harness synthesizes the final report from committed findings (same as the main pipeline). Passage descriptions are linked into each query directory when `--use_passages` is set. The harness materializes `data_lake.sqlite` once per run and removes it when the run finishes.

@@ -47,6 +47,7 @@ from src.utils import (
     query_passage_descriptions_path,
     resolve_passage_descriptions_source,
     save_json,
+    set_seed,
 )
 
 DEFAULT_OPENCODE_TIMEOUT_SEC = 1800
@@ -526,6 +527,114 @@ def run_opencode_query(
         ),
     )
     return result
+
+
+def run_opencode_job(
+    args_dict: Dict[str, Any],
+    query_record: Dict[str, Any],
+    log_dir: str,
+    sqlite_db_path: str,
+    inference_clusters_path: str,
+) -> Dict[str, Any]:
+    """Submitit worker entrypoint: execute one OpenCode query in an isolated process."""
+    from src.pipeline import args_from_dict
+
+    args = args_from_dict(args_dict)
+    set_seed(args.seed)
+    init_ui(silent=True, rich_cli=False)
+    reset_tracker()
+
+    inference_clusters: List[dict] = []
+    if os.path.isfile(inference_clusters_path):
+        inference_clusters = load_json(inference_clusters_path)
+
+    embedder = get_embedding_client(
+        args.embedding_provider,
+        args.embedding_model,
+        gpu=args.gpu,
+    )
+    return run_opencode_query(
+        args,
+        query_record,
+        log_dir,
+        sqlite_db_path,
+        inference_clusters,
+        embedder,
+    )
+
+
+def run_opencode_submitit_pipeline(args: Namespace, log_dir: str) -> int:
+    """Run OpenCode baseline with one submitit job per query."""
+    from src.pipeline import save_run_queries
+    from src.submitit_runner import (
+        build_submitit_executor,
+        report_merged_results,
+        wait_for_submitit_jobs,
+        worker_args,
+    )
+
+    submitit_folder = os.path.join(log_dir, "submitit_logs")
+    os.makedirs(submitit_folder, exist_ok=True)
+
+    print(f"Run directory: {log_dir}")
+    print(f"Submitit logs: {submitit_folder}\n")
+
+    sqlite_db_path = materialize_lake_sqlite(
+        args.tables_lake_dir,
+        os.path.join(log_dir, "data_lake.sqlite"),
+    )
+    print(f"Materialized data lake SQLite: {sqlite_db_path}")
+
+    try:
+        queries = resolve_queries(args)
+        if len(queries) <= 1:
+            print("Warning: only one query; --submitit adds overhead vs sequential mode")
+
+        save_run_queries(log_dir, queries)
+
+        args_dict = worker_args(args)
+        clusters_path = args.inference_clusters_path
+        executor = build_submitit_executor(submitit_folder, args)
+
+        print(f"\nSubmitting {len(queries)} jobs …")
+        run_started = time.perf_counter()
+        jobs: List[tuple[str, Any]] = []
+        for query in queries:
+            job = executor.submit(
+                run_opencode_job,
+                args_dict,
+                query,
+                log_dir,
+                sqlite_db_path,
+                clusters_path,
+            )
+            jobs.append((str(query["query_id"]), job))
+        for query_id, job in jobs:
+            print(f"  submitted {query_id} → job {job.job_id}")
+
+        print("\nWaiting for jobs …")
+        completed, failures = wait_for_submitit_jobs(jobs)
+
+        if failures:
+            print(
+                f"\n{len(failures)} job(s) failed; merging {len(completed)} successful result(s).",
+                file=sys.stderr,
+            )
+            if not completed:
+                return 1
+            completed_set = set(completed)
+            queries = [q for q in queries if str(q["query_id"]) in completed_set]
+
+        report_merged_results(
+            log_dir,
+            queries,
+            compute_metrics=bool(args.compute_metrics),
+            run_time_taken=time.perf_counter() - run_started,
+        )
+        return 1 if failures else 0
+    finally:
+        _remove_materialized_sqlite(sqlite_db_path)
+        log(f"Removed materialized SQLite: {sqlite_db_path}", silent=args.silent)
 
 
 def _remove_materialized_sqlite(sqlite_db_path: str) -> None:

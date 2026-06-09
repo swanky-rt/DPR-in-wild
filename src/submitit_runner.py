@@ -153,7 +153,7 @@ def run_submitit_pipeline(args, log_dir: str) -> int:
 
     args_dict = worker_args(args)
     clusters_path = args.inference_clusters_path
-    executor = _build_submitit_executor(submitit_folder, args)
+    executor = build_submitit_executor(submitit_folder, args)
 
     print(f"\nSubmitting {len(queries)} jobs …")
     run_started = time.perf_counter()
@@ -162,7 +162,7 @@ def run_submitit_pipeline(args, log_dir: str) -> int:
         print(f"  submitted {query_id} → job {job.job_id}")
 
     print("\nWaiting for jobs …")
-    completed, failures = _wait_for_submitit_jobs(jobs)
+    completed, failures = wait_for_submitit_jobs(jobs)
 
     if failures:
         print(
@@ -183,7 +183,7 @@ def run_submitit_pipeline(args, log_dir: str) -> int:
     return 1 if failures else 0
 
 
-def _build_submitit_executor(folder: str, args):
+def build_submitit_executor(folder: str, args):
     import submitit
 
     if args.local:
@@ -226,7 +226,7 @@ def _submit_query_jobs(
     return jobs
 
 
-def _wait_for_submitit_jobs(
+def wait_for_submitit_jobs(
     jobs: List[Tuple[str, Any]],
 ) -> Tuple[List[str], List[Tuple[str, Exception]]]:
     completed: List[str] = []

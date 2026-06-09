@@ -17,8 +17,10 @@ from src.opencode import (
     finalize_query_from_workspace,
     findings_to_iterations,
     invoke_opencode,
+    run_opencode_job,
     write_iteration_artifacts,
 )
+from src.submitit_runner import worker_args
 from src.utils import (
     passage_descriptions_filename,
     query_passage_descriptions_path,
@@ -346,6 +348,49 @@ class TestRemoveMaterializedSqlite(unittest.TestCase):
             _remove_materialized_sqlite(db_path)
             for suffix in ("", "-wal", "-shm"):
                 self.assertFalse(os.path.isfile(f"{db_path}{suffix}"))
+
+
+class TestRunOpenCodeJob(unittest.TestCase):
+    @patch("src.opencode.run_opencode_query")
+    @patch("src.opencode.get_embedding_client")
+    def test_run_opencode_job_calls_query_runner(self, mock_embedder, mock_run_query) -> None:
+        mock_run_query.return_value = {"query_id": "q1", "method": "opencode"}
+        with tempfile.TemporaryDirectory() as tmp:
+            log_dir = os.path.join(tmp, "run")
+            os.makedirs(log_dir)
+            sqlite_path = os.path.join(log_dir, "data_lake.sqlite")
+            with open(sqlite_path, "w", encoding="utf-8") as f:
+                f.write("")
+            clusters_path = os.path.join(tmp, "clusters.json")
+            with open(clusters_path, "w", encoding="utf-8") as f:
+                json.dump([], f)
+
+            args = Namespace(
+                seed=0,
+                silent=True,
+                rich_cli=False,
+                embedding_provider="openai",
+                embedding_model="text-embedding-3-small",
+                gpu=False,
+                tables_lake_dir=LAKE_DIR,
+                inference_clusters_path=clusters_path,
+                data_dir=tmp,
+                output_dir=tmp,
+            )
+            result = run_opencode_job(
+                worker_args(args),
+                QUERY_RECORD,
+                log_dir,
+                sqlite_path,
+                clusters_path,
+            )
+
+        self.assertEqual(result["query_id"], "q1")
+        mock_embedder.assert_called_once()
+        mock_run_query.assert_called_once()
+        call_kwargs = mock_run_query.call_args.kwargs
+        self.assertEqual(call_kwargs["log_dir"], log_dir)
+        self.assertEqual(call_kwargs["sqlite_db_path"], sqlite_path)
 
 
 class TestInvokeOpenCode(unittest.TestCase):
