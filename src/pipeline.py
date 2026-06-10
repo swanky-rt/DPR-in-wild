@@ -13,6 +13,8 @@ from tqdm import tqdm
 from src.cli_ui import init_ui
 from src.clustering import ensure_inference_clusters
 from src.metrics.aggregate import aggregate_run_metrics, format_run_metrics_summary, outputs_from_results
+from src.metrics.run_summary_json import format_metrics_summary_for_disk
+from src.results_all import METRICS_SUMMARY_FILENAME, build_results_all_payload
 from src.opencode_usage import merge_nested_usage_dicts
 from src.queries import resolve_queries
 from src.query_runner import QueryRunner
@@ -118,23 +120,34 @@ def build_results_payload(
     log_dir: Optional[str] = None,
 ) -> Dict[str, Any]:
     query_dirs = query_dirs_for_results(log_dir, results) if log_dir else None
-    payload: Dict[str, Any] = {
-        "usage": usage or merge_usage_dicts([result_usage(r) for r in results]),
-        "time_taken": round(run_time_taken, 3),
-        "results": results,
-    }
+    metrics_summary = None
     if compute_metrics:
         metric_outputs = outputs_from_results(results, query_dirs=query_dirs)
         if metric_outputs:
-            payload["metrics_summary"] = aggregate_run_metrics(metric_outputs)
+            metrics_summary = aggregate_run_metrics(metric_outputs)
+    payload = build_results_all_payload(
+        results,
+        time_taken=run_time_taken,
+        usage=usage or merge_usage_dicts([result_usage(r) for r in results]),
+        metrics_summary=metrics_summary,
+    )
+    if metrics_summary is not None:
+        payload["metrics_summary"] = metrics_summary
     return payload
 
 
 def write_results_all(log_dir: str, payload: Dict[str, Any]) -> str:
     path = os.path.join(log_dir, "results_all.json")
-    save_json(path, payload)
-    if payload.get("metrics_summary"):
-        save_json(os.path.join(log_dir, "metrics_summary.json"), payload["metrics_summary"])
+    metrics_summary = payload.get("metrics_summary")
+    results_all = {
+        key: value for key, value in payload.items() if key != "metrics_summary"
+    }
+    save_json(path, results_all)
+    if metrics_summary:
+        save_json(
+            os.path.join(log_dir, METRICS_SUMMARY_FILENAME),
+            format_metrics_summary_for_disk(metrics_summary),
+        )
     return path
 
 

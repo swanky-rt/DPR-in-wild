@@ -2,11 +2,77 @@
 
 from __future__ import annotations
 
-from typing import Any, Dict, Optional
+from typing import Any, Dict, Optional, Sequence
+
+RETRIEVAL_SUMMARY_KEYS = (
+    "table_gt_in_top_k",
+    "table_gt_reachable",
+    "table_recall",
+    "table_precision",
+    "lake_coverage",
+    "passage_gt_in_top_k",
+    "passage_gt_reachable",
+    "passage_recall",
+    "passage_precision",
+)
+
+OPERATIONAL_SUMMARY_KEYS = (
+    "sql_success_rate",
+    "cluster_attrition_rate",
+    "diversity_mean",
+    "n_findings",
+)
+
+# Run aggregates omit per-query budget (lives in args / metrics.json).
+RESEARCH_QUALITY_AGG_KEYS = (
+    "report_score",
+    "finding_scores_sum",
+    "n_findings_valid",
+    "rubric_means",
+)
 
 
 def _block_has_values(block: Dict[str, Any]) -> bool:
     return any(value is not None for value in block.values())
+
+
+def _slim_dict_block(
+    block: Optional[Dict[str, Any]],
+    keys: Sequence[str],
+) -> Optional[Dict[str, Any]]:
+    if not block:
+        return None
+    slim = {key: block.get(key) for key in keys if block.get(key) is not None}
+    return slim or None
+
+
+def slim_research_quality_agg_block(
+    block: Optional[Dict[str, Any]],
+) -> Optional[Dict[str, Any]]:
+    return _slim_dict_block(block, RESEARCH_QUALITY_AGG_KEYS)
+
+
+def slim_retrieval_block(block: Optional[Dict[str, Any]]) -> Optional[Dict[str, Any]]:
+    return _slim_dict_block(block, RETRIEVAL_SUMMARY_KEYS)
+
+
+def slim_operational_block(block: Optional[Dict[str, Any]]) -> Optional[Dict[str, Any]]:
+    return _slim_dict_block(block, OPERATIONAL_SUMMARY_KEYS)
+
+
+def format_aggregate_headlines_for_disk(block: Dict[str, Any]) -> Dict[str, Any]:
+    """Format nested research_quality / retrieval / operational for on-disk JSON."""
+    formatted: Dict[str, Any] = {}
+    research_quality = slim_research_quality_agg_block(block.get("research_quality"))
+    if research_quality is not None:
+        formatted["research_quality"] = research_quality
+    retrieval = slim_retrieval_block(block.get("retrieval"))
+    if retrieval is not None:
+        formatted["retrieval"] = retrieval
+    operational = slim_operational_block(block.get("operational"))
+    if operational is not None:
+        formatted["operational"] = operational
+    return formatted
 
 
 def research_quality_summary_block(

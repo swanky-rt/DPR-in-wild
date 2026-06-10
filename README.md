@@ -244,8 +244,8 @@ For each query you will see:
 - `<query_id>/ground_truth.json`: full ground-truth ID lists (when the query record includes ground truth)
 - `<query_id>/topk.json`: full initial top-k table/passage IDs
 - `<query_id>/metrics.json`: detailed evaluation metrics (when `--compute_metrics` is enabled, or after offline recomputation)
-- `results_all.json`: all query results for the run (includes `metrics_summary` when `--compute_metrics` is enabled)
-- `metrics_summary.json`: per-query and overall average scores (multi-query runs with metrics)
+- `results_all.json`: run-level index and headlines (points to per-query `result.json` files)
+- `metrics_summary.json`: run-level metrics leaderboard (multi-query runs with metrics)
 
 **`result.json` layout** — optimized for browsing; the final report appears near the top of the file:
 1. `query_id`, `user_query`, `coverage`, `method`, `answer`
@@ -267,6 +267,19 @@ For each query you will see:
 6. `per_step` — per budget step: `retrieval` (scalar curves only), `operational`, `research_quality` (`is_finding`, `finding_score`, slim `rubric` with judge scores/reasoning)
 
 Per-step table/passage IDs live in `iteration_<idx>.json` (`tables_used`, `passages_cited`), not in `metrics.json`.
+
+**`results_all.json` layout** — run overview; full per-query answers live in `<query_id>/result.json`:
+1. `n_completed`, `time_taken`, `usage`
+2. `summary` / `per_coverage` — run-level metric headlines (when metrics are enabled; same slim shape as `metrics_summary.json`)
+3. `n_queries_with_metrics` — queries included in aggregates (may be less than `n_completed` if some lack `metrics.json`)
+4. `metrics_summary_path` — pointer to `metrics_summary.json`
+5. `queries` — slim index sorted by `query_id` (`query_id`, `coverage`, `method`, `report_score`, `result_path`)
+
+**`metrics_summary.json` layout** — metrics leaderboard for multi-query runs:
+1. `n_queries` — queries included in aggregates (those with `metrics.json`)
+2. `overall` — mean `research_quality` / `retrieval` / `operational` blocks
+3. `per_coverage` — same blocks grouped by coverage bucket
+4. `per_query` — per-query headline blocks, sorted by `report_score` descending
 
 ### Evaluation metrics
 
@@ -305,6 +318,6 @@ Reads `args.json` from the run directory for paths, budget, and embedding settin
 2. **Operational** — run diagnostics (`sql_success_rate`, cluster attrition, embedding-based finding diversity).
 3. **Research quality** — LLM rubric per finding (grounded, relevance, distinctness, report usefulness); `finding_score` is the product of sub-scores; `report_score` = sum of finding scores / budget.
 
-Per-step breakdowns live under `per_step`. Token/cost/latency for metrics-only API calls are under `usage`.
+Per-step breakdowns live under `per_step`. Token/cost/latency for judge-only API calls are under `judge_usage`.
 
-**Run-level summary:** When multiple queries are evaluated, `metrics_summary.json` is written at the run directory root (alongside `results_all.json` during inline runs). It contains `per_query` headline scores and `overall` averages (e.g. mean `report_score`, retrieval, and operational metrics).
+**Run-level summary:** When multiple queries are evaluated, `metrics_summary.json` is written at the run directory root. `results_all.json` mirrors run headlines and links to each query’s `result.json`. Offline recomputation updates both `metrics_summary.json` and the metric headlines in `results_all.json`.

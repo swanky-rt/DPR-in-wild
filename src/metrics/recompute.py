@@ -8,6 +8,8 @@ from typing import Any, Dict, List, Optional, Tuple
 
 from src.embedding_client import get_embedding_client
 from src.metrics.aggregate import aggregate_run_metrics
+from src.metrics.run_summary_json import format_metrics_summary_for_disk
+from src.results_all import patch_results_all_metrics
 from src.metrics.common import (
     assign_finding_indices,
     count_lake_tables,
@@ -303,7 +305,13 @@ def recompute_results_dir(
 
     summary = aggregate_run_metrics(outputs)
     summary_path = _summary_output_path(results_dir)
-    save_json(summary_path, summary)
+    save_json(summary_path, format_metrics_summary_for_disk(summary))
+    results = [
+        load_json(os.path.join(item["query_dir"], "result.json"))
+        for item in outputs
+        if item.get("query_dir")
+    ]
+    patch_results_all_metrics(results_dir, summary, results)
     return {
         "summary_path": summary_path,
         "summary": summary,

@@ -97,7 +97,7 @@ def report_merged_results(
     results_path = write_results_all(log_dir, payload)
     usage = _usage_from_payload(payload)
     print_run_completion(
-        n_queries=len(payload["results"]),
+        n_queries=payload.get("n_completed", len(payload.get("queries") or [])),
         results_path=results_path,
         usage=usage,
         metrics_summary=payload.get("metrics_summary"),
