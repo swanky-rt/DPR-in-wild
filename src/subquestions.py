@@ -46,6 +46,7 @@ def generate_subquestions(
     cluster: dict,
     k: int,
     temperature: float,
+    previous_subquestions: Optional[List[str]] = None,
 ) -> List[str]:
     """Ask LLM for diverse sub-questions answerable from this cluster."""
     has_passages = bool(cluster.get("passages"))
@@ -71,6 +72,16 @@ def generate_subquestions(
             "They may span multiple tables."
         )
 
+    previous_block = ""
+    if previous_subquestions:
+        tried = "\n".join(f"- {q}" for q in previous_subquestions)
+        previous_block = f"""
+ALREADY TRIED SUB-QUESTIONS FOR THIS CLUSTER:
+{tried}
+
+Do not repeat or rephrase any of the above (same intent counts as a duplicate). Generate only new, distinct sub-questions.
+"""
+
     prompt = f"""Your task is to decompose the provided research question into smaller analytical sub-questions that can each be answered using the {source_note}. Make sure the sub-questions are phrased to be standalone –– the wording should contain all the relevant information needed to answer it, not being dependent on other sub-questions or the original research question or the list of available table/passage names.
 
 RESEARCH QUESTION:
@@ -78,7 +89,7 @@ RESEARCH QUESTION:
 
 AVAILABLE CONTEXT:
 {format_cluster_context(cluster)}
-
+{previous_block}
 Return ONLY valid JSON:
 {{"subquestions": ["...", "...", ...]}}
 

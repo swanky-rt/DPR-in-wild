@@ -257,6 +257,8 @@ class QueryRunner:
         self.answered_subquestions: List[str] = []
         # cluster_id -> untried sub-questions for that cluster (reused across budget)
         self.pending_subquestions: Dict[str, List[str]] = {}
+        # cluster_id -> sub-questions already tried for that cluster
+        self.cluster_answered_subquestions: Dict[str, List[str]] = {}
         # cluster_id -> number of budget iterations that selected this cluster
         self.cluster_visit_counts: Dict[str, int] = {}
         self.iterations: List[Dict[str, Any]] = []
@@ -293,6 +295,7 @@ class QueryRunner:
 
         self.answered_subquestions = []
         self.pending_subquestions = {}
+        self.cluster_answered_subquestions = {}
         self.cluster_visit_counts = {}
         self.iterations = []
 
@@ -533,6 +536,7 @@ class QueryRunner:
             if (c.get("cluster_id") or "unknown") != cluster_id
         ]
         self.pending_subquestions.pop(cluster_id, None)
+        self.cluster_answered_subquestions.pop(cluster_id, None)
 
     def _log_failed_cluster(self, entry: Dict[str, Any]) -> None:
         log(
@@ -613,6 +617,9 @@ class QueryRunner:
                     cluster,
                     self.args.k_subquestions,
                     self.args.temperature,
+                    previous_subquestions=self.cluster_answered_subquestions.get(
+                        cluster_id, []
+                    ),
                 )
 
                 if not pool:
@@ -683,6 +690,9 @@ class QueryRunner:
         pool.remove(sub_question)
         self.pending_subquestions[cluster_id] = pool  # update the pool
         self.answered_subquestions.append(sub_question)  # add to the answered list
+        self.cluster_answered_subquestions.setdefault(cluster_id, []).append(
+            sub_question
+        )
         ui = get_ui()
         ui.set_sub_question(sub_question)
         passages = list(cluster.get("passages", []))
