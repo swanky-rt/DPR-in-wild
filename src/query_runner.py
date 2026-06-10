@@ -60,6 +60,7 @@ from src.passage_expansion import (
 from src.subquestions import (
     filter_semantically_duplicate_subquestions,
     generate_subquestions,
+    select_subquestion,
 )
 from src.tracking import format_usage_line, get_tracker
 from src.utils import ensure_dir, load_json, log, save_json
@@ -716,7 +717,17 @@ class QueryRunner:
         n_visits = self.cluster_visit_counts[cluster_id]
 
         # Select a sub-question from the pool
-        sub_question = self.rng.choice(pool)
+        sub_question = select_subquestion(
+            pool,
+            self.args.subquestion_selection_method,
+            self.rng,
+            llm=self.llm,
+            user_query=user_query,
+            cluster=cluster,
+            previous_subquestions=self.answered_subquestions,
+            temperature=self.args.temperature,
+            silent=self.args.silent,
+        )
         pool.remove(sub_question)
         self.pending_subquestions[cluster_id] = pool  # update the pool
         self.answered_subquestions.append(sub_question)  # add to the answered list

@@ -1,8 +1,19 @@
-"""Sub-question generation and de-duplication."""
+"""Sub-question generation, selection, and de-duplication."""
 
+import random
 from typing import List, Optional
 
 from src.llm import LLMClient, chat, parse_json_from_llm
+from src.utils import log
+
+SUBQUESTION_SELECTION_RUBRIC = """
+Pick the sub-question most likely to produce a high-quality report finding:
+
+1) Grounded — answerable from the selected cluster's tables/passages (not speculative).
+2) Relevance — directly helps answer the research question.
+3) Distinctness — adds new information beyond sub-questions already asked.
+4) Report usefulness — worth including in a deep-research report (not redundant noise).
+"""
 
 
 def format_cluster_context(
@@ -162,3 +173,117 @@ List only the indices of candidate questions that need to be removed. Make sure 
         if i not in remove:
             kept.append(c)
     return kept
+
+
+def _fallback_subquestion(
+    candidates: List[str],
+    rng: random.Random,
+    reason: str,
+    *,
+    silent: bool,
+) -> str:
+    chosen = rng.choice(candidates)
+    log(
+        f"Sub-question LLM selection failed ({reason}); falling back to random.",
+        silent=silent,
+    )
+    return chosen
+
+
+def _select_subquestion_with_llm(
+    llm: LLMClient,
+    *,
+    user_query: str,
+    cluster: dict,
+    candidates: List[str],
+    previous_subquestions: List[str],
+    temperature: float,
+    rng: random.Random,
+    silent: bool = False,
+) -> str:
+    numbered = "\n".join(f"{i}. {q}" for i, q in enumerate(candidates, start=1))
+    previous_block = (
+        "\n".join(f"- {q}" for q in previous_subquestions)
+        if previous_subquestions
+        else "(none)"
+    )
+
+    prompt = f"""You are helping build a deep-research report that answers a research question.
+Choose ONE candidate sub-question to investigate next.
+
+RESEARCH QUESTION:
+{user_query}
+
+SELECTED CLUSTER CONTEXT:
+{format_cluster_context(cluster, max_tables=5)}
+
+SUB-QUESTIONS ALREADY ASKED:
+{previous_block}
+
+CANDIDATE SUB-QUESTIONS:
+{numbered}
+
+{SUBQUESTION_SELECTION_RUBRIC.strip()}
+
+Return ONLY valid JSON:
+{{"selected_index": <1-based index>}}"""
+
+    raw = chat(
+        llm, prompt, temperature=temperature, feature="subquestion_selection"
+    )
+    try:
+        data = parse_json_from_llm(raw)
+        idx = int(data["selected_index"])
+    except (ValueError, KeyError, TypeError) as exc:
+        return _fallback_subquestion(
+            candidates, rng, str(exc), silent=silent
+        )
+
+    if 1 <= idx <= len(candidates):
+        log(
+            f"LLM selected sub-question {idx} of {len(candidates)}.",
+            silent=silent,
+        )
+        return candidates[idx - 1]
+    return _fallback_subquestion(
+        candidates, rng, f"index {idx} out of range", silent=silent
+    )
+
+
+def select_subquestion(
+    candidates: List[str],
+    method: str,
+    rng: random.Random,
+    *,
+    llm: Optional[LLMClient] = None,
+    user_query: str = "",
+    cluster: Optional[dict] = None,
+    previous_subquestions: Optional[List[str]] = None,
+    temperature: float = 1.0,
+    silent: bool = False,
+) -> str:
+    """Pick one sub-question from the candidate pool."""
+    if not candidates:
+        raise ValueError("No candidate sub-questions to select from.")
+
+    if len(candidates) == 1:
+        return candidates[0]
+
+    if method == "random":
+        return rng.choice(candidates)
+
+    if method == "llm":
+        if llm is None:
+            raise ValueError("llm is required for subquestion_selection_method=llm")
+        return _select_subquestion_with_llm(
+            llm,
+            user_query=user_query,
+            cluster=cluster or {},
+            candidates=candidates,
+            previous_subquestions=previous_subquestions or [],
+            temperature=temperature,
+            rng=rng,
+            silent=silent,
+        )
+
+    raise ValueError(f"Unknown subquestion_selection_method: {method}")

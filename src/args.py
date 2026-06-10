@@ -184,6 +184,17 @@ class ArgParser(argparse.ArgumentParser):
         )
 
         self.add_argument(
+            "--subquestion_selection_method",
+            type=str,
+            default="random",
+            choices=["random", "llm"],
+            help=(
+                "How to pick the next sub-question from the cluster pool: "
+                "random (default) or llm (LLM picks by research-quality rubric)."
+            ),
+        )
+
+        self.add_argument(
             "--expand_inference_clusters",
             action=argparse.BooleanOptionalAction,
             default=False,
