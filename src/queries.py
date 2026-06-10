@@ -6,6 +6,55 @@ from typing import Any, Dict, List, Optional
 
 from src.utils import load_json, log, slugify
 
+_GT_TABLE_KEYS = ("tables", "table")
+_GT_TEXT_KEYS = ("passages", "texts", "text")
+_GT_SYNTH_TEXT_KEYS = ("synth_text",)
+_GT_PASSAGE_KEYS = _GT_TEXT_KEYS + _GT_SYNTH_TEXT_KEYS
+
+
+def _unique_preserve_order(items: List[Any]) -> List[Any]:
+    seen: set[str] = set()
+    out: List[Any] = []
+    for item in items:
+        key = str(item)
+        if key in seen:
+            continue
+        seen.add(key)
+        out.append(item)
+    return out
+
+
+def dedupe_ground_truth(gt: Dict[str, Any]) -> Dict[str, Any]:
+    """Drop duplicate table/passage ids while preserving first-seen order."""
+    gt = dict(gt)
+    for key in _GT_TABLE_KEYS + _GT_PASSAGE_KEYS:
+        value = gt.get(key)
+        if isinstance(value, list):
+            gt[key] = _unique_preserve_order(value)
+
+    if "n_table" in gt:
+        for key in _GT_TABLE_KEYS:
+            value = gt.get(key)
+            if isinstance(value, list):
+                gt["n_table"] = len(value)
+                break
+
+    if "n_text" in gt:
+        for key in _GT_TEXT_KEYS:
+            value = gt.get(key)
+            if isinstance(value, list):
+                gt["n_text"] = len(value)
+                break
+
+    if "n_synth_text" in gt:
+        for key in _GT_SYNTH_TEXT_KEYS:
+            value = gt.get(key)
+            if isinstance(value, list):
+                gt["n_synth_text"] = len(value)
+                break
+
+    return gt
+
 
 def _normalize_record(item: Any, idx: int) -> Optional[Dict[str, Any]]:
     """Accept several query JSON shapes used in this repo."""
@@ -48,7 +97,7 @@ def _normalize_record(item: Any, idx: int) -> Optional[Dict[str, Any]]:
     }
     gt = item.get("ground_truth")
     if isinstance(gt, dict):
-        rec["ground_truth"] = gt
+        rec["ground_truth"] = dedupe_ground_truth(gt)
     return rec
 
 
