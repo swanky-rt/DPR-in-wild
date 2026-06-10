@@ -157,7 +157,6 @@ def build_retrieval_step_metrics(
     use_passages: bool,
 ) -> dict:
     metrics = {
-        "tables_used": sorted(tables_step),
         "table_recall_at_budget": round4(
             compute_table_recall(tables_used_cumulative, gt_tables)
         ),
@@ -171,7 +170,6 @@ def build_retrieval_step_metrics(
         return metrics
     metrics.update(
         {
-            "passages_cited": sorted(passages_step),
             "passage_recall_at_budget": round4(
                 compute_passage_recall(passages_cited_cumulative, gt_passages)
             ),

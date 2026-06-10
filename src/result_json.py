@@ -5,7 +5,8 @@ from __future__ import annotations
 import os
 from typing import Any, Dict, List, Optional
 
-from src.metrics.research_quality import RUBRIC_COMPONENTS
+from src.metrics.rubric_utils import extract_rubric_scores
+from src.metrics.metrics_json import format_metrics_for_disk
 from src.metrics.summary_blocks import (
     operational_summary_block,
     research_quality_summary_block,
@@ -42,18 +43,17 @@ def _ground_truth_counts(ground_truth: Optional[Dict[str, Any]]) -> Optional[Dic
     return counts or None
 
 
-def _slim_finding_rubric(rubric: Optional[Dict[str, Any]]) -> Optional[Dict[str, Any]]:
+def _slim_finding_rubric(
+    research_quality: Dict[str, Any],
+) -> Optional[Dict[str, Any]]:
+    rubric = research_quality.get("rubric")
     if not rubric:
         return None
-    components = rubric.get("components") or {}
-    scores = {
-        key: (components.get(key) or {}).get("mean")
-        for key in RUBRIC_COMPONENTS
-    }
+    scores = extract_rubric_scores(rubric)
     if not any(value is not None for value in scores.values()):
         return None
     return {
-        "finding_score": rubric.get("finding_score"),
+        "finding_score": research_quality.get("finding_score"),
         "scores": scores,
     }
 
@@ -81,7 +81,7 @@ def _build_findings(
                 "answer": iteration.get("answer") or "",
                 "tables_used": iteration.get("tables_used") or [],
                 "passages_cited": iteration.get("passages_cited") or [],
-                "rubric": _slim_finding_rubric(research_quality.get("rubric")),
+                "rubric": _slim_finding_rubric(research_quality),
             }
         )
     findings.sort(key=lambda item: int(item.get("finding_idx") or 0))
@@ -253,7 +253,10 @@ def save_query_result(
             },
         )
     if metrics is not None:
-        save_json(os.path.join(query_dir, METRICS_FILENAME), metrics)
+        save_json(
+            os.path.join(query_dir, METRICS_FILENAME),
+            format_metrics_for_disk(metrics),
+        )
     result_path = os.path.join(query_dir, "result.json")
     save_json(result_path, result)
     return result_path

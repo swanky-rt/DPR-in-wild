@@ -5,6 +5,7 @@ import os
 import tempfile
 import unittest
 
+from src.metrics.metrics_json import format_metrics_for_disk
 from src.metrics.research_quality import compute_rubric_means_from_per_step
 from src.result_json import (
     build_result_json,
@@ -49,15 +50,21 @@ class TestResultJson(unittest.TestCase):
                 {
                     "step": 1,
                     "research_quality": {
+                        "finding_score": 0.5625,
                         "rubric": {
-                            "finding_score": 0.5625,
-                            "components": {
-                                "grounded": {"mean": 1.0},
-                                "relevance": {"mean": 0.75},
-                                "distinctness": {"mean": 1.0},
-                                "report_usefulness": {"mean": 0.75},
-                            },
-                        }
+                            "judges": [
+                                {
+                                    "provider": "openai",
+                                    "model": "gpt-test",
+                                    "scores": {
+                                        "grounded": 1.0,
+                                        "relevance": 0.75,
+                                        "distinctness": 1.0,
+                                        "report_usefulness": 0.75,
+                                    },
+                                }
+                            ],
+                        },
                     },
                 }
             ],
@@ -136,7 +143,7 @@ class TestResultJson(unittest.TestCase):
             loaded = json.load(f)
         self.assertEqual(load_query_ground_truth(query_dir), ground_truth)
         self.assertEqual(load_query_topk(query_dir), (["T1"], ["P1"]))
-        self.assertEqual(load_query_metrics(query_dir, loaded), metrics)
+        self.assertEqual(load_query_metrics(query_dir, loaded), format_metrics_for_disk(metrics))
         self.assertEqual(result_usage(loaded), {})
         self.assertEqual(result_time_taken(loaded), 1.0)
         self.assertEqual(result_retained_clusters(loaded), 0)

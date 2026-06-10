@@ -289,7 +289,7 @@ class MetricsTracker:
             },
             "research_quality": research_quality_summary,
             "per_step": self.per_step_history,
-            "usage": summarize_metrics_usage(self._usage_start),
+            "judge_usage": summarize_metrics_usage(self._usage_start),
             "budget_steps_completed": self.steps_completed,
             "budget_steps_with_iteration": self.steps_with_iteration,
             "initial_candidate_clusters": self.initial_candidate_clusters,

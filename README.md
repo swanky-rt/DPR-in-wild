@@ -243,20 +243,30 @@ For each query you will see:
 - `<query_id>/result.json`: human-readable query summary (answer, headline metrics, findings list)
 - `<query_id>/ground_truth.json`: full ground-truth ID lists (when the query record includes ground truth)
 - `<query_id>/topk.json`: full initial top-k table/passage IDs
-- `<query_id>/metrics.json`: full evaluation metrics (when `--compute_metrics` is enabled, or after offline recomputation)
+- `<query_id>/metrics.json`: detailed evaluation metrics (when `--compute_metrics` is enabled, or after offline recomputation)
 - `results_all.json`: all query results for the run (includes `metrics_summary` when `--compute_metrics` is enabled)
 - `metrics_summary.json`: per-query and overall average scores (multi-query runs with metrics)
 
 **`result.json` layout** — optimized for browsing; the final report appears near the top of the file:
 1. `query_id`, `user_query`, `coverage`, `method`, `answer`
-2. `summary` — `time_taken`, `usage`, and headline `research_quality` / `retrieval` / `operational` blocks (when metrics are enabled)
+2. `summary` — `time_taken`, `usage` (full run: agent + judge + embeddings), and headline `research_quality` / `retrieval` / `operational` blocks (when metrics are enabled)
 3. `findings` — report-eligible steps with sub-question, answer, tables/passages cited, and per-rubric scores
 4. `run` — cluster counts, top-k preview, and paths to sidecar artifacts
 5. `ground_truth` — counts only (`n_table`, `n_text`, …); full IDs are in `ground_truth.json`
 6. `opencode` — agent metadata only (logs live in `opencode_stdout.txt` / `opencode_stderr.txt`)
-7. `metrics_path` — pointer to `metrics.json` for per-step detail, judge reasoning, and `finding_scores` list
+7. `metrics_path` — pointer to `metrics.json` for per-step curves, judge reasoning, and `judge_usage` (judge API calls only; not the same as `summary.usage`)
 
-`summary.research_quality.report_score` is `sum(finding_scores) / budget` (product rubric per finding). `rubric_means` is the average of each rubric dimension across budget steps — a complementary diagnostic, not a decomposition of `report_score`.
+`summary.research_quality.report_score` is `finding_scores_sum / budget` (product rubric per finding). `rubric_means` is the average of each rubric dimension across budget steps — a complementary diagnostic, not a decomposition of `report_score`.
+
+**`metrics.json` layout** — summaries first, per-step curves last:
+1. `research_quality` — `report_score`, `finding_scores_sum`, `n_findings_valid`, `budget`, `rubric_means`
+2. `retrieval` — headline GT-in-top-k / reachable scores and `cumulative` recall/precision
+3. `operational` — `cumulative` SQL, cluster, diversity, and finding counts
+4. `judge_usage` — judge LLM API usage (`total`, `by_feature`)
+5. Run scalars — `budget_steps_completed`, `budget_steps_with_iteration`, `initial_candidate_clusters`, `total_lake_tables`
+6. `per_step` — per budget step: `retrieval` (scalar curves only), `operational`, `research_quality` (`is_finding`, `finding_score`, slim `rubric` with judge scores/reasoning)
+
+Per-step table/passage IDs live in `iteration_<idx>.json` (`tables_used`, `passages_cited`), not in `metrics.json`.
 
 ### Evaluation metrics
 

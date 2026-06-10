@@ -81,7 +81,9 @@ def main() -> int:
     for item in outputs:
         metrics = item["metrics"]
         rq = metrics.get("research_quality") or {}
-        usage = (metrics.get("usage") or {}).get("total") or {}
+        usage = (
+            (metrics.get("judge_usage") or metrics.get("usage") or {}).get("total") or {}
+        )
         print(f"Updated metrics for {item['query_dir']}")
         print(f"  report_score={rq.get('report_score')}")
         print(f"  finding_scores_sum={rq.get('finding_scores_sum')}")

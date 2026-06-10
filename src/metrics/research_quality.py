@@ -12,8 +12,7 @@ from src.metrics.common import (
     snap_binary_score,
     snap_ordinal_score,
 )
-
-RUBRIC_COMPONENTS = ("grounded", "relevance", "distinctness", "report_usefulness")
+from src.metrics.rubric_utils import RUBRIC_COMPONENTS, extract_rubric_scores
 
 ORDINAL_RUBRIC_GUIDE = """
 For {dimension}, select exactly one label:
@@ -335,14 +334,10 @@ def compute_rubric_means_from_per_step(
     accumulators: Dict[str, List[float]] = {key: [] for key in RUBRIC_COMPONENTS}
     for step_metrics in per_step:
         rubric = (step_metrics.get("research_quality") or {}).get("rubric") or {}
-        components = rubric.get("components") or {}
+        scores = extract_rubric_scores(rubric)
         for key in RUBRIC_COMPONENTS:
-            if components:
-                accumulators[key].append(
-                    float((components.get(key) or {}).get("mean") or 0.0)
-                )
-            else:
-                accumulators[key].append(0.0)
+            value = scores.get(key)
+            accumulators[key].append(float(value or 0.0) if value is not None else 0.0)
     return {
         key: round4(sum(values) / len(values)) if values else None
         for key, values in accumulators.items()
@@ -362,7 +357,6 @@ def build_research_quality_summary(
         "report_score": round4(report_score),
         "budget": budget,
         "n_findings_valid": sum(1 for score in finding_scores if score > 0),
-        "finding_scores": [round4(score) or 0.0 for score in finding_scores],
     }
     if per_step is not None:
         summary["rubric_means"] = compute_rubric_means_from_per_step(per_step)

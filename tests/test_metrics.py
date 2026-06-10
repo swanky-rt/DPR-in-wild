@@ -316,6 +316,7 @@ class TestMetrics(unittest.TestCase):
         self.assertEqual(summary["finding_scores_sum"], 1.5)
         self.assertEqual(summary["report_score"], 0.375)
         self.assertEqual(summary["n_findings_valid"], 2)
+        self.assertNotIn("finding_scores", summary)
         self.assertEqual(summary["rubric_means"]["grounded"], 0.5)
 
     def test_summarize_metrics_usage(self):
