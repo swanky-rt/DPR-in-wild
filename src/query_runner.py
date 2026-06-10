@@ -52,6 +52,7 @@ from src.sql_qa import (
 )
 from src.passage_expansion import (
     EXPANSION_SUBQUESTIONS_K,
+    ExpansionMode,
     decide_passage_expansion,
     grep_passage_ids,
     passages_from_ids,
@@ -773,22 +774,24 @@ class QueryRunner:
             log("No tables in cluster; answering from passages only.", silent=self.args.silent)
 
         cluster_expansion = None
+        sql_expansion = needs_sql and is_successful_iteration(exec_result)
+        passage_expansion = not needs_sql and bool(passages)
         if (
-            self.args.expand_cluster_with_sql_results
+            self.args.expand_cluster
             and self.args.use_passages
-            and needs_sql
-            and is_successful_iteration(exec_result)
+            and (sql_expansion or passage_expansion)
         ):
             if ui.rich_cli:
                 ui.set_status("cluster passage expansion")
-            cluster_expansion = self._maybe_expand_cluster_from_sql(
+            cluster_expansion = self._maybe_expand_cluster(
                 cluster=cluster,
                 cluster_id=cluster_id,
                 sub_question=sub_question,
-                sql=sql,
-                exec_result=exec_result,
                 user_query=user_query,
                 step=step,
+                expansion_mode="sql" if sql_expansion else "passages",
+                sql=sql if sql_expansion else None,
+                exec_result=exec_result if sql_expansion else None,
             )
             passages = list(cluster.get("passages", []))
             if cluster_expansion.get("added_passage_ids"):
@@ -873,27 +876,30 @@ class QueryRunner:
             )
         return self._passage_descriptions_cache
 
-    def _maybe_expand_cluster_from_sql(
+    def _maybe_expand_cluster(
         self,
         *,
         cluster: dict,
         cluster_id: str,
         sub_question: str,
-        sql: str,
-        exec_result: Dict[str, Any],
         user_query: str,
         step: int,
+        expansion_mode: ExpansionMode,
+        sql: Optional[str] = None,
+        exec_result: Optional[Dict[str, Any]] = None,
     ) -> Dict[str, Any]:
-        """Grep passage descriptions after successful SQL and optionally grow the cluster."""
+        """Grep passage descriptions and optionally grow the cluster."""
         decision = decide_passage_expansion(
             self.llm,
             cluster,
             sub_question,
-            sql,
-            exec_result,
             self.args.temperature,
+            mode=expansion_mode,
+            sql=sql,
+            execution_result=exec_result,
         )
         meta: Dict[str, Any] = {
+            "trigger": expansion_mode,
             "llm_decision": decision,
             "added_passage_ids": [],
             "added_passage_ranks": {},
@@ -1010,6 +1016,7 @@ class QueryRunner:
         step_record = {
             "step": step,
             "sub_question": sub_question,
+            "trigger": expansion_meta.get("trigger"),
             "grep_keywords": llm_decision.get("grep_keywords") or [],
             "added_passage_ids": expansion_meta.get("added_passage_ids") or [],
             "added_passage_ranks": expansion_meta.get("added_passage_ranks") or {},

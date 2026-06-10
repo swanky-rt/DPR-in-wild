@@ -191,12 +191,13 @@ class ArgParser(argparse.ArgumentParser):
         )
 
         self.add_argument(
-            "--expand_cluster_with_sql_results",
+            "--expand_cluster",
             action=argparse.BooleanOptionalAction,
             default=False,
             help=(
-                "Pipeline only: after successful SQL (rows > 0), ask the LLM whether "
-                "to grep passage_descriptions.json for extra passages to add to the cluster."
+                "Pipeline only: before generating the answer, ask the LLM whether "
+                "to grep passage_descriptions.json for extra passages to add to the cluster. "
+                "Runs after successful SQL (rows > 0) or when answering from passages without SQL."
             ),
         )
 

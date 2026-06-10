@@ -5,7 +5,12 @@ from typing import List, Optional
 from src.llm import LLMClient, chat, parse_json_from_llm
 
 
-def format_cluster_context(cluster: dict, max_tables: Optional[int] = None) -> str:
+def format_cluster_context(
+    cluster: dict,
+    max_tables: Optional[int] = None,
+    *,
+    include_passages: bool = True,
+) -> str:
     """Human-readable cluster blurb for prompts."""
     desc = cluster.get("description", "")
     lines = [f"Topics/descriptions: {desc}", "Tables:"]
@@ -24,7 +29,7 @@ def format_cluster_context(cluster: dict, max_tables: Optional[int] = None) -> s
     if not tables:
         lines.append("(none)")
 
-    passages = cluster.get("passages", [])
+    passages = cluster.get("passages", []) if include_passages else []
     if passages:
         lines.append("Passages:")
         max_passages = max_tables if max_tables is not None else len(passages)

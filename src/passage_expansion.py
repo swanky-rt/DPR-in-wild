@@ -1,4 +1,4 @@
-"""Expand cluster passages after successful SQL using ripgrep over passage descriptions."""
+"""Expand cluster passages via ripgrep over passage descriptions."""
 
 from __future__ import annotations
 
@@ -6,15 +6,18 @@ import bisect
 import re
 import subprocess
 from functools import lru_cache
-from typing import Any, Dict, List, Optional, Set
+from typing import Any, Dict, List, Literal, Optional, Set
 
 from src.llm import LLMClient, chat, parse_json_from_llm
 from src.sql_db import extract_tables_from_sql
+from src.sql_qa import format_passages_for_prompt
 from src.subquestions import format_cluster_context
 
 MAX_ADDED_PASSAGES = 5
 MAX_GREP_KEYWORDS = 5
 EXPANSION_SUBQUESTIONS_K = 4
+
+ExpansionMode = Literal["sql", "passages"]
 
 _PASSAGE_KEY_LINE_RE = re.compile(r'^\s+"(P\d+)":\s*\{')
 
@@ -40,23 +43,56 @@ def format_sql_results_block(
     )
 
 
-def decide_passage_expansion(
-    llm: LLMClient,
+def _parse_expansion_decision(data: dict) -> Dict[str, Any]:
+    expand = bool(data.get("expand", False))
+    keywords = [
+        str(k).strip()
+        for k in (data.get("grep_keywords") or [])
+        if str(k).strip()
+    ][:MAX_GREP_KEYWORDS]
+    return {
+        "expand": expand,
+        "grep_keywords": keywords,
+        "generate_new_subquestions": bool(data.get("generate_new_subquestions", False)),
+    }
+
+
+def _expansion_prompt_footer(*, expand_rule: str, keyword_source_rule: str) -> str:
+    return f"""Return ONLY valid JSON:
+{{
+  "expand": true,
+  "grep_keywords": ["keyword or short phrase", "another keyword"],
+  "generate_new_subquestions": false
+}}
+
+Rules:
+- {expand_rule}
+- grep_keywords: 1-5 short search strings (OR semantics — any match counts).
+  {keyword_source_rule}
+- Set generate_new_subquestions to true only if the newly found passages would likely
+  enable distinct follow-up sub-questions for this cluster.
+- If expansion is not useful, return {{"expand": false, "grep_keywords": [], "generate_new_subquestions": false}}."""
+
+
+def _sql_expansion_prompt(
     cluster: dict,
     sub_question: str,
     sql: str,
     execution_result: dict,
-    temperature: float,
-) -> Dict[str, Any]:
-    """
-    Ask the LLM whether to grep passage_descriptions.json for extra passages.
+) -> str:
+    footer = _expansion_prompt_footer(
+        expand_rule=(
+            "Set expand to true only if grep keywords derived from the SQL results "
+            "could surface relevant passages not already in the cluster."
+        ),
+        keyword_source_rule=(
+            "Use concrete terms from SQL result values (names, places, events), "
+            "not generic words."
+        ),
+    )
+    return f"""You are helping expand a research cluster with additional passages.
 
-    Returns parsed JSON with keys:
-      expand (bool), grep_keywords (list[str]), generate_new_subquestions (bool)
-    """
-    prompt = f"""You are helping expand a research cluster with additional passages.
-
-A sub-question was answered using SQL over tables in the cluster. The SQL returned rows.
+A sub-question will be answered using SQL over tables in the cluster. The SQL returned rows.
 Decide whether searching the full passage description index with text keywords would help
 answer the sub-question better or support follow-up analysis.
 
@@ -69,40 +105,66 @@ SUB-QUESTION:
 SQL EXECUTION:
 {format_sql_results_block(sql, execution_result)}
 
-Return ONLY valid JSON:
-{{
-  "expand": true,
-  "grep_keywords": ["keyword or short phrase", "another keyword"],
-  "generate_new_subquestions": false
-}}
+{footer}"""
 
-Rules:
-- Set expand to true only if grep keywords derived from the SQL results could surface
-  relevant passages not already in the cluster.
-- grep_keywords: 1-5 short search strings (OR semantics — any match counts).
-  Use concrete terms from SQL result values (names, places, events), not generic words.
-- Set generate_new_subquestions to true only if the newly found passages would likely
-  enable distinct follow-up sub-questions for this cluster.
-- If expansion is not useful, return {{"expand": false, "grep_keywords": [], "generate_new_subquestions": false}}."""
 
-    raw = chat(
-        llm,
-        prompt,
-        temperature=temperature,
-        feature="passage_expansion_decide",
+def _passages_expansion_prompt(cluster: dict, sub_question: str) -> str:
+    passages = cluster.get("passages", [])
+    footer = _expansion_prompt_footer(
+        expand_rule=(
+            "Set expand to true only if grep keywords could surface relevant passages "
+            "not already in the cluster that would help answer the sub-question."
+        ),
+        keyword_source_rule=(
+            "Use concrete terms from the sub-question and gaps in current passage "
+            "coverage (entities, places, events mentioned in the question but weakly covered)."
+        ),
     )
-    data = parse_json_from_llm(raw)
-    expand = bool(data.get("expand", False))
-    keywords = [
-        str(k).strip()
-        for k in (data.get("grep_keywords") or [])
-        if str(k).strip()
-    ][:MAX_GREP_KEYWORDS]
-    return {
-        "expand": expand,
-        "grep_keywords": keywords,
-        "generate_new_subquestions": bool(data.get("generate_new_subquestions", False)),
-    }
+    return f"""You are helping expand a research cluster with additional passages.
+
+A sub-question will be answered using only the passages currently in the cluster (no SQL).
+Decide whether searching the full passage description index with text keywords would help
+answer the sub-question better or support follow-up analysis.
+
+CURRENT CLUSTER:
+{format_cluster_context(cluster, include_passages=False)}
+
+SUB-QUESTION:
+{sub_question}
+
+CURRENT PASSAGES (only evidence available):
+{format_passages_for_prompt(passages)}
+
+{footer}"""
+
+
+def decide_passage_expansion(
+    llm: LLMClient,
+    cluster: dict,
+    sub_question: str,
+    temperature: float,
+    *,
+    mode: ExpansionMode,
+    sql: Optional[str] = None,
+    execution_result: Optional[dict] = None,
+) -> Dict[str, Any]:
+    """
+    Ask the LLM whether to grep passage_descriptions.json for extra passages.
+
+    Returns parsed JSON with keys:
+      expand (bool), grep_keywords (list[str]), generate_new_subquestions (bool)
+    """
+    if mode == "sql":
+        if not sql or execution_result is None:
+            raise ValueError("sql and execution_result are required for mode='sql'")
+        prompt = _sql_expansion_prompt(cluster, sub_question, sql, execution_result)
+        feature = "passage_expansion_decide_sql"
+    else:
+        prompt = _passages_expansion_prompt(cluster, sub_question)
+        feature = "passage_expansion_decide_passages"
+
+    raw = chat(llm, prompt, temperature=temperature, feature=feature)
+    return _parse_expansion_decision(parse_json_from_llm(raw))
 
 
 @lru_cache(maxsize=4)

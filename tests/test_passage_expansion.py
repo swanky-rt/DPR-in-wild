@@ -1,4 +1,4 @@
-"""Tests for SQL-triggered cluster passage expansion."""
+"""Tests for cluster passage expansion."""
 
 import json
 import os
@@ -139,7 +139,7 @@ class TestPassagesFromIds(unittest.TestCase):
 
 class TestDecidePassageExpansion(unittest.TestCase):
     @patch("src.passage_expansion.chat")
-    def test_parses_llm_json(self, mock_chat) -> None:
+    def test_parses_sql_mode_json(self, mock_chat) -> None:
         mock_chat.return_value = """{
             "expand": true,
             "grep_keywords": ["Berlin", "1936"],
@@ -154,13 +154,50 @@ class TestDecidePassageExpansion(unittest.TestCase):
             llm=object(),
             cluster=cluster,
             sub_question="Who hosted?",
+            temperature=0.0,
+            mode="sql",
             sql="SELECT host FROM T1",
             execution_result={"ok": True, "row_count": 1, "rows": [{"host": "Berlin"}]},
-            temperature=0.0,
         )
         self.assertTrue(result["expand"])
         self.assertEqual(result["grep_keywords"], ["Berlin", "1936"])
         self.assertTrue(result["generate_new_subquestions"])
+        mock_chat.assert_called_once()
+        self.assertEqual(
+            mock_chat.call_args.kwargs.get("feature"),
+            "passage_expansion_decide_sql",
+        )
+
+    @patch("src.passage_expansion.chat")
+    def test_parses_passages_mode_json(self, mock_chat) -> None:
+        mock_chat.return_value = """{
+            "expand": true,
+            "grep_keywords": ["stadium capacity"],
+            "generate_new_subquestions": false
+        }"""
+        cluster = {
+            "description": "Venues",
+            "tables": [{"table_id": "T1", "title": "t", "columns": [], "description": ""}],
+            "passages": [{"passage_id": "P1", "title": "Guide", "text": "Venue overview"}],
+        }
+        result = decide_passage_expansion(
+            llm=object(),
+            cluster=cluster,
+            sub_question="What is the largest stadium?",
+            temperature=0.0,
+            mode="passages",
+        )
+        self.assertTrue(result["expand"])
+        self.assertEqual(result["grep_keywords"], ["stadium capacity"])
+        mock_chat.assert_called_once()
+        self.assertEqual(
+            mock_chat.call_args.kwargs.get("feature"),
+            "passage_expansion_decide_passages",
+        )
+        prompt = mock_chat.call_args.args[1]
+        self.assertIn("CURRENT PASSAGES", prompt)
+        self.assertNotIn("SQL EXECUTION", prompt)
+        self.assertNotIn("Passages:\n", prompt)
 
     @patch("src.passage_expansion.chat")
     def test_caps_keywords_at_max(self, mock_chat) -> None:
@@ -176,9 +213,10 @@ class TestDecidePassageExpansion(unittest.TestCase):
             llm=object(),
             cluster={"description": "x", "tables": [], "passages": []},
             sub_question="q",
+            temperature=0.0,
+            mode="sql",
             sql="SELECT 1",
             execution_result={"ok": True, "row_count": 1, "rows": []},
-            temperature=0.0,
         )
         self.assertEqual(len(result["grep_keywords"]), MAX_GREP_KEYWORDS)
 
