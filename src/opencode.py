@@ -79,8 +79,21 @@ DEFAULT_OPENCODE_TIMEOUT_SEC = 1800
 DEFAULT_MAX_OPENCODE_CONTINUATIONS = 24
 DEFAULT_LAKE_UI_POLL_SEC = 0.5
 INITIAL_RETRIEVAL_FILENAME = "initial_retrieval.json"
+OPENCODE_DATA_DIRNAME = ".opencode_data"
 OPENCODE_ROUND_SEPARATOR = "\n\n--- opencode continuation ---\n\n"
 PROJECT_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+
+
+def _opencode_data_home(cwd: str) -> str:
+    """Per-workspace OpenCode state so parallel workers don't share opencode.db."""
+    return ensure_dir(os.path.join(cwd, OPENCODE_DATA_DIRNAME))
+
+
+def _opencode_subprocess_env(cwd: str) -> Dict[str, str]:
+    env = os.environ.copy()
+    env["PYTHONPATH"] = PROJECT_ROOT
+    env["XDG_DATA_HOME"] = _opencode_data_home(cwd)
+    return env
 
 
 def _opencode_skip_retrieval(args: Namespace) -> bool:
@@ -688,8 +701,6 @@ def _run_opencode_once(
     elif continue_session:
         cmd.append("--continue")
     cmd.append(message)
-    env = os.environ.copy()
-    env["PYTHONPATH"] = PROJECT_ROOT
     return subprocess.run(
         cmd,
         cwd=cwd,
@@ -697,11 +708,16 @@ def _run_opencode_once(
         capture_output=True,
         timeout=timeout_sec,
         stdin=subprocess.DEVNULL,
-        env=env,
+        env=_opencode_subprocess_env(cwd),
     )
 
 
-def _attach_opencode_usage(meta: Dict[str, Any], *, silent: bool = False) -> None:
+def _attach_opencode_usage(
+    meta: Dict[str, Any],
+    *,
+    cwd: str,
+    silent: bool = False,
+) -> None:
     session_id = meta.get("session_id")
     if not session_id:
         log(
@@ -709,7 +725,10 @@ def _attach_opencode_usage(meta: Dict[str, Any], *, silent: bool = False) -> Non
             silent=silent,
         )
         return
-    usage = fetch_opencode_session_usage(session_id)
+    usage = fetch_opencode_session_usage(
+        session_id,
+        xdg_data_home=_opencode_data_home(cwd),
+    )
     if usage:
         meta["usage"] = usage
         return
@@ -722,9 +741,10 @@ def _attach_opencode_usage(meta: Dict[str, Any], *, silent: bool = False) -> Non
 def _finalize_opencode_meta(
     meta: Dict[str, Any],
     *,
+    cwd: str,
     silent: bool = False,
 ) -> Dict[str, Any]:
-    _attach_opencode_usage(meta, silent=silent)
+    _attach_opencode_usage(meta, cwd=cwd, silent=silent)
     return meta
 
 
@@ -829,6 +849,7 @@ def invoke_opencode(
                 "continuations": max(0, len(rounds) - 1),
                 "session_id": session_id,
             },
+            cwd=cwd,
             silent=silent,
         )
 
@@ -845,6 +866,7 @@ def invoke_opencode(
             "continuations": max(0, len(rounds) - 1),
             "session_id": session_id,
         },
+        cwd=cwd,
         silent=silent,
     )
 

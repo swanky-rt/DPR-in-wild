@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import os
 import re
 import subprocess
 from typing import Any, Dict, List, Optional
@@ -97,13 +98,20 @@ def normalize_opencode_db_row(row: Dict[str, Any]) -> Dict[str, Any]:
     }
 
 
-def fetch_opencode_session_usage(session_id: str) -> Optional[Dict[str, Any]]:
+def fetch_opencode_session_usage(
+    session_id: str,
+    *,
+    xdg_data_home: Optional[str] = None,
+) -> Optional[Dict[str, Any]]:
     """Read token/cost totals for one OpenCode session from the local DB."""
     if not is_valid_session_id(session_id):
         return None
 
     columns = ", ".join(_OPENCODE_DB_COLUMNS)
     query = f"SELECT {columns} FROM session WHERE id = '{session_id}'"
+    env = os.environ.copy()
+    if xdg_data_home:
+        env["XDG_DATA_HOME"] = xdg_data_home
     try:
         completed = subprocess.run(
             ["opencode", "db", query, "--format", "json"],
@@ -111,6 +119,7 @@ def fetch_opencode_session_usage(session_id: str) -> Optional[Dict[str, Any]]:
             text=True,
             timeout=30,
             check=False,
+            env=env,
         )
     except (OSError, subprocess.TimeoutExpired):
         return None

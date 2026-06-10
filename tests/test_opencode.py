@@ -840,6 +840,10 @@ class TestInvokeOpenCode(unittest.TestCase):
         mock_run.assert_called_once()
         kwargs = mock_run.call_args.kwargs
         self.assertIs(kwargs["stdin"], subprocess.DEVNULL)
+        self.assertEqual(
+            kwargs["env"]["XDG_DATA_HOME"],
+            os.path.join(cwd, ".opencode_data"),
+        )
         cmd = mock_run.call_args.args[0]
         self.assertEqual(
             cmd,

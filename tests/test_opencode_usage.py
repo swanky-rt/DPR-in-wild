@@ -265,6 +265,17 @@ class TestFetchOpenCodeSessionUsage(unittest.TestCase):
         self.assertEqual(usage["cost_usd"], 0.5)
 
     @patch("src.opencode_usage.subprocess.run")
+    def test_fetch_opencode_session_usage_isolates_xdg_data_home(self, mock_run) -> None:
+        mock_run.return_value = subprocess.CompletedProcess(
+            args=[],
+            returncode=0,
+            stdout="[]",
+        )
+        fetch_opencode_session_usage("ses_test", xdg_data_home="/tmp/q1/.opencode_data")
+        env = mock_run.call_args.kwargs["env"]
+        self.assertEqual(env["XDG_DATA_HOME"], "/tmp/q1/.opencode_data")
+
+    @patch("src.opencode_usage.subprocess.run")
     def test_fetch_rejects_invalid_session_id(self, mock_run) -> None:
         self.assertIsNone(fetch_opencode_session_usage("bad"))
         mock_run.assert_not_called()
