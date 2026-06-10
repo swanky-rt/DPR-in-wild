@@ -16,8 +16,10 @@ from typing import Any, Dict, Iterator, List, Optional
 from tqdm import tqdm
 
 from src.cli_ui import ConsoleUI, get_ui, init_ui
+from src.clustering import build_topk_inference_cluster, ensure_inference_clusters
 from src.embedding_client import get_embedding_client
 from src.embeddings import (
+    filter_clusters_by_tables_passages,
     get_passage_similarity_ranks,
     get_table_similarity_ranks,
     top_k_ids_from_ranks,
@@ -47,7 +49,12 @@ from src.opencode_lake_tool import (
 )
 from src.queries import resolve_queries
 from src.report import generate_final_report
-from src.result_json import build_result_json, result_usage, save_query_result
+from src.result_json import (
+    INITIAL_CLUSTERS_FILENAME,
+    build_result_json,
+    result_usage,
+    save_query_result,
+)
 from src.sql_db import materialize_lake_sqlite
 from src.opencode_usage import (
     build_opencode_run_usage,
@@ -80,6 +87,59 @@ def _opencode_skip_retrieval(args: Namespace) -> bool:
     return getattr(args, "opencode_skip_retrieval", True)
 
 
+def _opencode_skip_clustering(args: Namespace) -> bool:
+    return getattr(args, "opencode_skip_clustering", True)
+
+
+def load_opencode_inference_clusters(
+    args: Namespace,
+    *,
+    inference_clusters_path: Optional[str] = None,
+) -> List[dict]:
+    """
+    Load global inference clusters for OpenCode metrics and cluster artifacts.
+
+    When cluster artifacts are enabled, load BERTopic clusters from disk only if
+    use_clustering is true (per-query top-k clusters are built later in-query).
+    When cluster artifacts are skipped, still load a cached file when present so
+    retrieval metrics can use corpus cluster definitions.
+    """
+    path = inference_clusters_path or getattr(args, "inference_clusters_path", None)
+    if not path or not os.path.isfile(path):
+        return []
+    if _opencode_skip_clustering(args):
+        return load_json(path)
+    if args.use_clustering:
+        return load_json(path)
+    return []
+
+
+def setup_opencode_inference_clusters(args: Namespace) -> List[dict]:
+    """Ensure or load inference clusters before an OpenCode run."""
+    if not _opencode_skip_clustering(args):
+        return ensure_inference_clusters(args)
+    return load_opencode_inference_clusters(args)
+
+
+def _log_opencode_cluster_setup(
+    args: Namespace,
+    inference_clusters: List[dict],
+    *,
+    silent: bool = False,
+    use_print: bool = False,
+) -> None:
+    if _opencode_skip_clustering(args):
+        return
+    if args.use_clustering:
+        message = f"Inference clusters: {len(inference_clusters)}"
+    else:
+        message = "Clustering disabled; one top-k cluster per query."
+    if use_print:
+        print(message)
+    else:
+        log(message, silent=silent)
+
+
 def _lake_tool_cmd(workdir: str, *args: str) -> str:
     return " ".join(
         [
@@ -106,6 +166,7 @@ def build_opencode_prompt(
     use_passages: bool,
     passage_descriptions_path: Optional[str],
     initial_retrieval_path: Optional[str] = None,
+    initial_clusters_path: Optional[str] = None,
 ) -> str:
     passage_block = ""
     if use_passages and passage_descriptions_path:
@@ -129,6 +190,25 @@ Load a passage: {_lake_tool_cmd(query_dir, "passage", "P42")}
         retrieval_block = f"""
 Initial retrieval candidates: {initial_retrieval_path}
 {retrieval_detail}
+"""
+
+    clusters_block = ""
+    if initial_clusters_path:
+        if use_passages:
+            clusters_detail = (
+                "Topic-grouped table/passage clusters overlapping the retrieval "
+                "candidates above.\n"
+                "Each cluster has cluster_id, description, tables, and passages."
+            )
+        else:
+            clusters_detail = (
+                "Topic-grouped table clusters overlapping the retrieval candidates "
+                "above.\n"
+                "Each cluster has cluster_id, description, and tables."
+            )
+        clusters_block = f"""
+Initial inference clusters: {initial_clusters_path}
+{clusters_detail}
 """
 
     commit_sql_example = _lake_tool_cmd(
@@ -169,7 +249,7 @@ Query id: {query_id}
 Schema descriptions: {schema_descriptions_path}
 SQLite database: {sqlite_db_path}
 Working directory: {query_dir}
-{retrieval_block}
+{retrieval_block}{clusters_block}
 Budget: record at most {budget} findings. Each finding is one evidence-gathering step.
 Per finding you may run up to {max_sql_attempts} SQL attempts before committing it.
 
@@ -265,6 +345,44 @@ def write_initial_retrieval_artifact(
     return path
 
 
+def _build_initial_clusters_payload(
+    inference_clusters: List[dict],
+    topk_table_ids: List[str],
+    topk_passage_ids: List[str],
+    *,
+    args: Namespace,
+    passage_descriptions_path: Optional[str],
+) -> Dict[str, Any]:
+    if not args.use_clustering:
+        query_clusters = build_topk_inference_cluster(
+            topk_table_ids,
+            topk_passage_ids,
+            tables_lake_dir=args.tables_lake_dir,
+            passage_descriptions_path=passage_descriptions_path,
+        )
+    else:
+        query_clusters = inference_clusters
+    retained = filter_clusters_by_tables_passages(
+        query_clusters,
+        topk_table_ids,
+        topk_passage_ids=topk_passage_ids if args.use_passages else None,
+    )
+    return {
+        "n_total_inference_clusters": len(query_clusters),
+        "n_retained_clusters": len(retained),
+        "clusters": retained,
+    }
+
+
+def write_initial_clusters_artifact(
+    query_dir: str,
+    payload: Dict[str, Any],
+) -> str:
+    path = os.path.join(query_dir, INITIAL_CLUSTERS_FILENAME)
+    save_json(path, payload)
+    return path
+
+
 def _materialize_passage_descriptions(
     query_dir: str,
     source_path: str,
@@ -353,6 +471,7 @@ def _build_metrics_tracker(
     topk_passage_ids: List[str],
     inference_clusters: List[dict],
     rich: bool,
+    initial_candidate_clusters: int = 0,
 ) -> Optional[MetricsTracker]:
     if not args.compute_metrics:
         return None
@@ -376,7 +495,7 @@ def _build_metrics_tracker(
         total_lake_tables=count_lake_tables(args.tables_lake_dir),
         topk_table_ids=topk_table_ids,
         inference_clusters=inference_clusters,
-        initial_candidate_clusters=0,
+        initial_candidate_clusters=initial_candidate_clusters,
         k_relevant_tables=args.k_relevant_tables,
         embedder=get_embedding_client(
             args.embedding_provider,
@@ -741,6 +860,8 @@ def finalize_query_from_workspace(
     opencode_meta: Optional[Dict[str, Any]] = None,
     query_started: Optional[float] = None,
     usage_at_query_start=None,
+    retained_clusters: int = 0,
+    total_inference_clusters: Optional[int] = None,
 ) -> Dict[str, Any]:
     """Build pipeline-compatible result.json from lake tool state."""
     query_id = query_record["query_id"]
@@ -774,6 +895,7 @@ def finalize_query_from_workspace(
         topk_passage_ids=topk_passage_ids,
         inference_clusters=inference_clusters,
         rich=rich,
+        initial_candidate_clusters=retained_clusters,
     )
     _record_metrics(metrics_tracker, all_iterations, args.budget)
 
@@ -797,6 +919,12 @@ def finalize_query_from_workspace(
     initial_retrieval_path = os.path.join(query_dir, INITIAL_RETRIEVAL_FILENAME)
     if not os.path.isfile(initial_retrieval_path):
         initial_retrieval_path = None
+    initial_clusters_path = os.path.join(query_dir, INITIAL_CLUSTERS_FILENAME)
+    if not os.path.isfile(initial_clusters_path):
+        initial_clusters_path = None
+
+    if total_inference_clusters is None:
+        total_inference_clusters = len(inference_clusters)
 
     result = build_result_json(
         query_id=query_id,
@@ -808,14 +936,15 @@ def finalize_query_from_workspace(
         ground_truth=query_record.get("ground_truth"),
         topk_table_ids=topk_table_ids,
         topk_passage_ids=topk_passage_ids,
-        total_inference_clusters=len(inference_clusters),
-        retained_clusters=0,
+        total_inference_clusters=total_inference_clusters,
+        retained_clusters=retained_clusters,
         time_taken=query_time_taken,
         usage=combined_usage,
         metrics=query_metrics,
         opencode_meta=opencode_meta,
         query_dir=query_dir,
         initial_retrieval_path=initial_retrieval_path,
+        initial_clusters_path=initial_clusters_path,
     )
     save_query_result(
         query_dir,
@@ -851,6 +980,10 @@ def run_opencode_query(
     topk_table_ids: List[str] = []
     topk_passage_ids: List[str] = []
     initial_retrieval_path: Optional[str] = None
+    initial_clusters_path: Optional[str] = None
+    retained_clusters = 0
+    total_inference_clusters = len(inference_clusters)
+    metrics_inference_clusters = inference_clusters
     schema_descriptions_path = os.path.join(
         args.tables_lake_dir, "schema_descriptions.json"
     )
@@ -879,6 +1012,27 @@ def run_opencode_query(
                 passage_descriptions_path=passage_source_path,
             ),
         )
+        if not _opencode_skip_clustering(args):
+            clusters_payload = _build_initial_clusters_payload(
+                inference_clusters,
+                topk_table_ids,
+                topk_passage_ids,
+                args=args,
+                passage_descriptions_path=passage_source_path,
+            )
+            initial_clusters_path = write_initial_clusters_artifact(
+                query_dir,
+                clusters_payload,
+            )
+            retained_clusters = clusters_payload["n_retained_clusters"]
+            total_inference_clusters = clusters_payload["n_total_inference_clusters"]
+            if not args.use_clustering:
+                metrics_inference_clusters = clusters_payload["clusters"]
+            if retained_clusters == 0:
+                log(
+                    "No inference clusters overlap top-k retrieval candidates.",
+                    silent=args.silent,
+                )
 
     _setup_query_workspace(args, query_dir, sqlite_db_path)
     prompt = build_opencode_prompt(
@@ -896,6 +1050,7 @@ def run_opencode_query(
             else None
         ),
         initial_retrieval_path=initial_retrieval_path,
+        initial_clusters_path=initial_clusters_path,
     )
     prompt_path = os.path.join(query_dir, "prompt.txt")
     with open(prompt_path, "w", encoding="utf-8") as f:
@@ -943,10 +1098,12 @@ def run_opencode_query(
         query_dir,
         topk_table_ids=topk_table_ids,
         topk_passage_ids=topk_passage_ids,
-        inference_clusters=inference_clusters,
+        inference_clusters=metrics_inference_clusters,
         opencode_meta=opencode_meta,
         query_started=query_started,
         usage_at_query_start=usage_at_query_start,
+        retained_clusters=retained_clusters,
+        total_inference_clusters=total_inference_clusters,
     )
     ui.set_final_result(
         result["answer"],
@@ -973,9 +1130,10 @@ def run_opencode_job(
     init_ui(silent=True, rich_cli=False)
     reset_tracker()
 
-    inference_clusters: List[dict] = []
-    if os.path.isfile(inference_clusters_path):
-        inference_clusters = load_json(inference_clusters_path)
+    inference_clusters = load_opencode_inference_clusters(
+        args,
+        inference_clusters_path=inference_clusters_path,
+    )
 
     embedder = None
     if not _opencode_skip_retrieval(args):
@@ -1017,6 +1175,9 @@ def run_opencode_submitit_pipeline(args: Namespace, log_dir: str) -> int:
     print(f"Materialized data lake SQLite: {sqlite_db_path}")
 
     try:
+        inference_clusters = setup_opencode_inference_clusters(args)
+        _log_opencode_cluster_setup(args, inference_clusters, use_print=True)
+
         queries = resolve_queries(args)
         if len(queries) <= 1:
             print("Warning: only one query; --submitit adds overhead vs sequential mode")
@@ -1104,9 +1265,12 @@ def run_opencode_baseline(args: Namespace, log_dir: str) -> str:
         payload: Dict[str, Any] = {}
 
         try:
-            inference_clusters: List[dict] = []
-            if os.path.isfile(args.inference_clusters_path):
-                inference_clusters = load_json(args.inference_clusters_path)
+            inference_clusters = setup_opencode_inference_clusters(args)
+            _log_opencode_cluster_setup(
+                args,
+                inference_clusters,
+                silent=args.silent,
+            )
 
             queries = resolve_queries(args)
             save_run_queries(log_dir, queries)

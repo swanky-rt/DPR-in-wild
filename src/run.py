@@ -10,6 +10,12 @@ from src.utils import resolve_default_paths, set_seed
 def main() -> int:
     parser = ArgParser()
     args = parser.parse_args()
+    if (
+        args.method == "opencode"
+        and not args.opencode_skip_clustering
+        and args.opencode_skip_retrieval
+    ):
+        parser.error("--no-opencode_skip_clustering requires --no-opencode_skip_retrieval")
     resolve_default_paths(args)
     absolutize_path_attrs(args)
     set_seed(args.seed)

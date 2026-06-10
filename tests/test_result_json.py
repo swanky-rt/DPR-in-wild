@@ -8,6 +8,7 @@ import unittest
 from src.metrics.metrics_json import format_metrics_for_disk
 from src.metrics.research_quality import compute_rubric_means_from_per_step
 from src.result_json import (
+    INITIAL_CLUSTERS_FILENAME,
     build_result_json,
     load_query_ground_truth,
     load_query_metrics,
@@ -225,6 +226,35 @@ class TestResultJson(unittest.TestCase):
             query_dir=query_dir,
         )
         self.assertEqual(result["run"]["artifacts"]["ground_truth"], "ground_truth.json")
+
+    def test_artifacts_include_initial_clusters_when_present(self) -> None:
+        tmp = tempfile.mkdtemp()
+        query_dir = os.path.join(tmp, "q1")
+        os.makedirs(query_dir)
+        clusters_path = os.path.join(query_dir, INITIAL_CLUSTERS_FILENAME)
+        with open(clusters_path, "w", encoding="utf-8") as f:
+            json.dump({"clusters": []}, f)
+        result = build_result_json(
+            query_id="q1",
+            user_query="Q",
+            coverage=None,
+            method="opencode",
+            answer="A",
+            iterations=[],
+            ground_truth=None,
+            topk_table_ids=["T1"],
+            topk_passage_ids=[],
+            total_inference_clusters=1,
+            retained_clusters=1,
+            time_taken=1.0,
+            usage={},
+            query_dir=query_dir,
+            initial_clusters_path=clusters_path,
+        )
+        self.assertEqual(
+            result["run"]["artifacts"]["initial_clusters"],
+            INITIAL_CLUSTERS_FILENAME,
+        )
 
     def test_load_query_ground_truth_missing_sidecar(self) -> None:
         query_dir = os.path.join(tempfile.mkdtemp(), "q1")

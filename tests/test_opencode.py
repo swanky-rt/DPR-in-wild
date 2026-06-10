@@ -16,7 +16,9 @@ from src.opencode import (
     _LakeUISeen,
     _apply_lake_state_to_ui,
     _budget_remaining,
+    _build_initial_clusters_payload,
     _build_initial_retrieval_payload,
+    load_opencode_inference_clusters,
     _remove_materialized_sqlite,
     _setup_query_workspace,
     _watch_opencode_lake_state,
@@ -29,6 +31,7 @@ from src.opencode import (
     run_opencode_query,
     write_iteration_artifacts,
 )
+from src.result_json import INITIAL_CLUSTERS_FILENAME
 from src.submitit_runner import worker_args
 from src.utils import (
     passage_descriptions_filename,
@@ -74,6 +77,8 @@ def _finalize_test_args(**overrides) -> Namespace:
         "judge_models": "gpt-5-mini",
         "no_llm_judge": True,
         "opencode_skip_retrieval": True,
+        "opencode_skip_clustering": True,
+        "use_clustering": True,
     }
     defaults.update(overrides)
     return Namespace(**defaults)
@@ -373,6 +378,43 @@ class TestOpenCodePrompt(unittest.TestCase):
         self.assertIn("table/passage ids and titles", prompt)
         self.assertIn("passage metadata", prompt)
 
+    def test_prompt_includes_clusters_when_provided(self) -> None:
+        clusters_path = os.path.join(self.query_dir, INITIAL_CLUSTERS_FILENAME)
+        prompt = build_opencode_prompt(
+            query_id="q1",
+            user_query="What is X?",
+            schema_descriptions_path="/tmp/schema.json",
+            sqlite_db_path="/tmp/lake.sqlite",
+            query_dir=self.query_dir,
+            budget=5,
+            max_sql_attempts=3,
+            use_passages=False,
+            passage_descriptions_path=None,
+            initial_clusters_path=clusters_path,
+        )
+        self.assertIn(clusters_path, prompt)
+        self.assertIn("Initial inference clusters:", prompt)
+        self.assertIn("cluster_id", prompt)
+        self.assertIn("and tables.", prompt)
+        self.assertNotIn("and passages.", prompt)
+
+    def test_prompt_clusters_mentions_passages_when_enabled(self) -> None:
+        clusters_path = os.path.join(self.query_dir, INITIAL_CLUSTERS_FILENAME)
+        prompt = build_opencode_prompt(
+            query_id="q1",
+            user_query="What is X?",
+            schema_descriptions_path="/tmp/schema.json",
+            sqlite_db_path="/tmp/lake.sqlite",
+            query_dir=self.query_dir,
+            budget=5,
+            max_sql_attempts=3,
+            use_passages=True,
+            passage_descriptions_path="/tmp/passages.json",
+            initial_clusters_path=clusters_path,
+        )
+        self.assertIn("table/passage clusters", prompt)
+        self.assertIn("tables, and passages.", prompt)
+
     def test_setup_query_workspace_materializes_passage_descriptions(self) -> None:
         for passage_type, explicit_path in (("synth", True), ("raw", False)):
             with self.subTest(passage_type=passage_type):
@@ -424,6 +466,60 @@ class TestOpenCodePrompt(unittest.TestCase):
                 self.assertIn("P1", data)
 
 
+class TestOpenCodeInferenceClusterLoading(unittest.TestCase):
+    def test_load_clusters_when_artifacts_enabled_and_use_clustering(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            clusters_path = os.path.join(tmp, "clusters.json")
+            with open(clusters_path, "w", encoding="utf-8") as f:
+                json.dump([{"cluster_id": "c1"}], f)
+            args = Namespace(
+                opencode_skip_clustering=False,
+                use_clustering=True,
+                inference_clusters_path=clusters_path,
+            )
+            loaded = load_opencode_inference_clusters(
+                args,
+                inference_clusters_path=clusters_path,
+            )
+            self.assertEqual(loaded, [{"cluster_id": "c1"}])
+
+    def test_skip_load_when_artifacts_enabled_without_use_clustering(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            clusters_path = os.path.join(tmp, "clusters.json")
+            with open(clusters_path, "w", encoding="utf-8") as f:
+                json.dump([{"cluster_id": "c1"}], f)
+            args = Namespace(
+                opencode_skip_clustering=False,
+                use_clustering=False,
+                inference_clusters_path=clusters_path,
+            )
+            self.assertEqual(
+                load_opencode_inference_clusters(
+                    args,
+                    inference_clusters_path=clusters_path,
+                ),
+                [],
+            )
+
+    def test_load_cached_clusters_when_artifacts_skipped(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            clusters_path = os.path.join(tmp, "clusters.json")
+            with open(clusters_path, "w", encoding="utf-8") as f:
+                json.dump([{"cluster_id": "cached"}], f)
+            args = Namespace(
+                opencode_skip_clustering=True,
+                use_clustering=True,
+                inference_clusters_path=clusters_path,
+            )
+            self.assertEqual(
+                load_opencode_inference_clusters(
+                    args,
+                    inference_clusters_path=clusters_path,
+                ),
+                [{"cluster_id": "cached"}],
+            )
+
+
 class TestOpenCodeRetrieval(unittest.TestCase):
     def setUp(self) -> None:
         self.tmp = tempfile.mkdtemp()
@@ -450,6 +546,58 @@ class TestOpenCodeRetrieval(unittest.TestCase):
                 "tables": [{"id": "T1", "name": "Stadiums"}],
                 "passages": [{"id": "P1", "name": "Urban density"}],
             },
+        )
+
+    def test_build_initial_clusters_payload_filters_by_topk(self) -> None:
+        inference_clusters = [
+            {
+                "cluster_id": "c1",
+                "description": "stadiums",
+                "tables": [{"table_id": "T1", "title": "Stadiums"}],
+                "passages": [],
+            },
+            {
+                "cluster_id": "c2",
+                "description": "other",
+                "tables": [{"table_id": "T99", "title": "Other"}],
+                "passages": [],
+            },
+        ]
+        args = Namespace(
+            use_clustering=True,
+            use_passages=False,
+            tables_lake_dir=LAKE_DIR,
+        )
+        payload = _build_initial_clusters_payload(
+            inference_clusters,
+            ["T1"],
+            [],
+            args=args,
+            passage_descriptions_path=None,
+        )
+        self.assertEqual(payload["n_total_inference_clusters"], 2)
+        self.assertEqual(payload["n_retained_clusters"], 1)
+        self.assertEqual(payload["clusters"][0]["cluster_id"], "c1")
+
+    def test_build_initial_clusters_payload_topk_cluster_when_disabled(self) -> None:
+        args = Namespace(
+            use_clustering=False,
+            use_passages=False,
+            tables_lake_dir=LAKE_DIR,
+        )
+        payload = _build_initial_clusters_payload(
+            [],
+            ["T1"],
+            [],
+            args=args,
+            passage_descriptions_path=None,
+        )
+        self.assertEqual(payload["n_total_inference_clusters"], 1)
+        self.assertEqual(payload["n_retained_clusters"], 1)
+        self.assertEqual(payload["clusters"][0]["cluster_id"], "topk")
+        self.assertEqual(
+            [t["table_id"] for t in payload["clusters"][0]["tables"]],
+            ["T1"],
         )
 
     @patch("src.opencode.generate_final_report")
@@ -538,6 +686,53 @@ class TestOpenCodeRetrieval(unittest.TestCase):
             prompt = f.read()
         self.assertIn(retrieval_path, prompt)
         self.assertIn("Initial retrieval candidates:", prompt)
+
+    @patch("src.opencode.generate_final_report")
+    @patch("src.opencode.get_llm_client")
+    @patch("src.opencode._compute_relevance")
+    def test_clustering_writes_artifact_when_enabled(
+        self, mock_relevance, mock_llm, mock_report
+    ) -> None:
+        mock_report.return_value = "Synthetic report"
+        mock_relevance.return_value = (["T1"], [])
+        init_ui(silent=True, rich_cli=False)
+        args = Namespace(
+            opencode_skip_retrieval=False,
+            opencode_skip_clustering=False,
+            use_clustering=False,
+            budget=2,
+            max_sql_attempts=3,
+            use_passages=False,
+            passage_type="synth",
+            tables_lake_dir=LAKE_DIR,
+            silent=True,
+            llm_provider="openai",
+            llm_model="gpt-5-mini",
+            temperature=1.0,
+            compute_metrics=False,
+            embedding_provider="local",
+            embedding_model="test",
+            gpu=False,
+        )
+        run_opencode_query(
+            args,
+            QUERY_RECORD,
+            self.log_dir,
+            self.sqlite_path,
+            [],
+            embedder=object(),
+            skip_agent=True,
+        )
+        query_dir = os.path.join(self.log_dir, "q1")
+        clusters_path = os.path.join(query_dir, INITIAL_CLUSTERS_FILENAME)
+        self.assertTrue(os.path.isfile(clusters_path))
+        with open(clusters_path, encoding="utf-8") as f:
+            payload = json.load(f)
+        self.assertEqual(payload["n_retained_clusters"], 1)
+        with open(os.path.join(query_dir, "prompt.txt"), encoding="utf-8") as f:
+            prompt = f.read()
+        self.assertIn(clusters_path, prompt)
+        self.assertIn("Initial inference clusters:", prompt)
 
 
 class TestRemoveMaterializedSqlite(unittest.TestCase):

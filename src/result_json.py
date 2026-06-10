@@ -18,6 +18,7 @@ GROUND_TRUTH_FILENAME = "ground_truth.json"
 TOPK_FILENAME = "topk.json"
 METRICS_FILENAME = "metrics.json"
 INITIAL_RETRIEVAL_FILENAME = "initial_retrieval.json"
+INITIAL_CLUSTERS_FILENAME = "initial_clusters.json"
 
 _TOPK_PREVIEW = 5
 _OPENCODE_LOG_KEYS = frozenset({"stdout", "stderr"})
@@ -129,6 +130,7 @@ def _artifact_paths(
     *,
     opencode_meta: Optional[Dict[str, Any]],
     initial_retrieval_path: Optional[str],
+    initial_clusters_path: Optional[str],
     include_ground_truth: bool,
 ) -> Dict[str, str]:
     artifacts = {
@@ -147,6 +149,11 @@ def _artifact_paths(
     if initial_retrieval_path and os.path.isfile(initial_retrieval_path):
         artifacts["initial_retrieval"] = os.path.relpath(
             initial_retrieval_path,
+            query_dir,
+        )
+    if initial_clusters_path and os.path.isfile(initial_clusters_path):
+        artifacts["initial_clusters"] = os.path.relpath(
+            initial_clusters_path,
             query_dir,
         )
     return artifacts
@@ -171,6 +178,7 @@ def build_result_json(
     opencode_meta: Optional[Dict[str, Any]] = None,
     query_dir: Optional[str] = None,
     initial_retrieval_path: Optional[str] = None,
+    initial_clusters_path: Optional[str] = None,
 ) -> Dict[str, Any]:
     """Build the human-readable result payload (insertion order preserved)."""
     per_step = (metrics or {}).get("per_step")
@@ -207,6 +215,7 @@ def build_result_json(
             query_dir,
             opencode_meta=opencode_meta,
             initial_retrieval_path=initial_retrieval_path,
+            initial_clusters_path=initial_clusters_path,
             include_ground_truth=ground_truth is not None,
         )
 
