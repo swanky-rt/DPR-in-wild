@@ -70,6 +70,8 @@ def _build_research_quality_aggregate(
 ) -> Dict[str, Any]:
     block: Dict[str, Any] = {}
     for key in RESEARCH_QUALITY_AGG_KEYS:
+        if key == "rubric_means":
+            continue
         if key == "n_findings_valid":
             value = _mean_int(
                 [

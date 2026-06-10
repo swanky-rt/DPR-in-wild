@@ -472,6 +472,12 @@ class TestMetrics(unittest.TestCase):
                         "report_score": 0.5,
                         "finding_scores_sum": 2.0,
                         "n_findings_valid": 2,
+                        "rubric_means": {
+                            "grounded": 0.8,
+                            "relevance": 0.6,
+                            "distinctness": 0.4,
+                            "report_usefulness": 0.5,
+                        },
                     },
                     "retrieval": {
                         "table_gt_in_top_k": 1.0,
@@ -504,6 +510,12 @@ class TestMetrics(unittest.TestCase):
                         "report_score": 0.25,
                         "finding_scores_sum": 1.0,
                         "n_findings_valid": 1,
+                        "rubric_means": {
+                            "grounded": 0.4,
+                            "relevance": 0.8,
+                            "distinctness": 0.2,
+                            "report_usefulness": 0.3,
+                        },
                     },
                     "retrieval": {
                         "table_gt_in_top_k": 0.0,
@@ -534,6 +546,7 @@ class TestMetrics(unittest.TestCase):
         self.assertEqual(list(summary.keys()), ["n_queries", "overall", "per_coverage", "per_query"])
         overall_rq = summary["overall"]["research_quality"]
         self.assertEqual(overall_rq["report_score"], 0.375)
+        self.assertEqual(overall_rq["rubric_means"]["relevance"], 0.7)
         self.assertEqual(summary["overall"]["retrieval"]["table_recall"], 0.6)
         self.assertEqual(summary["overall"]["retrieval"]["passage_recall"], 0.5)
         self.assertEqual(summary["overall"]["operational"]["sql_success_rate"], 0.625)
