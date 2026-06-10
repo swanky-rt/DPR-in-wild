@@ -47,6 +47,8 @@ def generate_subquestions(
     k: int,
     temperature: float,
     previous_subquestions: Optional[List[str]] = None,
+    *,
+    allow_empty: bool = True,
 ) -> List[str]:
     """Ask LLM for diverse sub-questions answerable from this cluster."""
     has_passages = bool(cluster.get("passages"))
@@ -82,6 +84,12 @@ ALREADY TRIED SUB-QUESTIONS FOR THIS CLUSTER:
 Do not repeat or rephrase any of the above (same intent counts as a duplicate). Generate only new, distinct sub-questions.
 """
 
+    empty_list_rule = (
+        "- If none of the available tables or passages are relevant to the research question, return an empty list.\n"
+        if allow_empty
+        else ""
+    )
+
     prompt = f"""Your task is to decompose the provided research question into smaller analytical sub-questions that can each be answered using the {source_note}. Make sure the sub-questions are phrased to be standalone –– the wording should contain all the relevant information needed to answer it, not being dependent on other sub-questions or the original research question or the list of available table/passage names.
 
 RESEARCH QUESTION:
@@ -95,8 +103,7 @@ Return ONLY valid JSON:
 
 Requirements:
 - Provide up to {k} diverse sub-questions relevant to the research question and the available context.
-- If none of the available tables or passages are relevant to the research question, return an empty list.
-- Each sub-question must be one sentence.
+{empty_list_rule}- Each sub-question must be one sentence.
 - {answerable_note}
 - Cover different analysis angles (counts, comparisons, trends, distributions).
 - Do not repeat the full research question verbatim."""

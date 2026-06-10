@@ -191,6 +191,17 @@ class ArgParser(argparse.ArgumentParser):
         )
 
         self.add_argument(
+            "--use_clustering",
+            action=argparse.BooleanOptionalAction,
+            default=True,
+            help=(
+                "Run BERTopic clustering for inference clusters (default: true). "
+                "Use --no-use_clustering to use one cluster of all top-k "
+                "tables/passages per query."
+            ),
+        )
+
+        self.add_argument(
             "--k_relevant_tables",
             type=int,
             default=100,

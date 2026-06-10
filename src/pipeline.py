@@ -243,7 +243,16 @@ def run_pipeline(args, log_dir: Optional[str] = None) -> str:
             ui.set_phase("Setup")
 
         inference_clusters = ensure_inference_clusters(args)
-        log(f"Inference clusters: {len(inference_clusters)}", silent=args.silent)
+        if args.use_clustering:
+            log(
+                f"Inference clusters: {len(inference_clusters)}",
+                silent=args.silent,
+            )
+        else:
+            log(
+                "Clustering disabled; one top-k cluster per query.",
+                silent=args.silent,
+            )
 
         if args.expand_inference_clusters:
             log(

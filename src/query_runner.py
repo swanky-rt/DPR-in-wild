@@ -6,6 +6,7 @@ import time
 from typing import Any, Dict, List, Optional, TypedDict
 from langgraph.graph import END, StateGraph
 
+from src.clustering import build_topk_inference_cluster
 from src.cluster_selection import select_cluster
 from tqdm import tqdm
 
@@ -340,6 +341,18 @@ class QueryRunner:
                 compute_relevance()
                 pbar.update(1)
 
+        if not self.args.use_clustering:
+            self.inference_clusters = build_topk_inference_cluster(
+                self.topk_table_ids,
+                self.topk_passage_ids,
+                tables_lake_dir=self.args.tables_lake_dir,
+                passage_descriptions_path=(
+                    self.args.passage_descriptions_path
+                    if self.args.use_passages
+                    else None
+                ),
+            )
+
         self.failed_clusters = []
         self.candidate_clusters = filter_clusters_by_tables_passages(
             self.inference_clusters,
@@ -620,16 +633,24 @@ class QueryRunner:
                     previous_subquestions=self.cluster_answered_subquestions.get(
                         cluster_id, []
                     ),
+                    allow_empty=self.args.use_clustering,
                 )
 
                 if not pool:
-                    self._exclude_cluster(
-                        cluster, step, "empty_subquestion_generation"
+                    if self.args.use_clustering:
+                        self._exclude_cluster(
+                            cluster, step, "empty_subquestion_generation"
+                        )
+                        excluded_this_iteration.append(self.failed_clusters[-1])
+                        cluster = None
+                        generation_failed = True
+                        break
+                    log(
+                        f"Attempt {_retry + 1}/{_n_retries}: empty sub-question "
+                        "generation; retrying.",
+                        silent=self.args.silent,
                     )
-                    excluded_this_iteration.append(self.failed_clusters[-1])
-                    cluster = None
-                    generation_failed = True
-                    break
+                    continue
 
                 filtered_pool = filter_semantically_duplicate_subquestions(
                     self.llm,

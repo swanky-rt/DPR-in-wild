@@ -69,7 +69,10 @@ def run_query_job(
     init_ui(silent=True, rich_cli=False)
     reset_tracker()
 
-    inference_clusters = load_json(inference_clusters_path)
+    if args.use_clustering:
+        inference_clusters = load_json(inference_clusters_path)
+    else:
+        inference_clusters = []
     runner = QueryRunner(args, inference_clusters, log_dir)
     return runner.run(query_record)
 
@@ -143,7 +146,10 @@ def run_submitit_pipeline(args, log_dir: str) -> int:
     print(f"Submitit logs: {submitit_folder}\n")
 
     inference_clusters = ensure_inference_clusters(args)
-    print(f"Inference clusters: {len(inference_clusters)}")
+    if args.use_clustering:
+        print(f"Inference clusters: {len(inference_clusters)}")
+    else:
+        print("Clustering disabled; one top-k cluster per query.")
 
     queries = resolve_queries(args)
     if len(queries) <= 1:
