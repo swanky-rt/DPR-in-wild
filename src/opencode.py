@@ -48,7 +48,14 @@ from src.opencode_lake_tool import (
 from src.queries import resolve_queries
 from src.report import generate_final_report
 from src.sql_db import materialize_lake_sqlite
-from src.tracking import format_usage_line, get_tracker, reset_tracker
+from src.opencode_usage import (
+    build_opencode_run_usage,
+    combine_query_usage,
+    fetch_opencode_session_usage,
+    format_nested_usage_line,
+    parse_session_id_from_json_stdout,
+)
+from src.tracking import UsageSummary, get_tracker, reset_tracker
 from src.utils import (
     ensure_dir,
     load_json,
@@ -488,11 +495,17 @@ def _run_opencode_once(
     message: str,
     cwd: str,
     timeout_sec: int,
-    continue_session: bool,
+    session_id: Optional[str] = None,
+    continue_session: bool = False,
+    json_format: bool = False,
 ) -> subprocess.CompletedProcess[str]:
     # OpenCode blocks on inherited stdin when spawned non-interactively; use DEVNULL.
     cmd = ["opencode", "run", "--model", model, "--dir", cwd]
-    if continue_session:
+    if json_format:
+        cmd.extend(["--format", "json"])
+    if session_id:
+        cmd.extend(["-s", session_id])
+    elif continue_session:
         cmd.append("--continue")
     cmd.append(message)
     env = os.environ.copy()
@@ -508,6 +521,33 @@ def _run_opencode_once(
     )
 
 
+def _attach_opencode_usage(meta: Dict[str, Any], *, silent: bool = False) -> None:
+    session_id = meta.get("session_id")
+    if not session_id:
+        log(
+            "[opencode] No session id captured; agent usage unavailable.",
+            silent=silent,
+        )
+        return
+    usage = fetch_opencode_session_usage(session_id)
+    if usage:
+        meta["usage"] = usage
+        return
+    log(
+        f"[opencode] Failed to fetch usage for session {session_id}.",
+        silent=silent,
+    )
+
+
+def _finalize_opencode_meta(
+    meta: Dict[str, Any],
+    *,
+    silent: bool = False,
+) -> Dict[str, Any]:
+    _attach_opencode_usage(meta, silent=silent)
+    return meta
+
+
 def invoke_opencode(
     *,
     model: str,
@@ -515,6 +555,7 @@ def invoke_opencode(
     cwd: str,
     timeout_sec: int = DEFAULT_OPENCODE_TIMEOUT_SEC,
     max_continuations: Optional[int] = None,
+    silent: bool = False,
 ) -> Dict[str, Any]:
     with open(prompt_path, encoding="utf-8") as f:
         prompt = f.read()
@@ -525,26 +566,46 @@ def invoke_opencode(
     stderr_parts: List[str] = []
 
     message = prompt
-    continue_session = False
+    session_id: Optional[str] = None
     completed: Optional[subprocess.CompletedProcess[str]] = None
+    logged_continue_fallback = False
 
     try:
         while len(rounds) < max_rounds:
+            is_first_round = len(rounds) == 0
+            json_format = session_id is None and is_first_round
+            continue_session = not is_first_round and session_id is None
+            if continue_session and not logged_continue_fallback:
+                log(
+                    "[opencode] Session id not found in JSON output; using --continue.",
+                    silent=silent,
+                )
+                logged_continue_fallback = True
+
             findings_before = _findings_count(cwd)
             completed = _run_opencode_once(
                 model=model,
                 message=message,
                 cwd=cwd,
                 timeout_sec=timeout_sec,
+                session_id=session_id,
                 continue_session=continue_session,
+                json_format=json_format,
             )
             stdout_parts.append(completed.stdout or "")
             stderr_parts.append(completed.stderr or "")
+            if session_id is None:
+                session_id = parse_session_id_from_json_stdout(completed.stdout or "")
+                if not is_first_round and session_id is None:
+                    log(
+                        "[opencode] Continuation round still missing session id.",
+                        silent=silent,
+                    )
             findings_after = _findings_count(cwd)
             rounds.append(
                 {
                     "round": len(rounds) + 1,
-                    "continue_session": continue_session,
+                    "session_id": session_id,
                     "returncode": completed.returncode,
                     "findings_before": findings_before,
                     "findings_after": findings_after,
@@ -563,40 +624,49 @@ def invoke_opencode(
                     break
 
             message = build_continuation_prompt(completed.stdout or "")
-            continue_session = True
     except subprocess.TimeoutExpired as exc:
         stdout_parts.append(exc.stdout or "")
         stderr_parts.append(exc.stderr or "")
+        if session_id is None:
+            session_id = parse_session_id_from_json_stdout(exc.stdout or "")
         rounds.append(
             {
                 "round": len(rounds) + 1,
-                "continue_session": continue_session,
+                "session_id": session_id,
                 "returncode": None,
                 "status": "timeout",
             }
         )
-        return {
+        return _finalize_opencode_meta(
+            {
+                "model": model,
+                "returncode": None,
+                "stdout": OPENCODE_ROUND_SEPARATOR.join(stdout_parts),
+                "stderr": OPENCODE_ROUND_SEPARATOR.join(stderr_parts),
+                "prompt_path": prompt_path,
+                "status": "timeout",
+                "rounds": rounds,
+                "continuations": max(0, len(rounds) - 1),
+                "session_id": session_id,
+            },
+            silent=silent,
+        )
+
+    assert completed is not None
+    return _finalize_opencode_meta(
+        {
             "model": model,
-            "returncode": None,
+            "returncode": completed.returncode,
             "stdout": OPENCODE_ROUND_SEPARATOR.join(stdout_parts),
             "stderr": OPENCODE_ROUND_SEPARATOR.join(stderr_parts),
             "prompt_path": prompt_path,
-            "status": "timeout",
+            "status": "completed" if completed.returncode == 0 else "failed",
             "rounds": rounds,
             "continuations": max(0, len(rounds) - 1),
-        }
-
-    assert completed is not None
-    return {
-        "model": model,
-        "returncode": completed.returncode,
-        "stdout": OPENCODE_ROUND_SEPARATOR.join(stdout_parts),
-        "stderr": OPENCODE_ROUND_SEPARATOR.join(stderr_parts),
-        "prompt_path": prompt_path,
-        "status": "completed" if completed.returncode == 0 else "failed",
-        "rounds": rounds,
-        "continuations": max(0, len(rounds) - 1),
-    }
+            "session_id": session_id,
+        },
+        silent=silent,
+    )
 
 
 def finalize_query_from_workspace(
@@ -651,6 +721,7 @@ def finalize_query_from_workspace(
         if usage_at_query_start is not None
         else {}
     )
+    opencode_usage = (opencode_meta or {}).get("usage")
     query_time_taken = (
         round(time.perf_counter() - query_started, 3)
         if query_started is not None
@@ -671,10 +742,12 @@ def finalize_query_from_workspace(
         "iterations": all_iterations,
         "time_taken": query_time_taken,
         "method": "opencode",
-        "usage": query_usage,
+        "usage": combine_query_usage(query_usage, opencode_usage),
     }
     if opencode_meta:
-        result["opencode"] = opencode_meta
+        result["opencode"] = {
+            key: value for key, value in opencode_meta.items() if key != "usage"
+        }
     if metrics_tracker:
         result["metrics"] = metrics_tracker.finalize(report, all_iterations)
         save_json(os.path.join(query_dir, "metrics.json"), result["metrics"])
@@ -745,6 +818,7 @@ def run_opencode_query(
                     model=model,
                     prompt_path=prompt_path,
                     cwd=query_dir,
+                    silent=args.silent,
                 )
         except subprocess.TimeoutExpired as exc:
             opencode_meta = {
@@ -781,9 +855,7 @@ def run_opencode_query(
         query_id=query_id,
         n_iterations=len(result.get("iterations") or []),
         result_path=os.path.join(query_dir, "result.json"),
-        usage_summary=format_usage_line(
-            get_tracker().snapshot().subtract(usage_at_query_start)
-        ),
+        usage_summary=format_nested_usage_line(result["usage"]),
     )
     return result
 
@@ -979,7 +1051,7 @@ def run_opencode_baseline(args: Namespace, log_dir: str) -> str:
                 results,
                 compute_metrics=bool(args.compute_metrics),
                 run_time_taken=time.perf_counter() - run_started,
-                usage=get_tracker().to_dict(),
+                usage=build_opencode_run_usage(results, get_tracker()),
             )
             results_path = write_results_all(log_dir, payload)
             ui.set_results_summary(
@@ -994,7 +1066,7 @@ def run_opencode_baseline(args: Namespace, log_dir: str) -> str:
     print_run_completion(
         n_queries=len(results),
         results_path=results_path,
-        usage=get_tracker().total,
+        usage=UsageSummary(**payload["usage"]["total"]),
         metrics_summary=payload.get("metrics_summary"),
         silent=args.silent,
     )

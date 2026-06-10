@@ -13,6 +13,7 @@ from tqdm import tqdm
 from src.cli_ui import init_ui
 from src.clustering import ensure_inference_clusters
 from src.metrics.aggregate import aggregate_run_metrics, format_run_metrics_summary, outputs_from_results
+from src.opencode_usage import merge_nested_usage_dicts
 from src.queries import resolve_queries
 from src.query_runner import QueryRunner
 from src.tracking import UsageSummary, format_usage_line, get_tracker, reset_tracker
@@ -97,6 +98,9 @@ def args_from_dict(raw: Dict[str, Any]) -> Namespace:
 
 
 def merge_usage_dicts(usages: List[Dict[str, Any]]) -> Dict[str, Any]:
+    if any(isinstance(u, dict) and "total" in u for u in usages if u):
+        return merge_nested_usage_dicts(usages)
+
     total = UsageSummary()
     for usage in usages:
         if usage:

@@ -39,6 +39,9 @@ from src.sql_db import materialize_lake_sqlite
 FIXTURES = os.path.join(os.path.dirname(__file__), "fixtures")
 LAKE_DIR = os.path.join(FIXTURES, "opencode_lake")
 PASSAGES_PATH = os.path.join(FIXTURES, "opencode_passages.json")
+OPENCODE_JSON_SESSION_LINE = (
+    '{"type":"text","timestamp":1,"sessionID":"ses_test123","part":{}}\n'
+)
 QUERY_RECORD = {
     "query_id": "q1",
     "query_text": "Test question?",
@@ -262,6 +265,35 @@ class TestOpenCodeAdapter(unittest.TestCase):
         mock_report.assert_called_once()
         self.assertTrue(os.path.isfile(os.path.join(self.query_dir, "result.json")))
 
+    @patch("src.opencode.get_llm_client")
+    @patch("src.opencode.generate_final_report")
+    def test_finalize_stores_opencode_usage_only_once(self, mock_report, mock_llm) -> None:
+        mock_report.return_value = "Synthetic report"
+        result = finalize_query_from_workspace(
+            _finalize_test_args(),
+            QUERY_RECORD,
+            self.query_dir,
+            topk_table_ids=["T1"],
+            topk_passage_ids=[],
+            inference_clusters=[],
+            opencode_meta={
+                "session_id": "ses_test123",
+                "status": "completed",
+                "usage": {
+                    "session_id": "ses_test123",
+                    "prompt_tokens": 100,
+                    "completion_tokens": 20,
+                    "total_tokens": 120,
+                    "cost_usd": 0.2,
+                    "time_taken": 0.0,
+                    "n_calls": 1,
+                },
+            },
+        )
+        self.assertIn("opencode", result["usage"])
+        self.assertNotIn("usage", result["opencode"])
+        self.assertEqual(result["usage"]["opencode"]["session_id"], "ses_test123")
+
 
 class TestOpenCodePrompt(unittest.TestCase):
     def setUp(self) -> None:
@@ -428,8 +460,9 @@ class TestInvokeOpenCode(unittest.TestCase):
             {"step": 1, "attempts_this_step": 0, "findings": [], "sql_attempts": {}},
         )
 
+    @patch("src.opencode.fetch_opencode_session_usage", return_value=None)
     @patch("src.opencode.subprocess.run")
-    def test_invoke_opencode_uses_devnull_stdin(self, mock_run) -> None:
+    def test_invoke_opencode_uses_devnull_stdin(self, mock_run, _mock_fetch) -> None:
         mock_run.return_value = type(
             "Completed",
             (),
@@ -461,14 +494,68 @@ class TestInvokeOpenCode(unittest.TestCase):
                 "openai/gpt-4o-mini",
                 "--dir",
                 cwd,
+                "--format",
+                "json",
                 "test prompt",
             ],
         )
         self.assertEqual(result["status"], "completed")
         self.assertEqual(result["continuations"], 0)
 
+    @patch("src.opencode.fetch_opencode_session_usage", return_value=None)
     @patch("src.opencode.subprocess.run")
-    def test_invoke_opencode_continues_when_budget_remains(self, mock_run) -> None:
+    def test_invoke_opencode_continues_when_budget_remains(self, mock_run, _mock_fetch) -> None:
+        mock_run.side_effect = [
+            type(
+                "Completed",
+                (),
+                {
+                    "returncode": 0,
+                    "stdout": OPENCODE_JSON_SESSION_LINE
+                    + "Explored T809 but stopped before committing.",
+                    "stderr": "",
+                },
+            )(),
+            type(
+                "Completed",
+                (),
+                {"returncode": 0, "stdout": "Committed finding.", "stderr": ""},
+            )(),
+        ]
+        with tempfile.TemporaryDirectory() as tmp:
+            prompt_path = os.path.join(tmp, "prompt.txt")
+            with open(prompt_path, "w", encoding="utf-8") as f:
+                f.write("test prompt")
+            cwd = os.path.join(tmp, "query")
+            os.makedirs(cwd)
+            self._write_lake_tool_config(cwd, budget=2)
+
+            result = invoke_opencode(
+                model="openai/gpt-4o-mini",
+                prompt_path=prompt_path,
+                cwd=cwd,
+            )
+
+            self.assertEqual(mock_run.call_count, 2)
+            first_cmd = mock_run.call_args_list[0].args[0]
+            second_cmd = mock_run.call_args_list[1].args[0]
+            self.assertIn("--format", first_cmd)
+            self.assertIn("json", first_cmd)
+            self.assertNotIn("--continue", second_cmd)
+            self.assertIn("-s", second_cmd)
+            self.assertIn("ses_test123", second_cmd)
+            self.assertIn("best judgment", second_cmd[-1])
+            self.assertIn("Explored T809", second_cmd[-1])
+            self.assertEqual(result["status"], "completed")
+            self.assertEqual(result["continuations"], 1)
+            self.assertEqual(result["session_id"], "ses_test123")
+            self.assertEqual(_budget_remaining(cwd), 2)
+
+    @patch("src.opencode.fetch_opencode_session_usage", return_value=None)
+    @patch("src.opencode.subprocess.run")
+    def test_invoke_opencode_falls_back_to_continue_without_session_id(
+        self, mock_run, _mock_fetch
+    ) -> None:
         mock_run.side_effect = [
             type(
                 "Completed",
@@ -502,20 +589,23 @@ class TestInvokeOpenCode(unittest.TestCase):
         self.assertEqual(mock_run.call_count, 2)
         first_cmd = mock_run.call_args_list[0].args[0]
         second_cmd = mock_run.call_args_list[1].args[0]
-        self.assertNotIn("--continue", first_cmd)
+        self.assertIn("--format", first_cmd)
         self.assertIn("--continue", second_cmd)
-        self.assertIn("best judgment", second_cmd[-1])
-        self.assertIn("Explored T809", second_cmd[-1])
-        self.assertEqual(result["status"], "completed")
+        self.assertNotIn("-s", second_cmd)
+        self.assertIsNone(result.get("session_id"))
         self.assertEqual(result["continuations"], 1)
-        self.assertEqual(_budget_remaining(cwd), 2)
 
+    @patch("src.opencode.fetch_opencode_session_usage", return_value=None)
     @patch("src.opencode.subprocess.run")
-    def test_invoke_opencode_stops_after_two_stalled_rounds(self, mock_run) -> None:
+    def test_invoke_opencode_stops_after_two_stalled_rounds(self, mock_run, _mock_fetch) -> None:
         stalled = type(
             "Completed",
             (),
-            {"returncode": 0, "stdout": "Still exploring tables.", "stderr": ""},
+            {
+                "returncode": 0,
+                "stdout": OPENCODE_JSON_SESSION_LINE + "Still exploring tables.",
+                "stderr": "",
+            },
         )()
         mock_run.side_effect = [stalled, stalled, stalled]
         with tempfile.TemporaryDirectory() as tmp:
