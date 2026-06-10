@@ -18,6 +18,8 @@ from src.opencode import (
     _budget_remaining,
     _build_initial_clusters_payload,
     _build_initial_retrieval_payload,
+    _ensure_opencode_credentials,
+    _opencode_subprocess_env,
     load_opencode_inference_clusters,
     _remove_materialized_sqlite,
     _setup_query_workspace,
@@ -815,6 +817,26 @@ class TestInvokeOpenCode(unittest.TestCase):
             os.path.join(workdir, "lake_tool_state.json"),
             {"step": 1, "attempts_this_step": 0, "findings": [], "sql_attempts": {}},
         )
+
+    def test_opencode_data_home_links_shared_credentials(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            shared_dir = os.path.join(tmp, "shared", "opencode")
+            os.makedirs(shared_dir)
+            auth_path = os.path.join(shared_dir, "auth.json")
+            with open(auth_path, "w", encoding="utf-8") as f:
+                f.write('{"openai": {"type": "api"}}')
+
+            data_home = os.path.join(tmp, "query", ".opencode_data")
+            with patch.dict(os.environ, {"OPENCODE_SHARED_DATA_HOME": os.path.join(tmp, "shared")}):
+                _ensure_opencode_credentials(data_home)
+
+            linked_auth = os.path.join(data_home, "opencode", "auth.json")
+            self.assertTrue(os.path.lexists(linked_auth))
+            if os.path.islink(linked_auth):
+                self.assertEqual(os.path.realpath(linked_auth), os.path.realpath(auth_path))
+            else:
+                with open(linked_auth, encoding="utf-8") as f:
+                    self.assertEqual(json.load(f), {"openai": {"type": "api"}})
 
     @patch("src.opencode.fetch_opencode_session_usage", return_value=None)
     @patch("src.opencode.subprocess.run")

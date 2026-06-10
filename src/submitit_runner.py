@@ -6,7 +6,7 @@ import json
 import os
 import sys
 import time
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Any, Callable, Dict, List, Optional, Tuple
 
 from src.clustering import ensure_inference_clusters
 from src.cli_ui import init_ui
@@ -161,14 +161,24 @@ def run_submitit_pipeline(args, log_dir: str) -> int:
     clusters_path = args.inference_clusters_path
     executor = build_submitit_executor(submitit_folder, args)
 
-    print(f"\nSubmitting {len(queries)} jobs …")
     run_started = time.perf_counter()
-    jobs = _submit_query_jobs(executor, args_dict, queries, log_dir, clusters_path)
-    for query_id, job in jobs:
-        print(f"  submitted {query_id} → job {job.job_id}")
 
-    print("\nWaiting for jobs …")
-    completed, failures = wait_for_submitit_jobs(jobs)
+    def submit_one(query: Dict[str, Any]) -> Tuple[str, Any]:
+        job = executor.submit(
+            run_query_job,
+            args_dict,
+            query,
+            log_dir,
+            clusters_path,
+        )
+        return str(query["query_id"]), job
+
+    completed, failures = submit_and_wait_batched(
+        queries,
+        local=bool(args.local),
+        max_workers=args.max_workers,
+        submit_one=submit_one,
+    )
 
     if failures:
         print(
@@ -189,11 +199,21 @@ def run_submitit_pipeline(args, log_dir: str) -> int:
     return 1 if failures else 0
 
 
+DEFAULT_LOCAL_SUBMITIT_TIMEOUT_MIN = 60
+
+
 def build_submitit_executor(folder: str, args):
     import submitit
 
     if args.local:
-        return submitit.LocalExecutor(folder=folder, max_workers=args.max_workers)
+        executor = submitit.LocalExecutor(folder=folder)
+        timeout_min = (
+            args.timeout_min
+            if args.timeout_min is not None
+            else DEFAULT_LOCAL_SUBMITIT_TIMEOUT_MIN
+        )
+        executor.update_parameters(timeout_min=timeout_min)
+        return executor
 
     executor = submitit.AutoExecutor(folder=folder)
     slurm: Dict[str, Any] = {}
@@ -212,24 +232,36 @@ def build_submitit_executor(folder: str, args):
     return executor
 
 
-def _submit_query_jobs(
-    executor,
-    args_dict: Dict[str, Any],
+def submit_and_wait_batched(
     queries: List[Dict[str, Any]],
-    log_dir: str,
-    inference_clusters_path: str,
-) -> List[Tuple[str, Any]]:
-    jobs: List[Tuple[str, Any]] = []
-    for query in queries:
-        job = executor.submit(
-            run_query_job,
-            args_dict,
-            query,
-            log_dir,
-            inference_clusters_path,
-        )
-        jobs.append((str(query["query_id"]), job))
-    return jobs
+    *,
+    local: bool,
+    max_workers: int,
+    submit_one: Callable[[Dict[str, Any]], Tuple[str, Any]],
+) -> Tuple[List[str], List[Tuple[str, Exception]]]:
+    """Submit query jobs and wait for completion, batching when running locally."""
+    if local:
+        batch_size = max(1, max_workers)
+        print(f"\nSubmitting {len(queries)} jobs (max {batch_size} concurrent) …")
+    else:
+        batch_size = len(queries) or 1
+        print(f"\nSubmitting {len(queries)} jobs …")
+
+    completed: List[str] = []
+    failures: List[Tuple[str, Exception]] = []
+    for batch_start in range(0, len(queries), batch_size):
+        batch = queries[batch_start : batch_start + batch_size]
+        jobs: List[Tuple[str, Any]] = []
+        for query in batch:
+            query_id, job = submit_one(query)
+            jobs.append((query_id, job))
+            print(f"  submitted {query_id} → job {job.job_id}")
+        if batch_start == 0:
+            print("\nWaiting for jobs …")
+        batch_completed, batch_failures = wait_for_submitit_jobs(jobs)
+        completed.extend(batch_completed)
+        failures.extend(batch_failures)
+    return completed, failures
 
 
 def wait_for_submitit_jobs(

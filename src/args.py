@@ -348,7 +348,8 @@ class ArgParser(argparse.ArgumentParser):
             "--timeout_min",
             type=int,
             default=None,
-            help="With --submitit: Slurm wall-time limit per query job (minutes).",
+            help="With --submitit: wall-time limit per query job (minutes). "
+            "Local default: 35 (covers OpenCode's 30-minute subprocess timeout).",
         )
         self.add_argument(
             "--cpus_per_task",

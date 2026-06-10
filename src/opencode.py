@@ -11,7 +11,7 @@ import time
 from argparse import Namespace
 from contextlib import contextmanager
 from dataclasses import dataclass
-from typing import Any, Dict, Iterator, List, Optional
+from typing import Any, Dict, Iterator, List, Optional, Tuple
 
 from tqdm import tqdm
 
@@ -75,7 +75,7 @@ from src.utils import (
     set_seed,
 )
 
-DEFAULT_OPENCODE_TIMEOUT_SEC = 1800
+DEFAULT_OPENCODE_TIMEOUT_SEC = 3600
 DEFAULT_MAX_OPENCODE_CONTINUATIONS = 24
 DEFAULT_LAKE_UI_POLL_SEC = 0.5
 INITIAL_RETRIEVAL_FILENAME = "initial_retrieval.json"
@@ -84,9 +84,34 @@ OPENCODE_ROUND_SEPARATOR = "\n\n--- opencode continuation ---\n\n"
 PROJECT_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 
+def _shared_opencode_data_dir() -> str:
+    """Canonical OpenCode credential store (not the per-workspace XDG_DATA_HOME)."""
+    override = os.environ.get("OPENCODE_SHARED_DATA_HOME")
+    if override:
+        return os.path.join(os.path.expanduser(override), "opencode")
+    return os.path.join(os.path.expanduser("~/.local/share"), "opencode")
+
+
+def _ensure_opencode_credentials(data_home: str) -> None:
+    """Link shared OpenCode credentials into an isolated per-workspace data home."""
+    target_dir = ensure_dir(os.path.join(data_home, "opencode"))
+    shared_dir = _shared_opencode_data_dir()
+    for name in ("auth.json", "account.json"):
+        src = os.path.join(shared_dir, name)
+        dest = os.path.join(target_dir, name)
+        if not os.path.isfile(src) or os.path.lexists(dest):
+            continue
+        try:
+            os.symlink(os.path.abspath(src), dest)
+        except OSError:
+            shutil.copy2(src, dest)
+
+
 def _opencode_data_home(cwd: str) -> str:
     """Per-workspace OpenCode state so parallel workers don't share opencode.db."""
-    return ensure_dir(os.path.join(cwd, OPENCODE_DATA_DIRNAME))
+    data_home = ensure_dir(os.path.join(cwd, OPENCODE_DATA_DIRNAME))
+    _ensure_opencode_credentials(data_home)
+    return data_home
 
 
 def _opencode_subprocess_env(cwd: str) -> Dict[str, str]:
@@ -1180,7 +1205,7 @@ def run_opencode_submitit_pipeline(args: Namespace, log_dir: str) -> int:
     from src.submitit_runner import (
         build_submitit_executor,
         report_merged_results,
-        wait_for_submitit_jobs,
+        submit_and_wait_batched,
         worker_args,
     )
 
@@ -1210,10 +1235,9 @@ def run_opencode_submitit_pipeline(args: Namespace, log_dir: str) -> int:
         clusters_path = args.inference_clusters_path
         executor = build_submitit_executor(submitit_folder, args)
 
-        print(f"\nSubmitting {len(queries)} jobs …")
         run_started = time.perf_counter()
-        jobs: List[tuple[str, Any]] = []
-        for query in queries:
+
+        def submit_one(query: Dict[str, Any]) -> Tuple[str, Any]:
             job = executor.submit(
                 run_opencode_job,
                 args_dict,
@@ -1222,12 +1246,14 @@ def run_opencode_submitit_pipeline(args: Namespace, log_dir: str) -> int:
                 sqlite_db_path,
                 clusters_path,
             )
-            jobs.append((str(query["query_id"]), job))
-        for query_id, job in jobs:
-            print(f"  submitted {query_id} → job {job.job_id}")
+            return str(query["query_id"]), job
 
-        print("\nWaiting for jobs …")
-        completed, failures = wait_for_submitit_jobs(jobs)
+        completed, failures = submit_and_wait_batched(
+            queries,
+            local=bool(args.local),
+            max_workers=args.max_workers,
+            submit_one=submit_one,
+        )
 
         if failures:
             print(
