@@ -326,17 +326,44 @@ def build_research_quality_step(
     }
 
 
+def compute_rubric_means_from_per_step(
+    per_step: List[Dict[str, Any]],
+) -> Dict[str, Optional[float]]:
+    """Average each rubric dimension across all budget steps (missing rubric -> 0)."""
+    if not per_step:
+        return {key: None for key in RUBRIC_COMPONENTS}
+    accumulators: Dict[str, List[float]] = {key: [] for key in RUBRIC_COMPONENTS}
+    for step_metrics in per_step:
+        rubric = (step_metrics.get("research_quality") or {}).get("rubric") or {}
+        components = rubric.get("components") or {}
+        for key in RUBRIC_COMPONENTS:
+            if components:
+                accumulators[key].append(
+                    float((components.get(key) or {}).get("mean") or 0.0)
+                )
+            else:
+                accumulators[key].append(0.0)
+    return {
+        key: round4(sum(values) / len(values)) if values else None
+        for key, values in accumulators.items()
+    }
+
+
 def build_research_quality_summary(
     *,
     finding_scores: List[float],
     budget: int,
+    per_step: Optional[List[Dict[str, Any]]] = None,
 ) -> Dict[str, Any]:
     total = float(sum(finding_scores))
     report_score = total / budget if budget > 0 else 0.0
-    return {
+    summary: Dict[str, Any] = {
         "finding_scores_sum": round4(total),
         "report_score": round4(report_score),
         "budget": budget,
         "n_findings_valid": sum(1 for score in finding_scores if score > 0),
         "finding_scores": [round4(score) or 0.0 for score in finding_scores],
     }
+    if per_step is not None:
+        summary["rubric_means"] = compute_rubric_means_from_per_step(per_step)
+    return summary

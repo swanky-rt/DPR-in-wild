@@ -17,6 +17,7 @@ from src.opencode_usage import merge_nested_usage_dicts
 from src.queries import resolve_queries
 from src.query_runner import QueryRunner
 from src.tracking import UsageSummary, format_usage_line, get_tracker, reset_tracker
+from src.result_json import query_dirs_for_results, result_time_taken, result_usage
 from src.utils import load_json, log, resolve_default_paths, save_json
 
 _PATH_ATTRS = (
@@ -114,14 +115,16 @@ def build_results_payload(
     compute_metrics: bool,
     run_time_taken: float,
     usage: Optional[Dict[str, Any]] = None,
+    log_dir: Optional[str] = None,
 ) -> Dict[str, Any]:
+    query_dirs = query_dirs_for_results(log_dir, results) if log_dir else None
     payload: Dict[str, Any] = {
-        "usage": usage or merge_usage_dicts([r.get("usage") or {} for r in results]),
+        "usage": usage or merge_usage_dicts([result_usage(r) for r in results]),
         "time_taken": round(run_time_taken, 3),
         "results": results,
     }
     if compute_metrics:
-        metric_outputs = outputs_from_results(results)
+        metric_outputs = outputs_from_results(results, query_dirs=query_dirs)
         if metric_outputs:
             payload["metrics_summary"] = aggregate_run_metrics(metric_outputs)
     return payload
@@ -177,13 +180,14 @@ def merge_results_from_disk(
         )
 
     if run_time_taken is None:
-        times = [float(r.get("time_taken") or 0) for r in results]
+        times = [result_time_taken(r) for r in results]
         run_time_taken = max(times) if times else 0.0
 
     return build_results_payload(
         results,
         compute_metrics=compute_metrics,
         run_time_taken=run_time_taken,
+        log_dir=log_dir,
     )
 
 
@@ -247,6 +251,7 @@ def run_pipeline(args, log_dir: Optional[str] = None) -> str:
             compute_metrics=bool(args.compute_metrics),
             run_time_taken=time.perf_counter() - run_started,
             usage=tracker.to_dict(),
+            log_dir=log_dir,
         )
         results_path = write_results_all(log_dir, payload)
 

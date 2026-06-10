@@ -35,6 +35,7 @@ from src.metrics import (
     sync_finding_indices_to_query_dir,
 )
 from src.report import generate_final_report
+from src.result_json import build_result_json, save_query_result
 from src.sql_db import (
     build_cluster_sqlite,
     execute_sql,
@@ -478,31 +479,38 @@ class QueryRunner:
 
         query_usage = tracker.snapshot().subtract(usage_at_query_start)
         query_time_taken = round(time.perf_counter() - query_started, 3)
-        result_path = os.path.join(out_dir, "result.json")
-        result: Dict[str, Any] = {
-            "query_id": query_id,
-            "user_query": user_query,
-            "coverage": query_record.get("coverage"),
-            "ground_truth": ground_truth,
-            "answer": report,
-            "topk_table_ids": self.topk_table_ids,
-            "topk_passage_ids": self.topk_passage_ids,
-            "total_inference_clusters": total_inference_clusters,
-            "retained_clusters": retained_clusters,
-            "report_iterations": report_iterations,
-            "iterations": self.iterations,
-            "usage": query_usage.to_dict(),
-            "time_taken": query_time_taken,
-        }
+        query_metrics = None
         if metrics_tracker:
             query_metrics = metrics_tracker.finalize(report, self.iterations)
-            save_json(os.path.join(out_dir, "metrics.json"), query_metrics)
-            result["metrics"] = query_metrics
-        save_json(result_path, result)
+        result = build_result_json(
+            query_id=query_id,
+            user_query=user_query,
+            coverage=query_record.get("coverage"),
+            method="pipeline",
+            answer=report,
+            iterations=self.iterations,
+            ground_truth=ground_truth,
+            topk_table_ids=self.topk_table_ids,
+            topk_passage_ids=self.topk_passage_ids,
+            total_inference_clusters=total_inference_clusters,
+            retained_clusters=retained_clusters,
+            time_taken=query_time_taken,
+            usage=query_usage.to_dict(),
+            metrics=query_metrics,
+            query_dir=out_dir,
+        )
+        result_path = save_query_result(
+            out_dir,
+            result,
+            ground_truth=ground_truth,
+            topk_table_ids=self.topk_table_ids,
+            topk_passage_ids=self.topk_passage_ids,
+            metrics=query_metrics,
+        )
         ui.set_final_result(
             report,
             query_id=query_id,
-            n_iterations=len(self.iterations),
+            n_iterations=len(result.get("findings") or []),
             result_path=result_path,
             usage_summary=format_usage_line(query_usage),
         )

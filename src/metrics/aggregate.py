@@ -6,6 +6,11 @@ from collections import defaultdict
 from typing import Any, Dict, List, Optional
 
 from src.metrics.common import round4
+from src.metrics.summary_blocks import (
+    operational_summary_block,
+    research_quality_summary_block,
+    retrieval_summary_block,
+)
 
 _RETRIEVAL_KEYS = [
     "table_gt_in_top_k",
@@ -55,37 +60,18 @@ def extract_query_summary(
     coverage: Optional[str] = None,
 ) -> Dict[str, Any]:
     """Extract headline scalar metrics for one query."""
-    rq = metrics.get("research_quality") or {}
-    retrieval = metrics.get("retrieval") or {}
-    retrieval_cum = retrieval.get("cumulative") or {}
-    operational = (metrics.get("operational") or {}).get("cumulative") or {}
-    diversity = operational.get("diversity") or {}
-
-    retrieval_summary: Dict[str, Any] = {
-        "table_gt_in_top_k": retrieval.get("table_gt_in_top_k"),
-        "table_gt_reachable": retrieval.get("table_gt_reachable"),
-        "table_recall": retrieval_cum.get("table_recall"),
-        "table_precision": retrieval_cum.get("table_precision"),
-        "lake_coverage": retrieval_cum.get("lake_coverage"),
-        "passage_gt_in_top_k": retrieval.get("passage_gt_in_top_k"),
-        "passage_gt_reachable": retrieval.get("passage_gt_reachable"),
-        "passage_recall": retrieval_cum.get("passage_recall"),
-        "passage_precision": retrieval_cum.get("passage_precision"),
-    }
+    research_quality = research_quality_summary_block(metrics) or {}
+    retrieval = retrieval_summary_block(metrics) or {}
+    operational = operational_summary_block(metrics) or {}
 
     summary: Dict[str, Any] = {
         "query_id": query_id,
         "coverage": _normalize_coverage(coverage),
-        "report_score": rq.get("report_score"),
-        "finding_scores_sum": rq.get("finding_scores_sum"),
-        "n_findings_valid": rq.get("n_findings_valid"),
-        "retrieval": retrieval_summary,
-        "operational": {
-            "sql_success_rate": operational.get("sql_success_rate"),
-            "cluster_attrition_rate": operational.get("cluster_attrition_rate"),
-            "diversity_mean": diversity.get("mean"),
-            "n_findings": operational.get("n_findings"),
-        },
+        "report_score": research_quality.get("report_score"),
+        "finding_scores_sum": research_quality.get("finding_scores_sum"),
+        "n_findings_valid": research_quality.get("n_findings_valid"),
+        "retrieval": retrieval,
+        "operational": operational,
     }
     if query_dir:
         summary["query_dir"] = query_dir
@@ -232,11 +218,20 @@ def format_run_metrics_summary(summary: Dict[str, Any]) -> str:
 
 def outputs_from_results(
     results: List[Dict[str, Any]],
+    *,
+    query_dirs: Optional[Dict[str, str]] = None,
 ) -> List[Dict[str, Any]]:
     """Build aggregate inputs from inline ``results_all.json`` result entries."""
+    from src.result_json import load_query_metrics
+
     outputs: List[Dict[str, Any]] = []
     for result in results:
-        metrics = result.get("metrics")
+        metrics = None
+        if query_dirs:
+            query_id = str(result.get("query_id") or "")
+            query_dir = query_dirs.get(query_id)
+            if query_dir:
+                metrics = load_query_metrics(query_dir, result)
         if not metrics:
             continue
         outputs.append(

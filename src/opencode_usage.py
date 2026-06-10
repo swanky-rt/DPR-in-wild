@@ -188,10 +188,12 @@ def build_opencode_run_usage(
     tracker: UsageTracker,
 ) -> Dict[str, Any]:
     """Combine global pipeline tracker usage with per-query OpenCode agent usage."""
+    from src.result_json import result_usage
+
     opencode_parts = [
-        (r.get("usage") or {}).get("opencode")
+        result_usage(r).get("opencode")
         for r in results
-        if (r.get("usage") or {}).get("opencode")
+        if result_usage(r).get("opencode")
     ]
     opencode_total = _merge_usage_summaries(opencode_parts)
     grand_total = tracker.total.copy()

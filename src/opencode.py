@@ -47,6 +47,7 @@ from src.opencode_lake_tool import (
 )
 from src.queries import resolve_queries
 from src.report import generate_final_report
+from src.result_json import build_result_json, result_usage, save_query_result
 from src.sql_db import materialize_lake_sqlite
 from src.opencode_usage import (
     build_opencode_run_usage,
@@ -788,32 +789,42 @@ def finalize_query_from_workspace(
         else 0.0
     )
 
-    result: Dict[str, Any] = {
-        "query_id": query_id,
-        "user_query": user_query,
-        "coverage": query_record.get("coverage"),
-        "ground_truth": query_record.get("ground_truth"),
-        "answer": report,
-        "topk_table_ids": topk_table_ids,
-        "topk_passage_ids": topk_passage_ids,
-        "total_inference_clusters": len(inference_clusters),
-        "retained_clusters": 0,
-        "report_iterations": report_iterations,
-        "iterations": all_iterations,
-        "time_taken": query_time_taken,
-        "method": "opencode",
-        "usage": combine_query_usage(query_usage, opencode_usage),
-    }
-    if opencode_meta:
-        result["opencode"] = {
-            key: value for key, value in opencode_meta.items() if key != "usage"
-        }
+    query_metrics = None
     if metrics_tracker:
-        result["metrics"] = metrics_tracker.finalize(report, all_iterations)
-        save_json(os.path.join(query_dir, "metrics.json"), result["metrics"])
+        query_metrics = metrics_tracker.finalize(report, all_iterations)
 
-    result_path = os.path.join(query_dir, "result.json")
-    save_json(result_path, result)
+    combined_usage = combine_query_usage(query_usage, opencode_usage)
+    initial_retrieval_path = os.path.join(query_dir, INITIAL_RETRIEVAL_FILENAME)
+    if not os.path.isfile(initial_retrieval_path):
+        initial_retrieval_path = None
+
+    result = build_result_json(
+        query_id=query_id,
+        user_query=user_query,
+        coverage=query_record.get("coverage"),
+        method="opencode",
+        answer=report,
+        iterations=all_iterations,
+        ground_truth=query_record.get("ground_truth"),
+        topk_table_ids=topk_table_ids,
+        topk_passage_ids=topk_passage_ids,
+        total_inference_clusters=len(inference_clusters),
+        retained_clusters=0,
+        time_taken=query_time_taken,
+        usage=combined_usage,
+        metrics=query_metrics,
+        opencode_meta=opencode_meta,
+        query_dir=query_dir,
+        initial_retrieval_path=initial_retrieval_path,
+    )
+    save_query_result(
+        query_dir,
+        result,
+        ground_truth=query_record.get("ground_truth"),
+        topk_table_ids=topk_table_ids,
+        topk_passage_ids=topk_passage_ids,
+        metrics=query_metrics,
+    )
     return result
 
 
@@ -940,9 +951,9 @@ def run_opencode_query(
     ui.set_final_result(
         result["answer"],
         query_id=query_id,
-        n_iterations=len(result.get("iterations") or []),
+        n_iterations=len(result.get("findings") or []),
         result_path=os.path.join(query_dir, "result.json"),
-        usage_summary=format_nested_usage_line(result["usage"]),
+        usage_summary=format_nested_usage_line(result_usage(result)),
     )
     return result
 
@@ -1143,6 +1154,7 @@ def run_opencode_baseline(args: Namespace, log_dir: str) -> str:
                 compute_metrics=bool(args.compute_metrics),
                 run_time_taken=time.perf_counter() - run_started,
                 usage=build_opencode_run_usage(results, get_tracker()),
+                log_dir=log_dir,
             )
             results_path = write_results_all(log_dir, payload)
             ui.set_results_summary(

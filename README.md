@@ -228,7 +228,7 @@ python -m src.run \
 - `--budget`: max findings (same semantics as the main pipeline).
 - `--max_sql_attempts`: max SQL tries per finding before `commit`.
 - `--use_passages` / `--passage_type`: enable passage lookup via the lake tool.
-- `--opencode_skip_retrieval` (default: on): skip embedding-based top-k retrieval at query start. Use `--no-opencode_skip_retrieval` to rank tables (and passages when `--use_passages` is set) and write `initial_retrieval.json` into each query workspace; the agent prompt references that file. With retrieval skipped, `result.json` top-k fields stay empty and retrieval metrics from `--compute_metrics` are not meaningful unless you enable retrieval.
+- `--opencode_skip_retrieval` (default: on): skip embedding-based top-k retrieval at query start. Use `--no-opencode_skip_retrieval` to rank tables (and passages when `--use_passages` is set) and write `initial_retrieval.json` into each query workspace; the agent prompt references that file. With retrieval skipped, `topk.json` / `run.topk` stay empty and retrieval metrics from `--compute_metrics` are not meaningful unless you enable retrieval.
 - `--submitit` runs one job per query (same flags as the main pipeline). The coordinator materializes `data_lake.sqlite` once; workers need `opencode` on `PATH` (install on compute nodes for Slurm). Set `--timeout_min` generously — each query defaults to a 30-minute OpenCode subprocess timeout.
 - Runs set `"method": "opencode"` in `result.json`; `args.json` records `--method opencode`.
 
@@ -240,10 +240,23 @@ For each query you will see:
 - `args.json`: run configuration
 - `run_queries.json`: saved query list for the run (`--submitit` only; used by `--merge_only`)
 - `<query_id>/iteration_<idx>.json`: per-budget-step artifacts (sub-question, SQL, attempts, execution preview, answer)
-- `<query_id>/result.json`: aggregated results for the query
-- `<query_id>/metrics.json`: evaluation metrics (when `--compute_metrics` is enabled, or after offline recomputation)
+- `<query_id>/result.json`: human-readable query summary (answer, headline metrics, findings list)
+- `<query_id>/ground_truth.json`: full ground-truth ID lists (when the query record includes ground truth)
+- `<query_id>/topk.json`: full initial top-k table/passage IDs
+- `<query_id>/metrics.json`: full evaluation metrics (when `--compute_metrics` is enabled, or after offline recomputation)
 - `results_all.json`: all query results for the run (includes `metrics_summary` when `--compute_metrics` is enabled)
 - `metrics_summary.json`: per-query and overall average scores (multi-query runs with metrics)
+
+**`result.json` layout** — optimized for browsing; the final report appears near the top of the file:
+1. `query_id`, `user_query`, `coverage`, `method`, `answer`
+2. `summary` — `time_taken`, `usage`, and headline `research_quality` / `retrieval` / `operational` blocks (when metrics are enabled)
+3. `findings` — report-eligible steps with sub-question, answer, tables/passages cited, and per-rubric scores
+4. `run` — cluster counts, top-k preview, and paths to sidecar artifacts
+5. `ground_truth` — counts only (`n_table`, `n_text`, …); full IDs are in `ground_truth.json`
+6. `opencode` — agent metadata only (logs live in `opencode_stdout.txt` / `opencode_stderr.txt`)
+7. `metrics_path` — pointer to `metrics.json` for per-step detail, judge reasoning, and `finding_scores` list
+
+`summary.research_quality.report_score` is `sum(finding_scores) / budget` (product rubric per finding). `rubric_means` is the average of each rubric dimension across budget steps — a complementary diagnostic, not a decomposition of `report_score`.
 
 ### Evaluation metrics
 

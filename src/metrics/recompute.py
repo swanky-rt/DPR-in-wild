@@ -20,6 +20,16 @@ from src.metrics.common import (
 from src.metrics.progress import metrics_reporter
 from src.metrics.research_quality import build_judge_clients
 from src.metrics.tracker import MetricsTracker
+from src.result_json import (
+    build_result_json,
+    load_iterations_from_artifacts,
+    load_query_ground_truth,
+    load_query_topk,
+    result_budget,
+    result_retained_clusters,
+    result_usage,
+    save_query_result,
+)
 from src.tracking import reset_tracker
 from src.utils import load_json, resolve_default_paths, save_json
 
@@ -132,8 +142,9 @@ def recompute_query_metrics(
     result_path = os.path.join(query_dir, "result.json")
     result = load_json(result_path)
     user_query = result.get("user_query") or ""
-    ground_truth = result.get("ground_truth")
-    budget = int(getattr(args, "budget", 0) or 0) or len(result.get("iterations") or [])
+    ground_truth = load_query_ground_truth(query_dir)
+    topk_table_ids, topk_passage_ids = load_query_topk(query_dir)
+    budget = int(getattr(args, "budget", 0) or 0) or result_budget(result)
 
     reset_tracker()
 
@@ -172,14 +183,14 @@ def recompute_query_metrics(
         budget=budget,
         gt_tables=gt_tables,
         total_lake_tables=count_lake_tables(args.tables_lake_dir),
-        topk_table_ids=result.get("topk_table_ids") or [],
+        topk_table_ids=topk_table_ids,
         inference_clusters=inference_clusters,
-        initial_candidate_clusters=int(result.get("retained_clusters") or 0),
+        initial_candidate_clusters=result_retained_clusters(result),
         k_relevant_tables=int(getattr(args, "k_relevant_tables", 0) or 0),
         embedder=embedder,
         compute_embed_diversity=embed_diversity,
         gt_passages=gt_passages,
-        topk_passage_ids=result.get("topk_passage_ids") or [],
+        topk_passage_ids=topk_passage_ids,
         k_relevant_passages=int(getattr(args, "k_relevant_passages", 0) or 0),
         use_passages=bool(getattr(args, "use_passages", False)),
         judge_llms=judge_llms,
@@ -195,19 +206,45 @@ def recompute_query_metrics(
             tracker.record_iteration(iteration, step, clusters_excluded_step)
 
     final_report = result.get("answer") or ""
-    iterations = result.get("iterations") or []
+    iterations = load_iterations_from_artifacts(query_dir, budget)
     assign_finding_indices(iterations)
     sync_finding_indices_to_query_dir(query_dir, iterations)
-    result["iterations"] = iterations
-    report_iterations = [
-        it for it in iterations if it.get("finding_idx") is not None
-    ]
-    if report_iterations:
-        result["report_iterations"] = report_iterations
     metrics = tracker.finalize(final_report, iterations)
-    save_json(os.path.join(query_dir, "metrics.json"), metrics)
-    result["metrics"] = metrics
-    save_json(result_path, result)
+
+    run_block = result.get("run") or {}
+    time_taken = result.get("time_taken")
+    if time_taken is None:
+        time_taken = (result.get("summary") or {}).get("time_taken") or 0.0
+    total_inference_clusters = result.get("total_inference_clusters")
+    if total_inference_clusters is None:
+        total_inference_clusters = int(run_block.get("total_inference_clusters") or 0)
+
+    updated = build_result_json(
+        query_id=str(result.get("query_id") or os.path.basename(query_dir.rstrip(os.sep))),
+        user_query=user_query,
+        coverage=result.get("coverage"),
+        method=str(result.get("method") or "pipeline"),
+        answer=final_report,
+        iterations=iterations,
+        ground_truth=ground_truth,
+        topk_table_ids=topk_table_ids,
+        topk_passage_ids=topk_passage_ids,
+        total_inference_clusters=total_inference_clusters,
+        retained_clusters=result_retained_clusters(result),
+        time_taken=float(time_taken),
+        usage=result_usage(result),
+        metrics=metrics,
+        opencode_meta=result.get("opencode"),
+        query_dir=query_dir,
+    )
+    save_query_result(
+        query_dir,
+        updated,
+        ground_truth=ground_truth,
+        topk_table_ids=topk_table_ids,
+        topk_passage_ids=topk_passage_ids,
+        metrics=metrics,
+    )
     return metrics
 
 
@@ -238,7 +275,7 @@ def recompute_results_dir(
     for query_dir in query_dirs:
         result_path = os.path.join(query_dir, "result.json")
         result = load_json(result_path)
-        budget = int(getattr(args, "budget", 0) or 0) or len(result.get("iterations") or [])
+        budget = int(getattr(args, "budget", 0) or 0) or result_budget(result)
         with metrics_reporter(
             budget,
             mode="bar",

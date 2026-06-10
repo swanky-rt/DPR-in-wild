@@ -275,6 +275,7 @@ class MetricsTracker:
         research_quality_summary = build_research_quality_summary(
             finding_scores=self.finding_scores,
             budget=self.budget,
+            per_step=self.per_step_history,
         )
         self.reporter.finish(research_quality_summary)
 

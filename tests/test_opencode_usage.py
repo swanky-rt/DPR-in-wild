@@ -179,25 +179,27 @@ class TestUsageMerge(unittest.TestCase):
         )
         results = [
             {
-                "usage": combine_query_usage(
-                    {
-                        "prompt_tokens": 100,
-                        "completion_tokens": 20,
-                        "total_tokens": 120,
-                        "cost_usd": 0.01,
-                        "time_taken": 1.0,
-                        "n_calls": 1,
-                    },
-                    {
-                        "session_id": "ses_a",
-                        "prompt_tokens": 1000,
-                        "completion_tokens": 200,
-                        "total_tokens": 1200,
-                        "cost_usd": 0.5,
-                        "time_taken": 0.0,
-                        "n_calls": 1,
-                    },
-                )
+                "summary": {
+                    "usage": combine_query_usage(
+                        {
+                            "prompt_tokens": 100,
+                            "completion_tokens": 20,
+                            "total_tokens": 120,
+                            "cost_usd": 0.01,
+                            "time_taken": 1.0,
+                            "n_calls": 1,
+                        },
+                        {
+                            "session_id": "ses_a",
+                            "prompt_tokens": 1000,
+                            "completion_tokens": 200,
+                            "total_tokens": 1200,
+                            "cost_usd": 0.5,
+                            "time_taken": 0.0,
+                            "n_calls": 1,
+                        },
+                    )
+                }
             }
         ]
         run_usage = build_opencode_run_usage(results, tracker)

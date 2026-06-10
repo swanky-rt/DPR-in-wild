@@ -266,9 +266,10 @@ class TestOpenCodeAdapter(unittest.TestCase):
         self.assertEqual(result["query_id"], "q1")
         self.assertEqual(result["method"], "opencode")
         self.assertEqual(result["answer"], "Synthetic report")
-        self.assertEqual(len(result["iterations"]), 1)
+        self.assertEqual(len(result["findings"]), 1)
         mock_report.assert_called_once()
         self.assertTrue(os.path.isfile(os.path.join(self.query_dir, "result.json")))
+        self.assertTrue(os.path.isfile(os.path.join(self.query_dir, "topk.json")))
 
     @patch("src.opencode.get_llm_client")
     @patch("src.opencode.generate_final_report")
@@ -295,9 +296,10 @@ class TestOpenCodeAdapter(unittest.TestCase):
                 },
             },
         )
-        self.assertIn("opencode", result["usage"])
-        self.assertNotIn("usage", result["opencode"])
-        self.assertEqual(result["usage"]["opencode"]["session_id"], "ses_test123")
+        usage = result["summary"]["usage"]
+        self.assertIn("opencode", usage)
+        self.assertNotIn("usage", result.get("opencode") or {})
+        self.assertEqual(usage["opencode"]["session_id"], "ses_test123")
 
 
 class TestOpenCodePrompt(unittest.TestCase):

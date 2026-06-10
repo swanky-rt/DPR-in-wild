@@ -297,10 +297,26 @@ class TestMetrics(unittest.TestCase):
         summary = build_research_quality_summary(
             finding_scores=[0.0, 0.5, 0.0, 1.0],
             budget=4,
+            per_step=[
+                {
+                    "research_quality": {
+                        "rubric": {
+                            "components": {
+                                "grounded": {"mean": 1.0},
+                                "relevance": {"mean": 0.5},
+                                "distinctness": {"mean": 1.0},
+                                "report_usefulness": {"mean": 1.0},
+                            }
+                        }
+                    }
+                },
+                {"research_quality": {"rubric": None}},
+            ],
         )
         self.assertEqual(summary["finding_scores_sum"], 1.5)
         self.assertEqual(summary["report_score"], 0.375)
         self.assertEqual(summary["n_findings_valid"], 2)
+        self.assertEqual(summary["rubric_means"]["grounded"], 0.5)
 
     def test_summarize_metrics_usage(self):
         from src.metrics.usage import capture_metrics_usage_start, summarize_metrics_usage
