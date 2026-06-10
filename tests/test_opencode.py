@@ -10,10 +10,13 @@ import unittest
 from argparse import Namespace
 from unittest.mock import patch
 
+from src.cli_ui import init_ui
 from src.opencode import (
+    INITIAL_RETRIEVAL_FILENAME,
     _LakeUISeen,
     _apply_lake_state_to_ui,
     _budget_remaining,
+    _build_initial_retrieval_payload,
     _remove_materialized_sqlite,
     _setup_query_workspace,
     _watch_opencode_lake_state,
@@ -23,6 +26,7 @@ from src.opencode import (
     findings_to_iterations,
     invoke_opencode,
     run_opencode_job,
+    run_opencode_query,
     write_iteration_artifacts,
 )
 from src.submitit_runner import worker_args
@@ -69,6 +73,7 @@ def _finalize_test_args(**overrides) -> Namespace:
         "gpu": False,
         "judge_models": "gpt-5-mini",
         "no_llm_judge": True,
+        "opencode_skip_retrieval": True,
     }
     defaults.update(overrides)
     return Namespace(**defaults)
@@ -330,6 +335,42 @@ class TestOpenCodePrompt(unittest.TestCase):
         self.assertIn("fully unattended", prompt)
         self.assertIn("Never ask questions", prompt)
 
+    def test_prompt_includes_retrieval_when_provided(self) -> None:
+        retrieval_path = os.path.join(self.query_dir, INITIAL_RETRIEVAL_FILENAME)
+        prompt = build_opencode_prompt(
+            query_id="q1",
+            user_query="What is X?",
+            schema_descriptions_path="/tmp/schema.json",
+            sqlite_db_path="/tmp/lake.sqlite",
+            query_dir=self.query_dir,
+            budget=5,
+            max_sql_attempts=3,
+            use_passages=False,
+            passage_descriptions_path=None,
+            initial_retrieval_path=retrieval_path,
+        )
+        self.assertIn(retrieval_path, prompt)
+        self.assertIn("Initial retrieval candidates:", prompt)
+        self.assertIn("table ids and titles", prompt)
+        self.assertNotIn("passage metadata", prompt)
+
+    def test_prompt_retrieval_mentions_passages_when_enabled(self) -> None:
+        retrieval_path = os.path.join(self.query_dir, INITIAL_RETRIEVAL_FILENAME)
+        prompt = build_opencode_prompt(
+            query_id="q1",
+            user_query="What is X?",
+            schema_descriptions_path="/tmp/schema.json",
+            sqlite_db_path="/tmp/lake.sqlite",
+            query_dir=self.query_dir,
+            budget=5,
+            max_sql_attempts=3,
+            use_passages=True,
+            passage_descriptions_path="/tmp/passages.json",
+            initial_retrieval_path=retrieval_path,
+        )
+        self.assertIn("table/passage ids and titles", prompt)
+        self.assertIn("passage metadata", prompt)
+
     def test_setup_query_workspace_materializes_passage_descriptions(self) -> None:
         for passage_type, explicit_path in (("synth", True), ("raw", False)):
             with self.subTest(passage_type=passage_type):
@@ -381,6 +422,122 @@ class TestOpenCodePrompt(unittest.TestCase):
                 self.assertIn("P1", data)
 
 
+class TestOpenCodeRetrieval(unittest.TestCase):
+    def setUp(self) -> None:
+        self.tmp = tempfile.mkdtemp()
+        self.log_dir = self.tmp
+        self.sqlite_path = materialize_lake_sqlite(
+            LAKE_DIR,
+            os.path.join(self.tmp, "lake.sqlite"),
+        )
+
+    def tearDown(self) -> None:
+        shutil.rmtree(self.tmp, ignore_errors=True)
+
+    def test_build_initial_retrieval_payload(self) -> None:
+        schema_path = os.path.join(LAKE_DIR, "schema_descriptions.json")
+        payload = _build_initial_retrieval_payload(
+            ["T1"],
+            ["P1"],
+            schema_descriptions_path=schema_path,
+            passage_descriptions_path=PASSAGES_PATH,
+        )
+        self.assertEqual(
+            payload,
+            {
+                "tables": [{"id": "T1", "name": "Stadiums"}],
+                "passages": [{"id": "P1", "name": "Urban density"}],
+            },
+        )
+
+    @patch("src.opencode.generate_final_report")
+    @patch("src.opencode.get_llm_client")
+    @patch("src.opencode._compute_relevance")
+    def test_skip_retrieval_by_default(
+        self, mock_relevance, mock_llm, mock_report
+    ) -> None:
+        mock_report.return_value = "Synthetic report"
+        mock_relevance.return_value = (["T1"], [])
+        init_ui(silent=True, rich_cli=False)
+        args = Namespace(
+            opencode_skip_retrieval=True,
+            budget=2,
+            max_sql_attempts=3,
+            use_passages=False,
+            passage_type="synth",
+            tables_lake_dir=LAKE_DIR,
+            silent=True,
+            llm_provider="openai",
+            llm_model="gpt-5-mini",
+            temperature=1.0,
+            compute_metrics=False,
+        )
+        run_opencode_query(
+            args,
+            QUERY_RECORD,
+            self.log_dir,
+            self.sqlite_path,
+            [],
+            embedder=None,
+            skip_agent=True,
+        )
+        mock_relevance.assert_not_called()
+        query_dir = os.path.join(self.log_dir, "q1")
+        self.assertFalse(
+            os.path.isfile(os.path.join(query_dir, INITIAL_RETRIEVAL_FILENAME))
+        )
+        with open(os.path.join(query_dir, "prompt.txt"), encoding="utf-8") as f:
+            prompt = f.read()
+        self.assertNotIn("Initial retrieval candidates:", prompt)
+
+    @patch("src.opencode.generate_final_report")
+    @patch("src.opencode.get_llm_client")
+    @patch("src.opencode._compute_relevance")
+    def test_retrieval_writes_artifact_and_prompt_reference(
+        self, mock_relevance, mock_llm, mock_report
+    ) -> None:
+        mock_report.return_value = "Synthetic report"
+        mock_relevance.return_value = (["T1"], [])
+        init_ui(silent=True, rich_cli=False)
+        args = Namespace(
+            opencode_skip_retrieval=False,
+            budget=2,
+            max_sql_attempts=3,
+            use_passages=False,
+            passage_type="synth",
+            tables_lake_dir=LAKE_DIR,
+            silent=True,
+            llm_provider="openai",
+            llm_model="gpt-5-mini",
+            temperature=1.0,
+            compute_metrics=False,
+            embedding_provider="local",
+            embedding_model="test",
+            gpu=False,
+        )
+        run_opencode_query(
+            args,
+            QUERY_RECORD,
+            self.log_dir,
+            self.sqlite_path,
+            [],
+            embedder=object(),
+            skip_agent=True,
+        )
+        mock_relevance.assert_called_once()
+        query_dir = os.path.join(self.log_dir, "q1")
+        retrieval_path = os.path.join(query_dir, INITIAL_RETRIEVAL_FILENAME)
+        self.assertTrue(os.path.isfile(retrieval_path))
+        with open(retrieval_path, encoding="utf-8") as f:
+            payload = json.load(f)
+        self.assertEqual(payload["tables"], [{"id": "T1", "name": "Stadiums"}])
+        self.assertEqual(payload["passages"], [])
+        with open(os.path.join(query_dir, "prompt.txt"), encoding="utf-8") as f:
+            prompt = f.read()
+        self.assertIn(retrieval_path, prompt)
+        self.assertIn("Initial retrieval candidates:", prompt)
+
+
 class TestRemoveMaterializedSqlite(unittest.TestCase):
     def test_removes_db_and_journal_files(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
@@ -417,8 +574,10 @@ class TestRunOpenCodeJob(unittest.TestCase):
                 gpu=False,
                 tables_lake_dir=LAKE_DIR,
                 inference_clusters_path=clusters_path,
+                table_embeddings_path=None,
                 data_dir=tmp,
                 output_dir=tmp,
+                opencode_skip_retrieval=True,
             )
             result = run_opencode_job(
                 worker_args(args),
@@ -429,11 +588,11 @@ class TestRunOpenCodeJob(unittest.TestCase):
             )
 
         self.assertEqual(result["query_id"], "q1")
-        mock_embedder.assert_called_once()
+        mock_embedder.assert_not_called()
         mock_run_query.assert_called_once()
-        call_kwargs = mock_run_query.call_args.kwargs
-        self.assertEqual(call_kwargs["log_dir"], log_dir)
-        self.assertEqual(call_kwargs["sqlite_db_path"], sqlite_path)
+        call_args = mock_run_query.call_args.args
+        self.assertEqual(call_args[2], log_dir)
+        self.assertEqual(call_args[3], sqlite_path)
 
 
 class TestOpenCodeContinuationHelpers(unittest.TestCase):

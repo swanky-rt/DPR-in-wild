@@ -347,6 +347,17 @@ class ArgParser(argparse.ArgumentParser):
         )
 
         self.add_argument(
+            "--opencode_skip_retrieval",
+            action=argparse.BooleanOptionalAction,
+            default=True,
+            help=(
+                "OpenCode only: skip embedding-based top-k table/passage retrieval "
+                "(default: true). Use --no-opencode_skip_retrieval to run retrieval and "
+                "write ranked candidates to initial_retrieval.json in the query workspace."
+            ),
+        )
+
+        self.add_argument(
             "--merge_only",
             action=argparse.BooleanOptionalAction,
             default=False,

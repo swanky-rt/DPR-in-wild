@@ -228,10 +228,11 @@ python -m src.run \
 - `--budget`: max findings (same semantics as the main pipeline).
 - `--max_sql_attempts`: max SQL tries per finding before `commit`.
 - `--use_passages` / `--passage_type`: enable passage lookup via the lake tool.
+- `--opencode_skip_retrieval` (default: on): skip embedding-based top-k retrieval at query start. Use `--no-opencode_skip_retrieval` to rank tables (and passages when `--use_passages` is set) and write `initial_retrieval.json` into each query workspace; the agent prompt references that file. With retrieval skipped, `result.json` top-k fields stay empty and retrieval metrics from `--compute_metrics` are not meaningful unless you enable retrieval.
 - `--submitit` runs one job per query (same flags as the main pipeline). The coordinator materializes `data_lake.sqlite` once; workers need `opencode` on `PATH` (install on compute nodes for Slurm). Set `--timeout_min` generously — each query defaults to a 30-minute OpenCode subprocess timeout.
 - Runs set `"method": "opencode"` in `result.json`; `args.json` records `--method opencode`.
 
-Per query, the agent works in `<run_dir>/<query_id>/` using the lake tool; the harness synthesizes the final report from committed findings (same as the main pipeline). Passage descriptions are linked into each query directory when `--use_passages` is set. The harness materializes `data_lake.sqlite` once per run and removes it when the run finishes.
+Per query, the agent works in `<run_dir>/<query_id>/` using the lake tool; the harness synthesizes the final report from committed findings (same as the main pipeline). Passage descriptions are linked into each query directory when `--use_passages` is set. When `--no-opencode_skip_retrieval` is used, `initial_retrieval.json` lists embedding-ranked table/passage ids and titles for the agent. The harness materializes `data_lake.sqlite` once per run and removes it when the run finishes.
 
 #### Output format
 

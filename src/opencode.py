@@ -70,8 +70,13 @@ from src.utils import (
 DEFAULT_OPENCODE_TIMEOUT_SEC = 1800
 DEFAULT_MAX_OPENCODE_CONTINUATIONS = 24
 DEFAULT_LAKE_UI_POLL_SEC = 0.5
+INITIAL_RETRIEVAL_FILENAME = "initial_retrieval.json"
 OPENCODE_ROUND_SEPARATOR = "\n\n--- opencode continuation ---\n\n"
 PROJECT_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+
+
+def _opencode_skip_retrieval(args: Namespace) -> bool:
+    return getattr(args, "opencode_skip_retrieval", True)
 
 
 def _lake_tool_cmd(workdir: str, *args: str) -> str:
@@ -99,12 +104,30 @@ def build_opencode_prompt(
     max_sql_attempts: int,
     use_passages: bool,
     passage_descriptions_path: Optional[str],
+    initial_retrieval_path: Optional[str] = None,
 ) -> str:
     passage_block = ""
     if use_passages and passage_descriptions_path:
         passage_block = f"""
 Passage descriptions: {passage_descriptions_path}
 Load a passage: {_lake_tool_cmd(query_dir, "passage", "P42")}
+"""
+
+    retrieval_block = ""
+    if initial_retrieval_path:
+        if use_passages:
+            retrieval_detail = (
+                "This JSON lists embedding-ranked table/passage ids and titles as starting points.\n"
+                "Full schema and passage metadata remain in the files above."
+            )
+        else:
+            retrieval_detail = (
+                "This JSON lists embedding-ranked table ids and titles as starting points.\n"
+                "Full schema metadata remains in the files above."
+            )
+        retrieval_block = f"""
+Initial retrieval candidates: {initial_retrieval_path}
+{retrieval_detail}
 """
 
     commit_sql_example = _lake_tool_cmd(
@@ -145,7 +168,7 @@ Query id: {query_id}
 Schema descriptions: {schema_descriptions_path}
 SQLite database: {sqlite_db_path}
 Working directory: {query_dir}
-
+{retrieval_block}
 Budget: record at most {budget} findings. Each finding is one evidence-gathering step.
 Per finding you may run up to {max_sql_attempts} SQL attempts before committing it.
 
@@ -202,6 +225,43 @@ def _compute_relevance(
             args.k_relevant_passages,
         )
     return topk_table_ids, topk_passage_ids
+
+
+def _build_initial_retrieval_payload(
+    topk_table_ids: List[str],
+    topk_passage_ids: List[str],
+    *,
+    schema_descriptions_path: str,
+    passage_descriptions_path: Optional[str],
+) -> Dict[str, Any]:
+    schema = load_json(schema_descriptions_path)
+    tables = [
+        {
+            "id": table_id,
+            "name": str((schema.get(table_id) or {}).get("title") or ""),
+        }
+        for table_id in topk_table_ids
+    ]
+    passages: List[Dict[str, str]] = []
+    if topk_passage_ids and passage_descriptions_path:
+        passage_meta = load_json(passage_descriptions_path)
+        passages = [
+            {
+                "id": passage_id,
+                "name": str((passage_meta.get(passage_id) or {}).get("title") or ""),
+            }
+            for passage_id in topk_passage_ids
+        ]
+    return {"tables": tables, "passages": passages}
+
+
+def write_initial_retrieval_artifact(
+    query_dir: str,
+    payload: Dict[str, Any],
+) -> str:
+    path = os.path.join(query_dir, INITIAL_RETRIEVAL_FILENAME)
+    save_json(path, payload)
+    return path
 
 
 def _materialize_passage_descriptions(
@@ -763,7 +823,7 @@ def run_opencode_query(
     log_dir: str,
     sqlite_db_path: str,
     inference_clusters: List[dict],
-    embedder,
+    embedder=None,
     *,
     query_index: int = 1,
     skip_agent: bool = False,
@@ -777,17 +837,43 @@ def run_opencode_query(
     query_started = time.perf_counter()
     usage_at_query_start = get_tracker().snapshot()
 
-    if ui.rich_cli:
-        ui.set_status("relevance")
-    topk_table_ids, topk_passage_ids = _compute_relevance(args, user_query, embedder)
+    topk_table_ids: List[str] = []
+    topk_passage_ids: List[str] = []
+    initial_retrieval_path: Optional[str] = None
+    schema_descriptions_path = os.path.join(
+        args.tables_lake_dir, "schema_descriptions.json"
+    )
+    passage_source_path = (
+        resolve_passage_descriptions_source(args) if args.use_passages else None
+    )
+
+    if not _opencode_skip_retrieval(args):
+        if ui.rich_cli:
+            ui.set_status("relevance")
+        if embedder is None:
+            embedder = get_embedding_client(
+                args.embedding_provider,
+                args.embedding_model,
+                gpu=args.gpu,
+            )
+        topk_table_ids, topk_passage_ids = _compute_relevance(
+            args, user_query, embedder
+        )
+        initial_retrieval_path = write_initial_retrieval_artifact(
+            query_dir,
+            _build_initial_retrieval_payload(
+                topk_table_ids,
+                topk_passage_ids,
+                schema_descriptions_path=schema_descriptions_path,
+                passage_descriptions_path=passage_source_path,
+            ),
+        )
 
     _setup_query_workspace(args, query_dir, sqlite_db_path)
     prompt = build_opencode_prompt(
         query_id=query_id,
         user_query=user_query,
-        schema_descriptions_path=os.path.join(
-            args.tables_lake_dir, "schema_descriptions.json"
-        ),
+        schema_descriptions_path=schema_descriptions_path,
         sqlite_db_path=sqlite_db_path,
         query_dir=query_dir,
         budget=args.budget,
@@ -798,6 +884,7 @@ def run_opencode_query(
             if args.use_passages
             else None
         ),
+        initial_retrieval_path=initial_retrieval_path,
     )
     prompt_path = os.path.join(query_dir, "prompt.txt")
     with open(prompt_path, "w", encoding="utf-8") as f:
@@ -879,11 +966,13 @@ def run_opencode_job(
     if os.path.isfile(inference_clusters_path):
         inference_clusters = load_json(inference_clusters_path)
 
-    embedder = get_embedding_client(
-        args.embedding_provider,
-        args.embedding_model,
-        gpu=args.gpu,
-    )
+    embedder = None
+    if not _opencode_skip_retrieval(args):
+        embedder = get_embedding_client(
+            args.embedding_provider,
+            args.embedding_model,
+            gpu=args.gpu,
+        )
     return run_opencode_query(
         args,
         query_record,
@@ -1014,11 +1103,13 @@ def run_opencode_baseline(args: Namespace, log_dir: str) -> str:
                 ui.configure_queries(len(queries))
                 ui.set_phase("OpenCode baseline")
 
-            embedder = get_embedding_client(
-                args.embedding_provider,
-                args.embedding_model,
-                gpu=args.gpu,
-            )
+            embedder = None
+            if not _opencode_skip_retrieval(args):
+                embedder = get_embedding_client(
+                    args.embedding_provider,
+                    args.embedding_model,
+                    gpu=args.gpu,
+                )
 
             if ui.rich_cli:
                 for i, query in enumerate(queries, start=1):
