@@ -7,6 +7,7 @@ import numpy as np
 
 from src.metrics.common import (
     assign_finding_indices,
+    reorder_iteration_payload,
     extract_gt_passage_ids,
     extract_gt_table_ids,
     extract_passages_from_answer,
@@ -247,6 +248,16 @@ class TestMetrics(unittest.TestCase):
                 }
             )
         )
+
+    def test_reorder_iteration_payload(self):
+        payload = {
+            "step": 1,
+            "sub_question": "q",
+            "finding_idx": 2,
+            "answer": "a",
+        }
+        ordered = reorder_iteration_payload(payload)
+        self.assertEqual(list(ordered.keys())[:2], ["step", "finding_idx"])
 
     def test_assign_finding_indices(self):
         iterations = [

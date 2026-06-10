@@ -202,6 +202,21 @@ def is_finding_iteration(iteration: dict) -> bool:
     return bool((iteration.get("answer") or "").strip())
 
 
+_ITERATION_PAYLOAD_PRIORITY = ("step", "finding_idx", "skipped")
+
+
+def reorder_iteration_payload(payload: Dict[str, Any]) -> Dict[str, Any]:
+    """Place high-signal fields first for human-readable iteration JSON."""
+    ordered: Dict[str, Any] = {}
+    for key in _ITERATION_PAYLOAD_PRIORITY:
+        if key in payload:
+            ordered[key] = payload[key]
+    for key, value in payload.items():
+        if key not in ordered:
+            ordered[key] = value
+    return ordered
+
+
 def assign_finding_indices(iterations: List[dict]) -> None:
     """Set finding_idx on each iteration (1-based report index, or None)."""
     idx = 0
@@ -226,7 +241,7 @@ def sync_finding_indices_to_query_dir(query_dir: str, iterations: List[dict]) ->
         if payload.get("skipped"):
             continue
         payload["finding_idx"] = it.get("finding_idx")
-        save_json(path, payload)
+        save_json(path, reorder_iteration_payload(payload))
 
 
 def extract_passages_from_answer(text: str) -> Set[str]:
