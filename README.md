@@ -177,6 +177,7 @@
 - **Table embeddings (one-time)**: if `data/hybridqa/table_embeddings.json` does not exist, it is generated from `schema_descriptions.json` using `--embedding_provider` and `--embedding_model`.
 - **Inference clustering (one-time)**: if `data/hybridqa/inference_clusters.json` does not exist, it will be created from `data/hybridqa/table_embeddings.json`.
 - **Per-budget loop**: each iteration ranks tables by embedding similarity to the user query, samples a relevant table cluster, generates a sub-question, generates SQL, executes it in SQLite, and retries/debugs SQL using a LangGraph loop when the query errors or returns 0 rows.
+- **`--expand_cluster_with_sql_results`** (default: off, pipeline only, requires `--use_passages`): after successful SQL with rows, the LLM may suggest up to 5 grep keywords; `ripgrep` searches `passage_descriptions.json` (OR matching, ranked by query embedding similarity) and adds up to 5 new passages to the cluster. New passages are used for the current answer; the LLM may also queue up to 4 follow-up sub-questions. Logged in `cluster_expanded_passages.json` per query.
 - **Outputs**: written under `--output_dir` (default `results/`) and, by default, inside a timestamp subdirectory.
 
 #### OpenCode baseline

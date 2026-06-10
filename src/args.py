@@ -191,6 +191,16 @@ class ArgParser(argparse.ArgumentParser):
         )
 
         self.add_argument(
+            "--expand_cluster_with_sql_results",
+            action=argparse.BooleanOptionalAction,
+            default=False,
+            help=(
+                "Pipeline only: after successful SQL (rows > 0), ask the LLM whether "
+                "to grep passage_descriptions.json for extra passages to add to the cluster."
+            ),
+        )
+
+        self.add_argument(
             "--use_clustering",
             action=argparse.BooleanOptionalAction,
             default=True,

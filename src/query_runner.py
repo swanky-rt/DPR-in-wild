@@ -50,6 +50,12 @@ from src.sql_qa import (
     generate_sql,
     refine_sql_with_error,
 )
+from src.passage_expansion import (
+    EXPANSION_SUBQUESTIONS_K,
+    decide_passage_expansion,
+    grep_passage_ids,
+    passages_from_ids,
+)
 from src.subquestions import (
     filter_semantically_duplicate_subquestions,
     generate_subquestions,
@@ -270,6 +276,7 @@ class QueryRunner:
         self.candidate_clusters: List[dict] = []
         self.failed_clusters: List[Dict[str, Any]] = []
         self._current_query_out_dir: Optional[str] = None
+        self._passage_descriptions_cache: Optional[Dict[str, dict]] = None
 
     def _query_output_dir(self, query_id: str) -> str:
         return ensure_dir(os.path.join(self.log_dir, str(query_id)))
@@ -299,6 +306,7 @@ class QueryRunner:
         self.cluster_answered_subquestions = {}
         self.cluster_visit_counts = {}
         self.iterations = []
+        self._passage_descriptions_cache = None
 
         def compute_relevance() -> None:
             self.table_rank_by_id = get_table_similarity_ranks(
@@ -764,6 +772,35 @@ class QueryRunner:
             needs_sql = False
             log("No tables in cluster; answering from passages only.", silent=self.args.silent)
 
+        cluster_expansion = None
+        if (
+            self.args.expand_cluster_with_sql_results
+            and self.args.use_passages
+            and needs_sql
+            and is_successful_iteration(exec_result)
+        ):
+            if ui.rich_cli:
+                ui.set_status("cluster passage expansion")
+            cluster_expansion = self._maybe_expand_cluster_from_sql(
+                cluster=cluster,
+                cluster_id=cluster_id,
+                sub_question=sub_question,
+                sql=sql,
+                exec_result=exec_result,
+                user_query=user_query,
+                step=step,
+            )
+            passages = list(cluster.get("passages", []))
+            if cluster_expansion.get("added_passage_ids"):
+                passage_ids = [p["passage_id"] for p in cluster.get("passages", [])]
+                rank_summary = cluster_similarity_rank_summary(
+                    table_ids,
+                    self.table_rank_by_id,
+                    passage_ids,
+                    self.passage_rank_by_id,
+                    include_passages=self.args.use_passages,
+                )
+
         ui = get_ui()
         if ui.rich_cli:
             ui.set_status("generating answer")
@@ -823,9 +860,172 @@ class QueryRunner:
             "failed_sql_attempts": failed_sql_attempts if needs_sql else None,
             "untried_subquestions": pool,
         }
+        if cluster_expansion is not None:
+            iteration["cluster_expansion"] = cluster_expansion
         if excluded_this_iteration:
             iteration["excluded_clusters"] = excluded_this_iteration
         return iteration
+
+    def _load_passage_descriptions(self) -> Dict[str, dict]:
+        if self._passage_descriptions_cache is None:
+            self._passage_descriptions_cache = load_json(
+                self.args.passage_descriptions_path
+            )
+        return self._passage_descriptions_cache
+
+    def _maybe_expand_cluster_from_sql(
+        self,
+        *,
+        cluster: dict,
+        cluster_id: str,
+        sub_question: str,
+        sql: str,
+        exec_result: Dict[str, Any],
+        user_query: str,
+        step: int,
+    ) -> Dict[str, Any]:
+        """Grep passage descriptions after successful SQL and optionally grow the cluster."""
+        decision = decide_passage_expansion(
+            self.llm,
+            cluster,
+            sub_question,
+            sql,
+            exec_result,
+            self.args.temperature,
+        )
+        meta: Dict[str, Any] = {
+            "llm_decision": decision,
+            "added_passage_ids": [],
+            "added_passage_ranks": {},
+            "generated_subquestions": [],
+        }
+
+        if not decision.get("expand") or not decision.get("grep_keywords"):
+            log(
+                "Cluster passage expansion skipped (LLM chose not to expand).",
+                silent=self.args.silent,
+            )
+            self._save_cluster_expanded_passages(cluster_id, step, sub_question, meta)
+            return meta
+
+        existing_ids = {
+            p.get("passage_id")
+            for p in cluster.get("passages", [])
+            if p.get("passage_id")
+        }
+        passage_descriptions = self._load_passage_descriptions()
+        matched_ids = grep_passage_ids(
+            self.args.passage_descriptions_path,
+            decision["grep_keywords"],
+            exclude_ids=existing_ids,
+            rank_by=self.passage_rank_by_id,
+        )
+        new_passages = passages_from_ids(passage_descriptions, matched_ids)
+        if not new_passages:
+            log(
+                "Cluster passage expansion: grep returned no new passages.",
+                silent=self.args.silent,
+            )
+            self._save_cluster_expanded_passages(cluster_id, step, sub_question, meta)
+            return meta
+
+        cluster.setdefault("passages", []).extend(new_passages)
+        meta["added_passage_ids"] = [
+            (p["passage_id"], p.get("title", "")) for p in new_passages
+        ]
+        meta["added_passage_ranks"] = {
+            p["passage_id"]: self.passage_rank_by_id.get(p["passage_id"])
+            for p in new_passages
+        }
+        log(
+            f"Cluster passage expansion: added {len(new_passages)} passage(s) "
+            f"to cluster {cluster_id}.",
+            silent=self.args.silent,
+        )
+
+        if decision.get("generate_new_subquestions"):
+            expansion_cluster = {
+                "cluster_id": cluster_id,
+                "description": cluster.get("description", ""),
+                "tables": cluster.get("tables", []),
+                "passages": new_passages,
+            }
+            previous = list(
+                self.cluster_answered_subquestions.get(cluster_id, [])
+            ) + list(self.pending_subquestions.get(cluster_id, []))
+            raw_subquestions = generate_subquestions(
+                self.llm,
+                user_query,
+                expansion_cluster,
+                EXPANSION_SUBQUESTIONS_K,
+                self.args.temperature,
+                previous_subquestions=previous,
+                allow_empty=True,
+            )
+            if raw_subquestions:
+                filtered = filter_semantically_duplicate_subquestions(
+                    self.llm,
+                    self.answered_subquestions,
+                    raw_subquestions,
+                    self.args.temperature,
+                )
+                if filtered:
+                    self.pending_subquestions.setdefault(cluster_id, []).extend(
+                        filtered
+                    )
+                    meta["generated_subquestions"] = filtered
+                    log(
+                        f"Cluster passage expansion: queued {len(filtered)} "
+                        f"new sub-question(s) for cluster {cluster_id}.",
+                        silent=self.args.silent,
+                    )
+
+        self._save_cluster_expanded_passages(cluster_id, step, sub_question, meta)
+        return meta
+
+    def _save_cluster_expanded_passages(
+        self,
+        cluster_id: str,
+        step: int,
+        sub_question: str,
+        expansion_meta: Dict[str, Any],
+    ) -> None:
+        if not self._current_query_out_dir:
+            return
+
+        path = os.path.join(
+            self._current_query_out_dir, "cluster_expanded_passages.json"
+        )
+        existing: Dict[str, Any] = {}
+        if os.path.isfile(path):
+            existing = load_json(path) if os.path.getsize(path) else {}
+        if not isinstance(existing, dict):
+            existing = {}
+
+        entry = existing.setdefault(
+            cluster_id,
+            {"steps": [], "all_added_passage_ids": []},
+        )
+        llm_decision = expansion_meta.get("llm_decision") or {}
+        step_record = {
+            "step": step,
+            "sub_question": sub_question,
+            "grep_keywords": llm_decision.get("grep_keywords") or [],
+            "added_passage_ids": expansion_meta.get("added_passage_ids") or [],
+            "added_passage_ranks": expansion_meta.get("added_passage_ranks") or {},
+            "generated_subquestions": expansion_meta.get("generated_subquestions")
+            or [],
+        }
+        entry["steps"].append(step_record)
+
+        seen = {tuple(item) for item in entry.get("all_added_passage_ids") or []}
+        for item in step_record["added_passage_ids"]:
+            key = tuple(item)
+            if key not in seen:
+                entry.setdefault("all_added_passage_ids", []).append(item)
+                seen.add(key)
+
+        save_json(path, existing)
 
     def _save_cluster_subquestions(
         self,

@@ -19,6 +19,7 @@ TOPK_FILENAME = "topk.json"
 METRICS_FILENAME = "metrics.json"
 INITIAL_RETRIEVAL_FILENAME = "initial_retrieval.json"
 INITIAL_CLUSTERS_FILENAME = "initial_clusters.json"
+CLUSTER_EXPANDED_PASSAGES_FILENAME = "cluster_expanded_passages.json"
 
 _TOPK_PREVIEW = 5
 _OPENCODE_LOG_KEYS = frozenset({"stdout", "stderr"})
@@ -156,6 +157,9 @@ def _artifact_paths(
             initial_clusters_path,
             query_dir,
         )
+    expanded_path = os.path.join(query_dir, CLUSTER_EXPANDED_PASSAGES_FILENAME)
+    if os.path.isfile(expanded_path):
+        artifacts["cluster_expanded_passages"] = CLUSTER_EXPANDED_PASSAGES_FILENAME
     return artifacts
 
 
