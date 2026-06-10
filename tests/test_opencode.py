@@ -11,10 +11,12 @@ from argparse import Namespace
 from unittest.mock import patch
 
 from src.opencode import (
-    _agent_asked_for_input,
+    _LakeUISeen,
+    _apply_lake_state_to_ui,
     _budget_remaining,
     _remove_materialized_sqlite,
     _setup_query_workspace,
+    _watch_opencode_lake_state,
     build_continuation_prompt,
     build_opencode_prompt,
     finalize_query_from_workspace,
@@ -403,22 +405,11 @@ class TestRunOpenCodeJob(unittest.TestCase):
 
 
 class TestOpenCodeContinuationHelpers(unittest.TestCase):
-    def test_agent_asked_for_input_detects_menu_prompt(self) -> None:
-        stdout = (
-            "I can run a join or inspect tables.\n"
-            "Which of the above do you want me to do now?"
-        )
-        self.assertTrue(_agent_asked_for_input(stdout))
-
-    def test_agent_asked_for_input_ignores_completed_work(self) -> None:
-        stdout = "Recorded finding 2 and budget remains."
-        self.assertFalse(_agent_asked_for_input(stdout))
-
     def test_build_continuation_prompt_references_prior_output(self) -> None:
-        stdout = "Which table should I inspect first?"
+        stdout = "Explored T809 but stopped before committing."
         prompt = build_continuation_prompt(stdout)
         self.assertIn("best judgment", prompt)
-        self.assertIn("Which table should I inspect first?", prompt)
+        self.assertIn("Explored T809 but stopped before committing.", prompt)
 
 
 class TestInvokeOpenCode(unittest.TestCase):
@@ -477,14 +468,14 @@ class TestInvokeOpenCode(unittest.TestCase):
         self.assertEqual(result["continuations"], 0)
 
     @patch("src.opencode.subprocess.run")
-    def test_invoke_opencode_continues_after_human_input_prompt(self, mock_run) -> None:
+    def test_invoke_opencode_continues_when_budget_remains(self, mock_run) -> None:
         mock_run.side_effect = [
             type(
                 "Completed",
                 (),
                 {
                     "returncode": 0,
-                    "stdout": "Which of the above do you want me to do now?",
+                    "stdout": "Explored T809 but stopped before committing.",
                     "stderr": "",
                 },
             )(),
@@ -514,10 +505,212 @@ class TestInvokeOpenCode(unittest.TestCase):
         self.assertNotIn("--continue", first_cmd)
         self.assertIn("--continue", second_cmd)
         self.assertIn("best judgment", second_cmd[-1])
-        self.assertIn("Which of the above", second_cmd[-1])
+        self.assertIn("Explored T809", second_cmd[-1])
         self.assertEqual(result["status"], "completed")
         self.assertEqual(result["continuations"], 1)
         self.assertEqual(_budget_remaining(cwd), 2)
+
+    @patch("src.opencode.subprocess.run")
+    def test_invoke_opencode_stops_after_two_stalled_rounds(self, mock_run) -> None:
+        stalled = type(
+            "Completed",
+            (),
+            {"returncode": 0, "stdout": "Still exploring tables.", "stderr": ""},
+        )()
+        mock_run.side_effect = [stalled, stalled, stalled]
+        with tempfile.TemporaryDirectory() as tmp:
+            prompt_path = os.path.join(tmp, "prompt.txt")
+            with open(prompt_path, "w", encoding="utf-8") as f:
+                f.write("test prompt")
+            cwd = os.path.join(tmp, "query")
+            os.makedirs(cwd)
+            self._write_lake_tool_config(cwd, budget=2)
+
+            result = invoke_opencode(
+                model="openai/gpt-4o-mini",
+                prompt_path=prompt_path,
+                cwd=cwd,
+            )
+
+        self.assertEqual(mock_run.call_count, 2)
+        self.assertEqual(result["continuations"], 1)
+
+
+class _RecordingUI:
+    rich_cli = True
+
+    def __init__(self) -> None:
+        self.calls: list[tuple[str, tuple, dict]] = []
+
+    def set_budget_step(self, step: int, detail: str = "") -> None:
+        self.calls.append(("set_budget_step", (step, detail), {}))
+
+    def set_sub_question(self, sub_question: str) -> None:
+        self.calls.append(("set_sub_question", (sub_question,), {}))
+
+    def set_sql_result(self, sql: str = "", execution=None) -> None:
+        self.calls.append(("set_sql_result", (sql, execution), {}))
+
+    def show_sql_answer(self, answer: str, *, pause_seconds: float = 2.0) -> None:
+        self.calls.append(
+            ("show_sql_answer", (answer,), {"pause_seconds": pause_seconds})
+        )
+
+    def complete_budget_step(self, step: int) -> None:
+        self.calls.append(("complete_budget_step", (step,), {}))
+
+    def set_status(self, status: str) -> None:
+        self.calls.append(("set_status", (status,), {}))
+
+    def log(self, msg: str, silent: bool = False) -> None:
+        self.calls.append(("log", (msg,), {"silent": silent}))
+
+
+class TestLakeStateUISync(unittest.TestCase):
+    def setUp(self) -> None:
+        self.tmp = tempfile.mkdtemp()
+        self.workdir = os.path.join(self.tmp, "query_q1")
+        os.makedirs(self.workdir)
+        self.sqlite_path = materialize_lake_sqlite(
+            LAKE_DIR,
+            os.path.join(self.tmp, "lake.sqlite"),
+        )
+        write_config(
+            self.workdir,
+            {
+                "sqlite_path": self.sqlite_path,
+                "passage_descriptions_path": PASSAGES_PATH,
+                "budget": 2,
+                "max_sql_attempts": 2,
+            },
+        )
+        self.ui = _RecordingUI()
+        self.seen = _LakeUISeen()
+
+    def tearDown(self) -> None:
+        shutil.rmtree(self.tmp, ignore_errors=True)
+
+    def _sync(self) -> None:
+        _apply_lake_state_to_ui(
+            self.workdir,
+            self.ui,
+            budget=2,
+            seen=self.seen,
+        )
+
+    def test_sync_reports_sql_attempts_before_commit(self) -> None:
+        _run_tool(
+            self.workdir,
+            "sql",
+            'SELECT name FROM "T1" LIMIT 1',
+        )
+        self._sync()
+
+        self.assertEqual(self.seen.n_attempts, 1)
+        self.assertEqual(self.ui.calls[0][0], "set_budget_step")
+        self.assertEqual(self.ui.calls[0][1][0], 1)
+        self.assertIn("SQL attempt", self.ui.calls[1][1][0])
+        self.assertEqual(self.ui.calls[2][0], "set_sql_result")
+
+    def test_sync_reports_committed_finding(self) -> None:
+        _run_tool(
+            self.workdir,
+            "sql",
+            'SELECT name FROM "T1" LIMIT 1',
+        )
+        _run_tool(
+            self.workdir,
+            "commit",
+            "--sub-question",
+            "Which stadium?",
+            "--answer",
+            "Alpha Stadium [T1].",
+        )
+        self._sync()
+
+        self.assertEqual(self.seen.n_findings, 1)
+        names = [call[0] for call in self.ui.calls]
+        self.assertIn("set_sub_question", names)
+        self.assertIn("show_sql_answer", names)
+        self.assertIn("complete_budget_step", names)
+        statuses = [call[1][0] for call in self.ui.calls if call[0] == "set_status"]
+        self.assertIn("finding 1/2", statuses)
+        answers = [
+            call[1][0]
+            for call in self.ui.calls
+            if call[0] == "show_sql_answer"
+        ]
+        self.assertIn("Alpha Stadium [T1].", answers)
+
+    def test_sync_reports_multiple_new_findings(self) -> None:
+        save_json(
+            os.path.join(self.workdir, "lake_tool_state.json"),
+            {
+                "step": 3,
+                "attempts_this_step": 0,
+                "findings": [
+                    {
+                        "step": 1,
+                        "sub_question": "Q1",
+                        "answer": "A1",
+                        "needs_sql": False,
+                        "sql": None,
+                        "execution": None,
+                    },
+                    {
+                        "step": 2,
+                        "sub_question": "Q2",
+                        "answer": "A2",
+                        "needs_sql": False,
+                        "sql": None,
+                        "execution": None,
+                    },
+                ],
+                "sql_attempts": {},
+            },
+        )
+        self._sync()
+
+        self.assertEqual(self.seen.n_findings, 2)
+        completed = [
+            call[1][0]
+            for call in self.ui.calls
+            if call[0] == "complete_budget_step"
+        ]
+        self.assertEqual(completed, [1, 2])
+        statuses = [call[1][0] for call in self.ui.calls if call[0] == "set_status"]
+        self.assertIn("finding 2/2", statuses)
+
+    def test_sync_is_idempotent(self) -> None:
+        _run_tool(
+            self.workdir,
+            "commit",
+            "--sub-question",
+            "Q1",
+            "--answer",
+            "A1",
+            "--no-sql",
+        )
+        self._sync()
+        first_count = len(self.ui.calls)
+        self._sync()
+        self.assertEqual(len(self.ui.calls), first_count)
+
+
+class TestWatchOpenCodeLakeState(unittest.TestCase):
+    @patch("src.opencode.threading.Thread")
+    @patch("src.opencode.get_ui")
+    def test_skips_polling_without_rich_cli(
+        self, mock_get_ui, mock_thread
+    ) -> None:
+        ui = _RecordingUI()
+        ui.rich_cli = False
+        mock_get_ui.return_value = ui
+
+        with _watch_opencode_lake_state("/tmp/query", budget=2):
+            pass
+
+        mock_thread.assert_not_called()
 
 
 if __name__ == "__main__":

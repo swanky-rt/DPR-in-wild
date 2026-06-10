@@ -6,13 +6,16 @@ import os
 import shutil
 import subprocess
 import sys
+import threading
 import time
 from argparse import Namespace
-from typing import Any, Dict, List, Optional
+from contextlib import contextmanager
+from dataclasses import dataclass
+from typing import Any, Dict, Iterator, List, Optional
 
 from tqdm import tqdm
 
-from src.cli_ui import get_ui, init_ui
+from src.cli_ui import ConsoleUI, get_ui, init_ui
 from src.embedding_client import get_embedding_client
 from src.embeddings import (
     get_passage_similarity_ranks,
@@ -35,6 +38,7 @@ from src.metrics.progress import make_metrics_reporter
 from src.metrics.tracker import MetricsTracker
 from src.metrics.research_quality import build_judge_clients
 from src.opencode_lake_tool import (
+    _execution_from_attempt,
     init_state,
     load_config,
     load_state,
@@ -58,6 +62,7 @@ from src.utils import (
 
 DEFAULT_OPENCODE_TIMEOUT_SEC = 1800
 DEFAULT_MAX_OPENCODE_CONTINUATIONS = 24
+DEFAULT_LAKE_UI_POLL_SEC = 0.5
 OPENCODE_ROUND_SEPARATOR = "\n\n--- opencode continuation ---\n\n"
 PROJECT_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
@@ -355,6 +360,87 @@ def _findings_count(workdir: str) -> int:
     return len(state.get("findings") or [])
 
 
+@dataclass
+class _LakeUISeen:
+    n_findings: int = 0
+    n_attempts: int = 0
+
+
+def _apply_lake_state_to_ui(
+    workdir: str,
+    ui: ConsoleUI,
+    *,
+    budget: int,
+    seen: _LakeUISeen,
+) -> None:
+    """Mirror lake_tool_state.json into the Rich iteration panel."""
+    state = load_state(workdir)
+    findings = list(state.get("findings") or [])
+    work_step = int(state.get("step") or 1)
+
+    new_findings = findings[seen.n_findings :]
+    if new_findings:
+        for idx, finding in enumerate(new_findings, start=seen.n_findings + 1):
+            step = int(finding.get("step") or idx)
+            ui.set_budget_step(step)
+            ui.set_sub_question(finding.get("sub_question") or "")
+            ui.set_sql_result(
+                finding.get("sql") or "",
+                finding.get("execution"),
+            )
+            ui.show_sql_answer(finding.get("answer") or "", pause_seconds=0)
+            ui.complete_budget_step(step)
+            ui.log(f"Committed finding {step}/{budget}")
+        seen.n_findings = len(findings)
+        seen.n_attempts = 0
+        ui.set_status(f"finding {len(findings)}/{budget}")
+
+    if len(findings) >= budget or work_step > budget:
+        return
+
+    step_key = str(work_step)
+    attempts = list((state.get("sql_attempts") or {}).get(step_key) or [])
+    if len(attempts) > seen.n_attempts and len(findings) < work_step:
+        last = attempts[-1]
+        ui.set_budget_step(work_step)
+        ui.set_status(f"SQL attempt {len(attempts)} (step {work_step}/{budget})")
+        ui.set_sql_result(
+            last.get("sql") or "",
+            _execution_from_attempt(last),
+        )
+        seen.n_attempts = len(attempts)
+
+
+@contextmanager
+def _watch_opencode_lake_state(workdir: str, *, budget: int) -> Iterator[None]:
+    """Poll lake_tool_state.json and refresh the Rich UI while OpenCode runs."""
+    ui = get_ui()
+    if not ui.rich_cli:
+        yield
+        return
+
+    seen = _LakeUISeen()
+    stop = threading.Event()
+
+    def _poll() -> None:
+        # Rich Live is updated from this thread while invoke_opencode blocks main.
+        while not stop.is_set():
+            try:
+                _apply_lake_state_to_ui(workdir, ui, budget=budget, seen=seen)
+            except (OSError, ValueError, TypeError, KeyError):
+                pass
+            stop.wait(DEFAULT_LAKE_UI_POLL_SEC)
+
+    thread = threading.Thread(target=_poll, name="opencode-lake-ui", daemon=True)
+    thread.start()
+    try:
+        yield
+    finally:
+        stop.set()
+        thread.join(timeout=2.0)
+        _apply_lake_state_to_ui(workdir, ui, budget=budget, seen=seen)
+
+
 def _budget_remaining(workdir: str) -> int:
     try:
         config = load_config(workdir)
@@ -386,32 +472,11 @@ def _extract_agent_continuation_context(stdout: str, *, max_chars: int = 1500) -
     return context
 
 
-def _agent_asked_for_input(stdout: str) -> bool:
-    text = (stdout or "").strip()
-    if not text:
-        return False
-    tail = "\n".join(text.splitlines()[-8:]).lower()
-    markers = (
-        "which of",
-        "do you want",
-        "would you like",
-        "should i ",
-        "please confirm",
-        "let me know",
-        'say "',
-        "say '",
-    )
-    if any(marker in tail for marker in markers):
-        return True
-    lines = [line.strip() for line in text.splitlines() if line.strip()]
-    return bool(lines) and lines[-1].endswith("?")
-
-
 def build_continuation_prompt(stdout: str) -> str:
     context = _extract_agent_continuation_context(stdout)
     return f"""No human is available. Proceed autonomously using your best judgment.
 
-You previously asked or proposed:
+Your last output was:
 {context}
 
 Do not ask further questions or present option menus. Choose the best course of action yourself and continue executing sql/commit cycles until `status` reports the budget is exhausted."""
@@ -484,9 +549,6 @@ def invoke_opencode(
                     "findings_before": findings_before,
                     "findings_after": findings_after,
                     "budget_remaining": _budget_remaining(cwd),
-                    "agent_asked_for_input": _agent_asked_for_input(
-                        completed.stdout or ""
-                    ),
                     "message_preview": message[:240],
                 }
             )
@@ -495,14 +557,9 @@ def invoke_opencode(
                 break
             if _budget_remaining(cwd) <= 0:
                 break
-            if not _agent_asked_for_input(completed.stdout or ""):
-                break
             if findings_after == findings_before and len(rounds) >= 2:
                 prior = rounds[-2]
-                if (
-                    prior.get("findings_after") == findings_after
-                    and prior.get("agent_asked_for_input")
-                ):
+                if prior.get("findings_after") == findings_after:
                     break
 
             message = build_continuation_prompt(completed.stdout or "")
@@ -683,11 +740,12 @@ def run_opencode_query(
             silent=args.silent,
         )
         try:
-            opencode_meta = invoke_opencode(
-                model=model,
-                prompt_path=prompt_path,
-                cwd=query_dir,
-            )
+            with _watch_opencode_lake_state(query_dir, budget=args.budget):
+                opencode_meta = invoke_opencode(
+                    model=model,
+                    prompt_path=prompt_path,
+                    cwd=query_dir,
+                )
         except subprocess.TimeoutExpired as exc:
             opencode_meta = {
                 "model": model,
