@@ -17,7 +17,39 @@
     pip install -r requirements.txt
     ```
     **`ripgrep` (`rg`)** is required on your `PATH` when using `--expand_cluster` (passage grep over `passage_descriptions.json`). Install via your package manager (e.g. `brew install ripgrep` on macOS).
-3. Download all data and setup the lakes
+
+    **[OpenCode](https://github.com/sst/opencode)** is required on your `PATH` when using `--method opencode` (**Note:** this is not required to run the main pipeline). Install into your home directory:
+    ```bash
+    mkdir -p "$HOME/.local/bin"
+    XDG_BIN_DIR="$HOME/.local/bin" curl -fsSL https://opencode.ai/install | bash
+    echo 'export PATH="$HOME/.local/bin:$PATH"' >> ~/.zshrc
+    source ~/.zshrc
+    which opencode
+    opencode --help
+    ```
+    Modify agent permissions at `~/.config/opencode/opencode.jsonc`:
+    ```
+    {
+      "$schema": "https://opencode.ai/config.json",
+      "permission": {
+        "*": "ask",
+        "bash": "allow",
+        "grep": "allow",
+        "glob": "allow",
+        "webfetch": "deny",
+        "websearch": "deny",
+        "question": "deny",
+        "edit": "deny",
+        "read": {
+          "*": "allow",
+          "*.env": "deny",
+          "*.env.*": "deny",
+          "*.env.example": "allow"
+        }
+      }
+    }
+    ```
+4. Download all data and setup the lakes
 
     Download [hybridqa.zip](https://drive.google.com/file/d/1E_aEsuiRFAaSHS3y9ny-xWnyHxgE9Xlb/view?usp=sharing) from Google Drive, then extract it under `data/`:
 
@@ -30,7 +62,7 @@
 
     This creates `data/hybridqa/` (queries, lake tables, and related JSON files).
 
-4. Create the `.env` file with your API credentials (model names are set via `--llm_model` and `--embedding_model` on the CLI).
+5. Create the `.env` file with your API credentials (model names are set via `--llm_model` and `--embedding_model` on the CLI).
 
     **Remote (OpenAI or LiteLLM):**
     ```
@@ -184,19 +216,6 @@
 #### OpenCode baseline
 
 An alternative runner gives a coding agent minimal structure and budgeted access to the data lake via `src.opencode_lake_tool` (SQL, passages, finding commits). Outputs match the pipeline layout so evaluation works unchanged.
-
-Requires [OpenCode](https://github.com/sst/opencode) on your `PATH`. On Linux (e.g. a Slurm login node), install into your home directory:
-
-```bash
-mkdir -p "$HOME/.local/bin"
-XDG_BIN_DIR="$HOME/.local/bin" curl -fsSL https://opencode.ai/install | bash
-echo 'export PATH="$HOME/.local/bin:$PATH"' >> ~/.zshrc
-source ~/.zshrc
-which opencode
-opencode --help
-```
-
-Then run:
 
 ```bash
 python -m src.run \
