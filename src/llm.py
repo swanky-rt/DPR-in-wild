@@ -5,8 +5,10 @@ import os
 import re
 import time
 from dataclasses import dataclass, field
+from http.cookiejar import CookieJar
 from typing import Any, Dict, List, Optional, Tuple
 
+import httpx
 from dotenv import load_dotenv
 from openai import OpenAI
 
@@ -19,6 +21,20 @@ OPENAI_COMPAT_PROVIDERS = ("openai", "vllm")
 
 DEFAULT_VLLM_API_BASE = "http://127.0.0.1:8000/v1"
 DEFAULT_VLLM_API_KEY = "EMPTY"
+
+
+class _NullCookieJar(CookieJar):
+    """Ignore Set-Cookie so proxy cookies don't grow across reused API calls."""
+
+    def extract_cookies(self, response, request):  # noqa: ARG002
+        pass
+
+    def set_cookie(self, cookie):  # noqa: ARG002
+        pass
+
+
+def _openai_http_client() -> httpx.Client:
+    return httpx.Client(cookies=_NullCookieJar())
 
 
 def _normalize_openai_api_base(api_base: str) -> str:
@@ -64,7 +80,11 @@ class LLMClient:
     def __post_init__(self) -> None:
         self.api_base = _normalize_openai_api_base(self.api_base)
         if self.provider in OPENAI_COMPAT_PROVIDERS:
-            self._openai_client = OpenAI(api_key=self.api_key, base_url=self.api_base)
+            self._openai_client = OpenAI(
+                api_key=self.api_key,
+                base_url=self.api_base,
+                http_client=_openai_http_client(),
+            )
 
     def complete(
         self,

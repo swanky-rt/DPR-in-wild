@@ -13,6 +13,7 @@ from src.llm import (
     DEFAULT_VLLM_API_BASE,
     DEFAULT_VLLM_API_KEY,
     _normalize_openai_api_base,
+    _openai_http_client,
 )
 from src.tracking import track_api_response
 
@@ -100,7 +101,11 @@ class EmbeddingClient:
         self.provider = self.provider.strip().lower()
         if self.provider in OPENAI_COMPAT_EMBEDDING_PROVIDERS:
             self.api_base = _normalize_openai_api_base(self.api_base)
-            self._openai_client = OpenAI(api_key=self.api_key, base_url=self.api_base)
+            self._openai_client = OpenAI(
+                api_key=self.api_key,
+                base_url=self.api_base,
+                http_client=_openai_http_client(),
+            )
 
     def encode(
         self,
