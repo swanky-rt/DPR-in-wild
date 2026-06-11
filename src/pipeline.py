@@ -169,6 +169,28 @@ def print_run_completion(
     print(f"Run usage: {format_usage_line(usage)} ({usage.n_calls} API calls)")
 
 
+def queries_missing_results(
+    log_dir: str,
+    queries: List[Dict[str, Any]],
+) -> tuple[List[str], List[Dict[str, Any]]]:
+    """Return query ids and records that lack result.json under log_dir."""
+    missing_ids: List[str] = []
+    for rec in queries:
+        qid = str(rec["query_id"])
+        path = os.path.join(log_dir, qid, "result.json")
+        if not os.path.isfile(path):
+            missing_ids.append(qid)
+    missing_set = set(missing_ids)
+    missing_queries = [q for q in queries if str(q["query_id"]) in missing_set]
+    return missing_ids, missing_queries
+
+
+def format_missing_results_error(missing_ids: List[str]) -> str:
+    """Human-readable error for queries without result.json."""
+    preview = ", ".join(missing_ids[:5]) + (" …" if len(missing_ids) > 5 else "")
+    return f"Missing result.json for {len(missing_ids)} queries: {preview}"
+
+
 def merge_results_from_disk(
     log_dir: str,
     queries: List[Dict[str, Any]],
@@ -177,20 +199,14 @@ def merge_results_from_disk(
     run_time_taken: Optional[float] = None,
 ) -> Dict[str, Any]:
     """Load per-query result.json files and build a run-level payload."""
+    missing_ids, _ = queries_missing_results(log_dir, queries)
+    if missing_ids:
+        raise FileNotFoundError(format_missing_results_error(missing_ids))
+
     results: List[Dict[str, Any]] = []
-    missing: List[str] = []
     for rec in queries:
         qid = str(rec["query_id"])
-        path = os.path.join(log_dir, qid, "result.json")
-        if os.path.isfile(path):
-            results.append(load_json(path))
-        else:
-            missing.append(qid)
-    if missing:
-        raise FileNotFoundError(
-            f"Missing result.json for {len(missing)} queries: {', '.join(missing[:5])}"
-            + (" …" if len(missing) > 5 else "")
-        )
+        results.append(load_json(os.path.join(log_dir, qid, "result.json")))
 
     if run_time_taken is None:
         times = [result_time_taken(r) for r in results]

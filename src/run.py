@@ -16,6 +16,8 @@ def main() -> int:
         and args.opencode_skip_retrieval
     ):
         parser.error("--no-opencode_skip_clustering requires --no-opencode_skip_retrieval")
+    if args.retry_missing and not args.merge_only:
+        parser.error("--retry_missing requires --merge_only")
     resolve_default_paths(args)
     absolutize_path_attrs(args)
     set_seed(args.seed)

@@ -408,7 +408,19 @@ class ArgParser(argparse.ArgumentParser):
             default=False,
             help=(
                 "Merge a prior --submitit run into results_all.json (requires "
-                "run_queries.json in the run directory; no new jobs)."
+                "run_queries.json in the run directory; no new jobs unless "
+                "--retry_missing is set)."
+            ),
+        )
+        self.add_argument(
+            "--retry_missing",
+            action=argparse.BooleanOptionalAction,
+            default=False,
+            help=(
+                "With --merge_only: rerun submitit jobs for queries missing "
+                "result.json (requires args.json in the run directory), then merge. "
+                "Executor settings default to the saved run; pass --local, "
+                "--max_workers, or Slurm flags to override."
             ),
         )
         self.add_argument(
@@ -416,8 +428,8 @@ class ArgParser(argparse.ArgumentParser):
             type=str,
             default=None,
             help=(
-                "Run directory for --merge_only; defaults to the latest "
-                "--submitit run under --output_dir."
+                "Run directory for --merge_only / --retry_missing; defaults to the "
+                "latest --submitit run under --output_dir."
             ),
         )
 
