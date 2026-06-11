@@ -424,6 +424,7 @@ class QueryRunner:
                     silent=self.args.silent,
                     rich_cli=rich,
                 ),
+                passage_descriptions=self._passage_descriptions_for_metrics(),
             )
 
         if not self.candidate_clusters:
@@ -880,12 +881,21 @@ class QueryRunner:
             iteration["excluded_clusters"] = excluded_this_iteration
         return iteration
 
+    def _passage_descriptions_for_metrics(self) -> Optional[Dict[str, dict]]:
+        if not self.args.use_passages:
+            return None
+        if self._passage_descriptions_cache is None:
+            from src.utils import load_passage_descriptions_for_metrics
+
+            self._passage_descriptions_cache = (
+                load_passage_descriptions_for_metrics(self.args) or {}
+            )
+        return self._passage_descriptions_cache or None
+
     def _load_passage_descriptions(self) -> Dict[str, dict]:
         if self._passage_descriptions_cache is None:
-            self._passage_descriptions_cache = load_json(
-                self.args.passage_descriptions_path
-            )
-        return self._passage_descriptions_cache
+            self._passage_descriptions_for_metrics()
+        return self._passage_descriptions_cache or {}
 
     def _maybe_expand_cluster(
         self,

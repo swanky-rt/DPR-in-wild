@@ -11,7 +11,8 @@ from src.utils import load_json, save_json
 
 TABLE_ID_RE = re.compile(r"^T\d+$", re.IGNORECASE)
 PASSAGE_ID_RE = re.compile(r"^P\d+$", re.IGNORECASE)
-PASSAGE_CITATION_RE = re.compile(r"\[P(\d+)\]", re.IGNORECASE)
+PASSAGE_CITATION_RE = re.compile(r"\[P(\d+)\]|\bP(\d+)\b", re.IGNORECASE)
+TABLE_CITATION_RE = re.compile(r"\[T(\d+)\]|\bT(\d+)\b", re.IGNORECASE)
 
 ORDINAL_SCORE_LABELS: Dict[str, float] = {
     "none": 0.0,
@@ -244,8 +245,21 @@ def sync_finding_indices_to_query_dir(query_dir: str, iterations: List[dict]) ->
         save_json(path, reorder_iteration_payload(payload))
 
 
-def extract_passages_from_answer(text: str) -> Set[str]:
-    """Return passage IDs cited in an answer as ``[P<id>]`` markers."""
+def _extract_ids(text: str, pattern: re.Pattern[str], prefix: str) -> Set[str]:
     if not text:
         return set()
-    return {f"P{match}" for match in PASSAGE_CITATION_RE.findall(text)}
+    ids: Set[str] = set()
+    for match in pattern.finditer(text):
+        num = next(group for group in match.groups() if group is not None)
+        ids.add(f"{prefix}{num}")
+    return ids
+
+
+def extract_passages_from_answer(text: str) -> Set[str]:
+    """Return passage IDs cited in an answer (``[P<id>]`` or bare ``P<id>``)."""
+    return _extract_ids(text, PASSAGE_CITATION_RE, "P")
+
+
+def extract_tables_from_answer(text: str) -> Set[str]:
+    """Return table IDs cited in an answer (``[T<id>]`` or bare ``T<id>``)."""
+    return _extract_ids(text, TABLE_CITATION_RE, "T")

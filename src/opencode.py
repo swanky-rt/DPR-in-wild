@@ -505,6 +505,7 @@ def _build_metrics_tracker(
     *,
     query_record: Dict[str, Any],
     user_query: str,
+    query_dir: str,
     topk_table_ids: List[str],
     topk_passage_ids: List[str],
     inference_clusters: List[dict],
@@ -525,6 +526,8 @@ def _build_metrics_tracker(
             uid_to_passage_id=uid_to_passage_id,
             passage_type=args.passage_type,
         )
+
+    from src.utils import load_passage_descriptions_for_metrics
 
     return MetricsTracker(
         user_query=user_query,
@@ -559,6 +562,10 @@ def _build_metrics_tracker(
             mode="auto",
             silent=args.silent,
             rich_cli=rich,
+        ),
+        passage_descriptions=load_passage_descriptions_for_metrics(
+            args,
+            query_dir=query_dir,
         ),
     )
 
@@ -947,6 +954,7 @@ def finalize_query_from_workspace(
         args,
         query_record=query_record,
         user_query=user_query,
+        query_dir=query_dir,
         topk_table_ids=topk_table_ids,
         topk_passage_ids=topk_passage_ids,
         inference_clusters=inference_clusters,

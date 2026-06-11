@@ -413,6 +413,17 @@ class ArgParser(argparse.ArgumentParser):
             ),
         )
         self.add_argument(
+            "--recompute_metrics",
+            action=argparse.BooleanOptionalAction,
+            default=False,
+            help=(
+                "With --merge_only: recompute per-query metrics from iteration "
+                "artifacts before merging (updates result.json, metrics.json, "
+                "and metrics_summary.json). Re-runs the LLM judge unless "
+                "--no_llm_judge."
+            ),
+        )
+        self.add_argument(
             "--retry_missing",
             action=argparse.BooleanOptionalAction,
             default=False,

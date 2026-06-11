@@ -17,6 +17,7 @@ from src.metrics.common import (
     extract_gt_table_ids,
     load_uid_to_passage_id_mapping,
     load_uid_to_table_id_mapping,
+    reorder_iteration_payload,
     sync_finding_indices_to_query_dir,
 )
 from src.metrics.progress import metrics_reporter
@@ -24,7 +25,6 @@ from src.metrics.research_quality import build_judge_clients
 from src.metrics.tracker import MetricsTracker
 from src.result_json import (
     build_result_json,
-    load_iterations_from_artifacts,
     load_query_ground_truth,
     load_query_topk,
     result_budget,
@@ -33,7 +33,12 @@ from src.result_json import (
     save_query_result,
 )
 from src.tracking import reset_tracker
-from src.utils import load_json, resolve_default_paths, save_json
+from src.utils import (
+    load_json,
+    load_passage_descriptions_for_metrics,
+    resolve_default_paths,
+    save_json,
+)
 
 
 def _find_project_root(start_dir: str) -> str:
@@ -131,6 +136,18 @@ def _load_budget_steps(query_dir: str, budget: int) -> List[Tuple[int, Optional[
     return steps
 
 
+def _sync_iterations_to_disk(query_dir: str, iterations: List[dict]) -> None:
+    """Write recomputed iteration fields (citations, metrics, finding_idx) to disk."""
+    for iteration in iterations:
+        step = iteration.get("step")
+        if not step:
+            continue
+        path = os.path.join(query_dir, f"iteration_{int(step):03d}.json")
+        if not os.path.isfile(path):
+            continue
+        save_json(path, reorder_iteration_payload(dict(iteration)))
+
+
 def recompute_query_metrics(
     query_dir: str,
     args: Namespace,
@@ -179,6 +196,7 @@ def recompute_query_metrics(
     if research_quality_enabled:
         models = judge_models if judge_models is not None else getattr(args, "judge_models", "gpt-5-mini")
         judge_llms = build_judge_clients(args.llm_provider, models)
+    passage_descriptions = load_passage_descriptions_for_metrics(args, query_dir=query_dir)
 
     tracker = MetricsTracker(
         user_query=user_query,
@@ -199,18 +217,21 @@ def recompute_query_metrics(
         judge_temperature=float(getattr(args, "judge_temperature", 1.0) or 1.0),
         research_quality_enabled=research_quality_enabled,
         reporter=reporter,
+        passage_descriptions=passage_descriptions,
     )
 
+    iterations: List[dict] = []
     for step, iteration, clusters_excluded_step in _load_budget_steps(query_dir, budget):
         if iteration is None:
             tracker.record_empty_step(step, clusters_excluded_step)
         else:
             tracker.record_iteration(iteration, step, clusters_excluded_step)
+            iterations.append(iteration)
 
     final_report = result.get("answer") or ""
-    iterations = load_iterations_from_artifacts(query_dir, budget)
     assign_finding_indices(iterations)
     sync_finding_indices_to_query_dir(query_dir, iterations)
+    _sync_iterations_to_disk(query_dir, iterations)
     metrics = tracker.finalize(final_report, iterations)
 
     run_block = result.get("run") or {}

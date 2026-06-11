@@ -201,6 +201,14 @@
     python -m src.run --merge_only --run_dir results/20260101-120000
     ```
 
+    Recompute per-query metrics from saved iteration artifacts, then merge (re-runs
+    the LLM judge unless `--no_llm_judge`):
+    ```bash
+    python -m src.run --merge_only --run_dir results/20260101-120000 --recompute_metrics
+    python -m src.run --merge_only --run_dir results/20260101-120000 \
+      --recompute_metrics --no_llm_judge
+    ```
+
     Retry missing queries (no `result.json`) from a prior run, then merge (requires
     `args.json`; executor settings are restored from the saved run unless you pass
     `--local`, `--max_workers`, or Slurm flags to override):
@@ -337,6 +345,9 @@ python scripts/compute_metrics.py --results_dir results/<timestamp>
 python scripts/compute_metrics.py --results_dir results/<timestamp> --no_llm_judge
 python scripts/compute_metrics.py --results_dir results/<timestamp> --no-rich-cli  # tqdm fallback
 ```
+
+For submitit runs, `--merge_only --recompute_metrics` recomputes metrics and refreshes
+`results_all.json` in one step (see Submitit section above).
 
 During inline runs with `--compute_metrics`, progress updates the Rich dashboard status line (no second progress bar). Offline recomputation uses a standalone Rich progress bar by default.
 

@@ -299,7 +299,19 @@ def run_merge_only(args) -> int:
         return 1
 
     args_path = os.path.join(log_dir, "args.json")
-    if os.path.isfile(args_path):
+    if getattr(args, "recompute_metrics", False):
+        from src.metrics.recompute import recompute_results_dir
+
+        recompute_results_dir(
+            log_dir,
+            research_quality_enabled=not getattr(args, "no_llm_judge", False),
+            judge_models=getattr(args, "judge_models", "gpt-5-mini"),
+            compute_embed_diversity=getattr(args, "compute_embed_diversity", False),
+            silent=getattr(args, "silent", False),
+            rich_cli=getattr(args, "rich_cli", True),
+        )
+        compute_metrics = True
+    elif os.path.isfile(args_path):
         saved = load_json(args_path)
         compute_metrics = bool(saved.get("compute_metrics", args.compute_metrics))
     else:

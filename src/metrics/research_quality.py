@@ -33,9 +33,13 @@ Sub-question: {sub_question}
 Answer: {answer}
 
 Evidence for the finding:
-Tables cited: {tables_used}
-Passages cited:
+Tables cited (SQL + answer): {tables_used}
+Passages cited in answer: {passages_cited}
+Cluster passages:
 {cluster_passages}
+
+Cited passage text:
+{cited_passage_text}
 
 SQL executed ({row_count} rows returned):
 {sql}
@@ -50,7 +54,7 @@ Evaluate the current finding on four rubric dimensions.
 
 1) Grounded in table or passage evidence?
 Select exactly one:
-- "yes" (1.0): Claims are supported by the SQL results and/or cited cluster passages
+- "yes" (1.0): Claims are supported by the SQL results and/or passage evidence (cluster passages or cited passage text below)
 - "no" (0.0): Unsupported, contradicted by evidence, or not tied to available evidence
 
 2) Relevance to the research question domain?
@@ -174,6 +178,28 @@ def _format_cluster_passages(iteration: dict) -> str:
     return "\n".join(lines) if lines else "(no cluster passages)"
 
 
+def _format_cited_passage_text(
+    passage_ids: List[str],
+    passage_descriptions: Optional[Dict[str, Any]],
+    *,
+    max_chars: int = 500,
+) -> str:
+    if not passage_ids:
+        return "(none cited in answer)"
+    if not passage_descriptions:
+        return "(passage text unavailable)"
+    lines: List[str] = []
+    for pid in sorted(passage_ids):
+        record = passage_descriptions.get(pid) or passage_descriptions.get(pid.upper())
+        if not isinstance(record, dict):
+            lines.append(f"  [{pid}] (text unavailable)")
+            continue
+        title = str(record.get("title") or "")
+        text = str(record.get("text") or "")[:max_chars]
+        lines.append(f"  [{pid}] {title}. {text}".rstrip())
+    return "\n".join(lines)
+
+
 def _aggregate_component_scores(values: List[float]) -> Dict[str, Any]:
     if not values:
         return {"mean": None, "variance": None, "values": []}
@@ -205,16 +231,23 @@ def _judge_finding_with_llm(
     iteration: dict,
     prior_findings: List[Dict[str, str]],
     temperature: float,
+    passage_descriptions: Optional[Dict[str, Any]] = None,
 ) -> Dict[str, Any]:
     execution = iteration.get("execution") or {}
     sql = iteration.get("sql") or "(none)"
     row_count = int(execution.get("row_count", 0) or 0)
+    passages_cited = iteration.get("passages_cited") or []
     prompt = FINDING_RUBRIC_PROMPT.format(
         user_query=user_query,
         sub_question=iteration.get("sub_question") or "",
         answer=iteration.get("answer") or "",
         tables_used=", ".join(iteration.get("tables_used") or []) or "(none)",
+        passages_cited=", ".join(passages_cited) or "(none)",
         cluster_passages=_format_cluster_passages(iteration),
+        cited_passage_text=_format_cited_passage_text(
+            list(passages_cited),
+            passage_descriptions,
+        ),
         sql=sql,
         row_count=row_count,
         rows_preview=_rows_preview(execution if iteration.get("needs_sql") else None),
@@ -261,6 +294,7 @@ def judge_finding_rubric(
     prior_findings: List[Dict[str, str]],
     temperature: float = 1.0,
     on_detail: Optional[Callable[[str], None]] = None,
+    passage_descriptions: Optional[Dict[str, Any]] = None,
 ) -> Dict[str, Any]:
     """Score one finding with one or more judge LLMs."""
     if not judge_llms:
@@ -282,6 +316,7 @@ def judge_finding_rubric(
             iteration=iteration,
             prior_findings=prior_findings,
             temperature=temperature,
+            passage_descriptions=passage_descriptions,
         )
         per_judge.append(
             {

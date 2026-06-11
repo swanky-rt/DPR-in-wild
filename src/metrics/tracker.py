@@ -8,9 +8,11 @@ from src.embedding_client import EmbeddingClient
 from src.llm import LLMClient
 from src.metrics.common import (
     extract_passages_from_answer,
+    extract_tables_from_answer,
     is_finding_iteration,
     is_successful_iteration,
     normalize_passage_ids,
+    normalize_table_ids,
     round4,
 )
 from src.metrics.operational import (
@@ -58,6 +60,7 @@ class MetricsTracker:
         judge_temperature: float = 1.0,
         research_quality_enabled: bool = True,
         reporter: Optional[MetricsReporter] = None,
+        passage_descriptions: Optional[Dict[str, Any]] = None,
     ) -> None:
         from src.metrics.common import normalize_table_ids
 
@@ -80,6 +83,7 @@ class MetricsTracker:
         self.judge_temperature = judge_temperature
         self.research_quality_enabled = research_quality_enabled and bool(self.judge_llms)
         self.reporter = reporter or NullMetricsReporter()
+        self.passage_descriptions = passage_descriptions
 
         self.tables_used_cumulative: Set[str] = set()
         self.passages_cited_cumulative: Set[str] = set()
@@ -197,10 +201,12 @@ class MetricsTracker:
         self.clusters_excluded_cumulative += clusters_excluded_step
 
         sql = iteration.get("sql") or ""
-        tables_step = extract_tables_from_sql(sql)
+        answer = iteration.get("answer") or ""
+        tables_step = normalize_table_ids(
+            list(extract_tables_from_sql(sql) | extract_tables_from_answer(answer))
+        )
         iteration["tables_used"] = sorted(tables_step)
 
-        answer = iteration.get("answer") or ""
         passages_step = normalize_passage_ids(list(extract_passages_from_answer(answer)))
         iteration["passages_cited"] = sorted(passages_step)
 
@@ -231,6 +237,7 @@ class MetricsTracker:
                     prior_findings=self.findings,
                     temperature=self.judge_temperature,
                     on_detail=self.reporter.step_detail,
+                    passage_descriptions=self.passage_descriptions,
                 )
             self.findings.append(finding)
             if self.compute_embed_diversity:

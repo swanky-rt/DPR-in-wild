@@ -11,6 +11,7 @@ from src.metrics.common import (
     extract_gt_passage_ids,
     extract_gt_table_ids,
     extract_passages_from_answer,
+    extract_tables_from_answer,
     is_finding_iteration,
     is_report_eligible_iteration,
     is_successful_iteration,
@@ -135,6 +136,59 @@ class TestMetrics(unittest.TestCase):
             extract_passages_from_answer(answer),
             {"P42", "P7"},
         )
+
+    def test_extract_passages_from_answer_bare_ids(self):
+        answer = "Road density is higher in urban areas P42, especially near p7."
+        self.assertEqual(
+            extract_passages_from_answer(answer),
+            {"P42", "P7"},
+        )
+
+    def test_extract_passages_from_answer_mixed_formats(self):
+        answer = "See [P1] and also P2 for details."
+        self.assertEqual(
+            extract_passages_from_answer(answer),
+            {"P1", "P2"},
+        )
+
+    def test_extract_tables_from_answer(self):
+        answer = "Capacity is 50,000 from T809 and also [T42]."
+        self.assertEqual(
+            extract_tables_from_answer(answer),
+            {"T809", "T42"},
+        )
+
+    def test_tracker_normalizes_table_ids_from_answer(self):
+        from src.metrics.tracker import MetricsTracker
+
+        tracker = MetricsTracker(
+            user_query="q",
+            budget=1,
+            gt_tables=None,
+            total_lake_tables=1,
+            topk_table_ids=[],
+            inference_clusters=[],
+            initial_candidate_clusters=0,
+            k_relevant_tables=0,
+            judge_llms=[],
+            research_quality_enabled=False,
+        )
+        iteration = {
+            "step": 1,
+            "sub_question": "sq",
+            "answer": "From t809.",
+            "needs_sql": False,
+        }
+        tracker.record_iteration(iteration, 1, 0)
+        self.assertEqual(iteration["tables_used"], ["T809"])
+
+    def test_answered_with_passage_evidence_bare_citation(self):
+        iteration = {
+            "answer": "Urban density is higher in the core P42.",
+            "needs_sql": True,
+            "execution": {"ok": False, "row_count": 0},
+        }
+        self.assertTrue(is_report_eligible_iteration(iteration))
 
     def test_passage_recall_and_precision(self):
         gt = {"P1", "P2", "P3", "P4"}
@@ -416,6 +470,54 @@ class TestMetrics(unittest.TestCase):
         self.assertEqual(result["components"]["relevance"]["mean"], 0.75)
         self.assertEqual(result["components"]["relevance"]["variance"], 0.0)
         self.assertEqual(result["finding_score"], 0.375)
+
+    def test_judge_prompt_includes_answer_citations(self):
+        class _FakeLLM:
+            provider = "openai"
+            model = "judge-a"
+
+        fake_response = """
+        {
+          "grounded_reasoning": "Supported.",
+          "grounded": "yes",
+          "relevance_reasoning": "Relevant.",
+          "relevance": "full",
+          "distinctness_reasoning": "New.",
+          "distinctness": "full",
+          "report_usefulness_reasoning": "Useful.",
+          "report_usefulness": "full"
+        }
+        """
+        captured: dict = {}
+
+        def _capture_chat(_llm, prompt, **_kwargs):
+            captured["prompt"] = prompt
+            return fake_response
+
+        with patch("src.metrics.research_quality.chat", side_effect=_capture_chat):
+            judge_finding_rubric(
+                [_FakeLLM()],
+                user_query="test query",
+                iteration={
+                    "sub_question": "sq",
+                    "answer": "Density is higher P42.",
+                    "needs_sql": False,
+                    "tables_used": ["T809"],
+                    "passages_cited": ["P42"],
+                },
+                prior_findings=[],
+                passage_descriptions={
+                    "P42": {
+                        "title": "Urban density",
+                        "text": "Urban areas are denser.",
+                    }
+                },
+            )
+
+        prompt = captured["prompt"]
+        self.assertIn("Passages cited in answer: P42", prompt)
+        self.assertIn("[P42] Urban density", prompt)
+        self.assertIn("Tables cited (SQL + answer): T809", prompt)
 
     def test_diversity(self):
         class _FakeEmbedder:

@@ -105,6 +105,29 @@ def resolve_passage_descriptions_source(args) -> str:
     return default_passage_descriptions_path(data_dir, passage_type)
 
 
+def load_passage_descriptions_for_metrics(
+    args,
+    *,
+    query_dir: Optional[str] = None,
+) -> Optional[Dict[str, Any]]:
+    """Load passage descriptions for metrics judging (args path, then query-local)."""
+    if not getattr(args, "use_passages", False):
+        return None
+    passage_type = getattr(args, "passage_type", "synth") or "synth"
+    candidates: List[str] = []
+    path = getattr(args, "passage_descriptions_path", "") or ""
+    if path:
+        candidates.append(path)
+    if query_dir:
+        local = query_passage_descriptions_path(query_dir, passage_type)
+        if local not in candidates:
+            candidates.append(local)
+    for candidate in candidates:
+        if candidate and os.path.isfile(candidate):
+            return load_json(candidate)
+    return None
+
+
 def resolve_default_paths(args) -> None:
     """Fill in path defaults that depend on data_dir."""
     use_passages = bool(getattr(args, "use_passages", False))

@@ -235,7 +235,13 @@ class RunMergeOnlyTests(unittest.TestCase):
                 run_dir=run_dir,
                 merge_only=True,
                 retry_missing=True,
+                recompute_metrics=False,
                 compute_metrics=False,
+                no_llm_judge=False,
+                judge_models="gpt-5-mini",
+                compute_embed_diversity=False,
+                silent=False,
+                rich_cli=True,
                 local=True,
                 max_workers=1,
                 slurm_partition=None,
@@ -274,6 +280,7 @@ class RunMergeOnlyTests(unittest.TestCase):
                 run_dir=run_dir,
                 merge_only=True,
                 retry_missing=False,
+                recompute_metrics=False,
                 compute_metrics=False,
             )
 
@@ -283,6 +290,50 @@ class RunMergeOnlyTests(unittest.TestCase):
 
             self.assertEqual(rc, 1)
             self.assertIn("Missing result.json for 1 queries: 5", stderr_buf.getvalue())
+
+    def test_recompute_metrics_runs_before_merge(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            run_dir = os.path.join(tmp, "run")
+            qdir = os.path.join(run_dir, "5")
+            os.makedirs(qdir)
+            queries = [{"query_id": "5", "query_text": "q"}]
+            with open(os.path.join(run_dir, "run_queries.json"), "w", encoding="utf-8") as f:
+                json.dump(queries, f)
+            with open(os.path.join(qdir, "result.json"), "w", encoding="utf-8") as f:
+                json.dump({"query_id": "5", "user_query": "q", "answer": "report"}, f)
+            with open(os.path.join(run_dir, "args.json"), "w", encoding="utf-8") as f:
+                json.dump({"compute_metrics": False}, f)
+
+            cli_args = Namespace(
+                output_dir=tmp,
+                run_dir=run_dir,
+                merge_only=True,
+                retry_missing=False,
+                recompute_metrics=True,
+                compute_metrics=False,
+                no_llm_judge=True,
+                judge_models="gpt-5-mini",
+                compute_embed_diversity=False,
+                silent=True,
+                rich_cli=False,
+            )
+
+            with (
+                patch(
+                    "src.metrics.recompute.recompute_results_dir",
+                    return_value={"summary": {}, "queries": [], "summary_path": ""},
+                ) as recompute_mock,
+                patch(
+                    "src.submitit_runner.report_merged_results",
+                    return_value="/tmp/results_all.json",
+                ) as merge_mock,
+            ):
+                rc = run_merge_only(cli_args)
+
+            self.assertEqual(rc, 0)
+            recompute_mock.assert_called_once()
+            merge_mock.assert_called_once()
+            self.assertTrue(merge_mock.call_args.kwargs["compute_metrics"])
 
 
 if __name__ == "__main__":
