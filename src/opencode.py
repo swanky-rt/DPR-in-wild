@@ -16,8 +16,8 @@ from typing import Any, Dict, Iterator, List, Optional, Tuple
 from tqdm import tqdm
 
 from src.cli_ui import ConsoleUI, get_ui, init_ui
-from src.clustering import build_topk_inference_cluster, ensure_inference_clusters
 from src.embedding_client import get_embedding_client
+from src.inference_clusters import build_topk_inference_cluster
 from src.embeddings import (
     filter_clusters_by_tables_passages,
     get_passage_similarity_ranks,
@@ -155,6 +155,8 @@ def load_opencode_inference_clusters(
 def setup_opencode_inference_clusters(args: Namespace) -> List[dict]:
     """Ensure or load inference clusters before an OpenCode run."""
     if not _opencode_skip_clustering(args):
+        from src.clustering import ensure_inference_clusters
+
         return ensure_inference_clusters(args)
     return load_opencode_inference_clusters(args)
 

@@ -11,7 +11,6 @@ from typing import Any, Dict, List, Optional
 from tqdm import tqdm
 
 from src.cli_ui import init_ui
-from src.clustering import ensure_inference_clusters
 from src.metrics.aggregate import aggregate_run_metrics, format_run_metrics_summary, outputs_from_results
 from src.metrics.run_summary_json import format_metrics_summary_for_disk
 from src.results_all import METRICS_SUMMARY_FILENAME, build_results_all_payload
@@ -257,6 +256,8 @@ def run_pipeline(args, log_dir: Optional[str] = None) -> str:
         if ui.rich_cli:
             ui.configure_queries(1)
             ui.set_phase("Setup")
+
+        from src.clustering import ensure_inference_clusters
 
         inference_clusters = ensure_inference_clusters(args)
         if args.use_clustering:

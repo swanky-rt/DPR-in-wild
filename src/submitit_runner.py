@@ -8,7 +8,6 @@ import time
 from argparse import Namespace
 from typing import Any, Callable, Dict, List, Optional, Tuple
 
-from src.clustering import ensure_inference_clusters
 from src.cli_ui import init_ui
 from src.pipeline import (
     args_from_dict,
@@ -215,6 +214,8 @@ def _retry_missing_pipeline(
     queries: List[Dict[str, Any]],
     submitit_folder: str,
 ) -> int:
+    from src.clustering import ensure_inference_clusters
+
     inference_clusters = ensure_inference_clusters(run_args)
     if run_args.use_clustering:
         print(f"Inference clusters: {len(inference_clusters)}")
@@ -345,6 +346,8 @@ def run_submitit_pipeline(args, log_dir: str) -> int:
 
     print(f"Run directory: {log_dir}")
     print(f"Submitit logs: {submitit_folder}\n")
+
+    from src.clustering import ensure_inference_clusters
 
     inference_clusters = ensure_inference_clusters(args)
     if args.use_clustering:

@@ -6,7 +6,7 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
-from src.clustering import build_topk_inference_cluster
+from src.inference_clusters import build_topk_inference_cluster
 from src.subquestions import generate_subquestions
 
 

@@ -1,5 +1,7 @@
 """Tests for submitit batching helpers."""
 
+import builtins
+import importlib
 import io
 import json
 import os
@@ -103,6 +105,49 @@ class SubmitAndWaitBatchedTests(unittest.TestCase):
         self.assertEqual(completed, ["q0", "q2"])
         self.assertEqual(len(failures), 1)
         self.assertEqual(failures[0][0], "q1")
+
+
+_HEAVY_CLUSTERING_MODULES = frozenset(
+    {"umap", "pynndescent", "bertopic", "hdbscan", "src.clustering"}
+)
+
+
+def _reload_without_heavy_clustering(module_name: str) -> set[str]:
+    """Reload module and return any heavy clustering deps that were imported."""
+    imported: set[str] = set()
+    real_import = builtins.__import__
+
+    def tracking_import(name, globals=None, locals=None, fromlist=(), level=0):
+        root = name.split(".", 1)[0]
+        if root in _HEAVY_CLUSTERING_MODULES or name in _HEAVY_CLUSTERING_MODULES:
+            imported.add(name)
+        return real_import(name, globals, locals, fromlist, level)
+
+    to_drop = [
+        key
+        for key in list(sys.modules)
+        if key == module_name or key.startswith(f"{module_name}.")
+    ]
+    for key in to_drop:
+        sys.modules.pop(key, None)
+
+    with patch("builtins.__import__", side_effect=tracking_import):
+        importlib.import_module(module_name)
+    return imported
+
+
+class WorkerImportTests(unittest.TestCase):
+    def test_submitit_runner_does_not_import_clustering_stack(self) -> None:
+        imported = _reload_without_heavy_clustering("src.submitit_runner")
+        self.assertEqual(imported, set())
+
+    def test_query_runner_does_not_import_clustering_stack(self) -> None:
+        imported = _reload_without_heavy_clustering("src.query_runner")
+        self.assertEqual(imported, set())
+
+    def test_pipeline_does_not_import_clustering_stack(self) -> None:
+        imported = _reload_without_heavy_clustering("src.pipeline")
+        self.assertEqual(imported, set())
 
 
 class BuildSubmititExecutorTests(unittest.TestCase):

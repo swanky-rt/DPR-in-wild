@@ -6,7 +6,6 @@ import time
 from typing import Any, Dict, List, Optional, TypedDict
 from langgraph.graph import END, StateGraph
 
-from src.clustering import build_topk_inference_cluster
 from src.cluster_selection import select_cluster
 from tqdm import tqdm
 
@@ -352,6 +351,8 @@ class QueryRunner:
                 pbar.update(1)
 
         if not self.args.use_clustering:
+            from src.inference_clusters import build_topk_inference_cluster
+
             self.inference_clusters = build_topk_inference_cluster(
                 self.topk_table_ids,
                 self.topk_passage_ids,
