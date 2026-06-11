@@ -10,7 +10,7 @@ import threading
 import time
 from argparse import Namespace
 from contextlib import contextmanager
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Any, Dict, Iterator, List, Optional, Tuple
 
 from tqdm import tqdm
@@ -587,8 +587,12 @@ def _findings_count(workdir: str) -> int:
 
 @dataclass
 class _LakeUISeen:
-    n_findings: int = 0
+    seen_steps: set[int] = field(default_factory=set)
     n_attempts: int = 0
+
+    @property
+    def n_findings(self) -> int:
+        return len(self.seen_steps)
 
 
 def _apply_lake_state_to_ui(
@@ -603,10 +607,15 @@ def _apply_lake_state_to_ui(
     findings = list(state.get("findings") or [])
     work_step = int(state.get("step") or 1)
 
-    new_findings = findings[seen.n_findings :]
+    new_findings = [
+        finding
+        for finding in findings
+        if int(finding.get("step") or 0) not in seen.seen_steps
+    ]
     if new_findings:
-        for idx, finding in enumerate(new_findings, start=seen.n_findings + 1):
-            step = int(finding.get("step") or idx)
+        new_findings.sort(key=lambda finding: int(finding.get("step") or 0))
+        for finding in new_findings:
+            step = int(finding.get("step") or 0)
             ui.set_budget_step(step)
             ui.set_sub_question(finding.get("sub_question") or "")
             ui.set_sql_result(
@@ -616,9 +625,9 @@ def _apply_lake_state_to_ui(
             ui.show_sql_answer(finding.get("answer") or "", pause_seconds=0)
             ui.complete_budget_step(step)
             ui.log(f"Committed finding {step}/{budget}")
-        seen.n_findings = len(findings)
+            seen.seen_steps.add(step)
         seen.n_attempts = 0
-        ui.set_status(f"finding {len(findings)}/{budget}")
+        ui.set_status(f"finding {len(seen.seen_steps)}/{budget}")
 
     if len(findings) >= budget or work_step > budget:
         return

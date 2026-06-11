@@ -41,7 +41,7 @@ from src.utils import (
     resolve_passage_descriptions_source,
     save_json,
 )
-from src.opencode_lake_tool import cmd_commit, cmd_passage, cmd_sql, write_config
+from src.opencode_lake_tool import cmd_commit, cmd_passage, cmd_sql, load_state, write_config
 from src.sql_db import materialize_lake_sqlite
 
 
@@ -1167,6 +1167,80 @@ class TestLakeStateUISync(unittest.TestCase):
         first_count = len(self.ui.calls)
         self._sync()
         self.assertEqual(len(self.ui.calls), first_count)
+
+    def test_sync_with_descending_findings_order(self) -> None:
+        save_json(
+            os.path.join(self.workdir, "lake_tool_state.json"),
+            {
+                "step": 3,
+                "attempts_this_step": 0,
+                "findings": [
+                    {
+                        "step": 2,
+                        "sub_question": "Q2",
+                        "answer": "A2",
+                        "needs_sql": False,
+                        "sql": None,
+                        "execution": None,
+                    },
+                    {
+                        "step": 1,
+                        "sub_question": "Q1",
+                        "answer": "A1",
+                        "needs_sql": False,
+                        "sql": None,
+                        "execution": None,
+                    },
+                ],
+                "sql_attempts": {},
+            },
+        )
+        self._sync()
+
+        self.assertEqual(self.seen.n_findings, 2)
+        completed = [
+            call[1][0]
+            for call in self.ui.calls
+            if call[0] == "complete_budget_step"
+        ]
+        self.assertEqual(completed, [1, 2])
+
+    def test_incremental_sync_with_save_state_sorting(self) -> None:
+        _run_tool(
+            self.workdir,
+            "commit",
+            "--sub-question",
+            "Q1",
+            "--answer",
+            "A1",
+            "--no-sql",
+        )
+        state = load_state(self.workdir)
+        self.assertEqual([int(f["step"]) for f in state["findings"]], [1])
+
+        self._sync()
+        self.assertEqual(self.seen.n_findings, 1)
+
+        _run_tool(
+            self.workdir,
+            "commit",
+            "--sub-question",
+            "Q2",
+            "--answer",
+            "A2",
+            "--no-sql",
+        )
+        state = load_state(self.workdir)
+        self.assertEqual([int(f["step"]) for f in state["findings"]], [2, 1])
+
+        self._sync()
+        self.assertEqual(self.seen.n_findings, 2)
+        completed = [
+            call[1][0]
+            for call in self.ui.calls
+            if call[0] == "complete_budget_step"
+        ]
+        self.assertEqual(completed, [1, 2])
 
 
 class TestWatchOpenCodeLakeState(unittest.TestCase):

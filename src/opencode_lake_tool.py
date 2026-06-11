@@ -47,6 +47,9 @@ def load_state(workdir: str) -> Dict[str, Any]:
 
 
 def save_state(workdir: str, state: Dict[str, Any]) -> None:
+    findings = list(state.get("findings") or [])
+    findings.sort(key=lambda item: int(item.get("step") or 0), reverse=True)
+    state["findings"] = findings
     save_json(_state_path(workdir), state)
 
 
