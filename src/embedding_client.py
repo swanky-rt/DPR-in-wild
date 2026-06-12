@@ -12,6 +12,7 @@ from openai import OpenAI
 from src.llm import (
     DEFAULT_VLLM_API_BASE,
     DEFAULT_VLLM_API_KEY,
+    _ensure_embedding_env_vars,
     _normalize_openai_api_base,
     _openai_http_client,
 )
@@ -54,6 +55,7 @@ def _resolve_embedding_credentials(provider: str) -> Tuple[str, str]:
         )
         return api_key, _normalize_openai_api_base(api_base)
 
+    _ensure_embedding_env_vars()
     api_key = (
         os.environ.get("EMBEDDING_API_KEY", "").strip()
         or os.environ.get("LLM_API_KEY", "").strip()
@@ -62,11 +64,6 @@ def _resolve_embedding_credentials(provider: str) -> Tuple[str, str]:
         os.environ.get("EMBEDDING_API_BASE", "").strip()
         or os.environ.get("LLM_API_BASE", "").strip()
     )
-    if not (api_key and api_base):
-        raise RuntimeError(
-            "Set LLM_API_KEY and LLM_API_BASE in .env "
-            "(or EMBEDDING_API_KEY / EMBEDDING_API_BASE overrides)"
-        )
     return api_key, _normalize_openai_api_base(api_base)
 
 

@@ -62,7 +62,17 @@
 
     This creates `data/hybridqa/` (queries, lake tables, and related JSON files).
 
-5. Create the `.env` file with your API credentials (model names are set via `--llm_model` and `--embedding_model` on the CLI).
+5. Configure API credentials (model names are set via `--llm_model` and `--embedding_model` on the CLI).
+
+    Either export credentials in your shell:
+
+    ```bash
+    export LLM_API_KEY=<your_key_here>
+    export LLM_API_BASE=https://api.openai.com/v1
+    # If using UMass LiteLLM: export LLM_API_BASE=https://thekeymaker.umass.edu/
+    ```
+
+    Or create a `.env` file at the repo root (used when exports are not set):
 
     **Remote (OpenAI or LiteLLM):**
     ```

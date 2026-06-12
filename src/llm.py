@@ -5,16 +5,18 @@ import re
 import time
 from dataclasses import dataclass, field
 from http.cookiejar import CookieJar
+from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
 
 import httpx
 import json_repair
-from dotenv import load_dotenv
+from dotenv import dotenv_values
 from openai import OpenAI
 
 from src.tracking import track_api_response
 
-load_dotenv()
+_REPO_ROOT = Path(__file__).resolve().parents[1]
+_ENV_FILE = _REPO_ROOT / ".env"
 
 SUPPORTED_LLM_PROVIDERS = ("openai", "litellm", "vllm")
 OPENAI_COMPAT_PROVIDERS = ("openai", "vllm")
@@ -46,6 +48,70 @@ def _normalize_openai_api_base(api_base: str) -> str:
     return base
 
 
+def _has_llm_credentials() -> bool:
+    return bool(
+        os.environ.get("LLM_API_KEY", "").strip()
+        and os.environ.get("LLM_API_BASE", "").strip()
+    )
+
+
+def _has_embedding_credentials() -> bool:
+    api_key = (
+        os.environ.get("EMBEDDING_API_KEY", "").strip()
+        or os.environ.get("LLM_API_KEY", "").strip()
+    )
+    api_base = (
+        os.environ.get("EMBEDDING_API_BASE", "").strip()
+        or os.environ.get("LLM_API_BASE", "").strip()
+    )
+    return bool(api_key and api_base)
+
+
+def _apply_dotenv_for_unset_keys() -> None:
+    """Fill missing or empty env vars from repo-root .env without overriding exports."""
+    if not _ENV_FILE.is_file():
+        return
+    for key, value in dotenv_values(_ENV_FILE).items():
+        if value is not None and not os.environ.get(key, "").strip():
+            os.environ[key] = value
+
+
+def _ensure_llm_env_vars() -> None:
+    """Use shell exports when present; otherwise require repo-root .env."""
+    if _has_llm_credentials():
+        return
+    if not _ENV_FILE.is_file():
+        raise RuntimeError(
+            "LLM credentials missing. Either export LLM_API_KEY and LLM_API_BASE "
+            f"in your shell, or create {_ENV_FILE} with those variables."
+        )
+    _apply_dotenv_for_unset_keys()
+    if not _has_llm_credentials():
+        raise RuntimeError(
+            f"LLM_API_KEY and LLM_API_BASE must be set in {_ENV_FILE} "
+            "when not exported in the shell."
+        )
+
+
+def _ensure_embedding_env_vars() -> None:
+    """Use shell exports when present; otherwise require repo-root .env."""
+    if _has_embedding_credentials():
+        return
+    if not _ENV_FILE.is_file():
+        raise RuntimeError(
+            "Embedding credentials missing. Either export LLM_API_KEY and LLM_API_BASE "
+            "(or EMBEDDING_API_KEY and EMBEDDING_API_BASE) in your shell, "
+            f"or create {_ENV_FILE} with those variables."
+        )
+    _apply_dotenv_for_unset_keys()
+    if not _has_embedding_credentials():
+        raise RuntimeError(
+            f"Set LLM_API_KEY and LLM_API_BASE in {_ENV_FILE} "
+            "(or EMBEDDING_API_KEY / EMBEDDING_API_BASE overrides) "
+            "when not exported in the shell."
+        )
+
+
 def _resolve_credentials(provider: str) -> Tuple[str, str]:
     """Return (api_key, api_base) for the given provider."""
     if provider == "vllm":
@@ -61,16 +127,15 @@ def _resolve_credentials(provider: str) -> Tuple[str, str]:
         )
         return api_key, _normalize_openai_api_base(api_base)
 
+    _ensure_llm_env_vars()
     api_key = os.environ.get("LLM_API_KEY", "").strip()
     api_base = os.environ.get("LLM_API_BASE", "").strip()
-    if not (api_key and api_base):
-        raise RuntimeError("Set LLM_API_KEY and LLM_API_BASE in .env")
     return api_key, _normalize_openai_api_base(api_base)
 
 
 @dataclass
 class LLMClient:
-    """Configured LLM backend; model name comes from CLI args, credentials from .env."""
+    """Configured LLM backend; model from CLI args, credentials from exports or .env."""
 
     provider: str
     model: str
