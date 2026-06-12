@@ -9,6 +9,7 @@ tqdm
 rich
 requests
 openai
+json-repair==0.*
 litellm
 langgraph
 numpy

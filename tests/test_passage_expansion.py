@@ -220,6 +220,19 @@ class TestDecidePassageExpansion(unittest.TestCase):
         )
         self.assertEqual(len(result["grep_keywords"]), MAX_GREP_KEYWORDS)
 
+    @patch("src.passage_expansion.chat")
+    def test_garbage_json_skips_expansion(self, mock_chat) -> None:
+        mock_chat.return_value = "not json at all {{{"
+        result = decide_passage_expansion(
+            llm=object(),
+            cluster={"description": "x", "tables": [], "passages": []},
+            sub_question="q",
+            temperature=0.0,
+            mode="passages",
+        )
+        self.assertFalse(result["expand"])
+        self.assertEqual(result["grep_keywords"], [])
+
 
 if __name__ == "__main__":
     unittest.main()

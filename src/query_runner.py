@@ -636,7 +636,7 @@ class QueryRunner:
             _n_retries = 3
             generation_failed = False
             for _retry in range(_n_retries):
-                pool = generate_subquestions(
+                gen = generate_subquestions(
                     self.llm,
                     user_query,
                     cluster,
@@ -646,9 +646,18 @@ class QueryRunner:
                         cluster_id, []
                     ),
                     allow_empty=self.args.use_clustering,
+                    silent=self.args.silent,
                 )
+                pool = gen.subquestions
 
                 if not pool:
+                    if gen.parse_failed:
+                        log(
+                            f"Attempt {_retry + 1}/{_n_retries}: sub-question "
+                            "JSON parse failed; retrying.",
+                            silent=self.args.silent,
+                        )
+                        continue
                     if self.args.use_clustering:
                         self._exclude_cluster(
                             cluster, step, "empty_subquestion_generation"
@@ -981,7 +990,7 @@ class QueryRunner:
             previous = list(
                 self.cluster_answered_subquestions.get(cluster_id, [])
             ) + list(self.pending_subquestions.get(cluster_id, []))
-            raw_subquestions = generate_subquestions(
+            gen = generate_subquestions(
                 self.llm,
                 user_query,
                 expansion_cluster,
@@ -989,7 +998,9 @@ class QueryRunner:
                 self.args.temperature,
                 previous_subquestions=previous,
                 allow_empty=True,
+                silent=self.args.silent,
             )
+            raw_subquestions = gen.subquestions
             if raw_subquestions:
                 filtered = filter_semantically_duplicate_subquestions(
                     self.llm,

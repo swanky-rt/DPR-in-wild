@@ -2,7 +2,7 @@
 
 from typing import List, Optional
 
-from src.llm import LLMClient, chat, parse_json_from_llm
+from src.llm import LLMClient, chat, parse_json_dict_from_llm
 from src.passage_embeddings import build_passage_text
 from src.sql_db import extract_sql_from_llm, extract_tables_from_sql
 
@@ -54,9 +54,17 @@ Set needs_sql to true only if answering the question requires querying the table
 Set needs_sql to false if the passages alone are sufficient."""
 
     raw = chat(
-        llm, prompt, temperature=temperature, max_tokens=None, feature="sql_decide"
+        llm,
+        prompt,
+        temperature=temperature,
+        max_tokens=None,
+        feature="sql_decide",
+        json_mode=True,
     )
-    data = parse_json_from_llm(raw)
+    try:
+        data = parse_json_dict_from_llm(raw)
+    except ValueError:
+        return True
     return bool(data.get("needs_sql", True))
 
 

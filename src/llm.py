@@ -1,6 +1,5 @@
 """LLM client wrapper supporting OpenAI SDK, LiteLLM, and vLLM."""
 
-import json
 import os
 import re
 import time
@@ -9,6 +8,7 @@ from http.cookiejar import CookieJar
 from typing import Any, Dict, List, Optional, Tuple
 
 import httpx
+import json_repair
 from dotenv import load_dotenv
 from openai import OpenAI
 
@@ -18,6 +18,7 @@ load_dotenv()
 
 SUPPORTED_LLM_PROVIDERS = ("openai", "litellm", "vllm")
 OPENAI_COMPAT_PROVIDERS = ("openai", "vllm")
+JSON_MODE_PROVIDERS = ("openai", "litellm")
 
 DEFAULT_VLLM_API_BASE = "http://127.0.0.1:8000/v1"
 DEFAULT_VLLM_API_KEY = "EMPTY"
@@ -93,6 +94,7 @@ class LLMClient:
         temperature: Optional[float] = 1.0,
         max_tokens: Optional[int] = None,
         feature: str = "completion",
+        json_mode: bool = False,
     ) -> str:
         kwargs: Dict[str, Any] = {}
         if max_tokens:
@@ -100,6 +102,8 @@ class LLMClient:
             kwargs[_max_tokens_key] = max_tokens
         if temperature:
             kwargs["temperature"] = temperature
+        if json_mode and self.provider in JSON_MODE_PROVIDERS:
+            kwargs["response_format"] = {"type": "json_object"}
 
         if self.provider in OPENAI_COMPAT_PROVIDERS:
             started = time.perf_counter()
@@ -186,6 +190,7 @@ def chat(
     temperature: float = 1.0,
     max_tokens: Optional[int] = None,
     feature: str = "completion",
+    json_mode: bool = False,
 ) -> str:
     messages = [
         {"role": "system", "content": system_prompt},
@@ -196,18 +201,37 @@ def chat(
         temperature=temperature,
         max_tokens=max_tokens,
         feature=feature,
+        json_mode=json_mode,
     )
 
 
-def parse_json_from_llm(raw: str) -> Any:
-    text = strip_code_fence(raw)
+def _json_parse_error(raw: str, *, detail: str = "") -> ValueError:
+    suffix = f" ({detail})" if detail else ""
+    return ValueError(
+        f"Could not parse JSON from LLM response{suffix}: {raw[:200]}..."
+    )
+
+
+def _load_json_from_text(text: str, raw: str) -> Any:
+    if not text:
+        raise _json_parse_error(raw, detail="empty")
     try:
-        return json.loads(text)
-    except json.JSONDecodeError:
-        m = re.search(r"\{[\s\S]*\}", text)
-        if m:
-            return json.loads(m.group(0))
-        m = re.search(r"\[[\s\S]*\]", text)
-        if m:
-            return json.loads(m.group(0))
-    raise ValueError(f"Could not parse JSON from LLM response: {raw[:200]}...")
+        result = json_repair.loads(text)
+    except (ValueError, TypeError) as exc:
+        raise _json_parse_error(raw) from exc
+    if result == "":
+        raise _json_parse_error(raw)
+    return result
+
+
+def parse_json_from_llm(raw: str) -> Any:
+    """Parse JSON from an LLM response, repairing minor formatting issues."""
+    return _load_json_from_text(strip_code_fence(raw), raw)
+
+
+def parse_json_dict_from_llm(raw: str) -> dict:
+    """Parse a JSON object from an LLM response; raises ValueError if not a dict."""
+    result = parse_json_from_llm(raw)
+    if not isinstance(result, dict):
+        raise _json_parse_error(raw, detail="expected object")
+    return result

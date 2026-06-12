@@ -1,10 +1,17 @@
 """Sub-question generation, selection, and de-duplication."""
 
 import random
-from typing import List, Optional
+from dataclasses import dataclass
+from typing import Any, List, Optional, Set
 
-from src.llm import LLMClient, chat, parse_json_from_llm
+from src.llm import LLMClient, chat, parse_json_dict_from_llm
 from src.utils import log
+
+
+@dataclass(frozen=True)
+class SubquestionGenerationResult:
+    subquestions: List[str]
+    parse_failed: bool = False
 
 SUBQUESTION_SELECTION_RUBRIC = """
 Pick the sub-question most likely to produce a high-quality report finding:
@@ -56,6 +63,21 @@ def format_cluster_context(
     return "\n".join(lines)
 
 
+def _parse_remove_indices(raw_indices: Any) -> Optional[Set[int]]:
+    """Parse 1-based candidate indices to remove; None if the field is invalid."""
+    if raw_indices is None:
+        return set()
+    if not isinstance(raw_indices, list):
+        return None
+    remove: Set[int] = set()
+    for item in raw_indices:
+        try:
+            remove.add(int(item))
+        except (TypeError, ValueError):
+            continue
+    return remove
+
+
 def generate_subquestions(
     llm: LLMClient,
     user_query: str,
@@ -65,7 +87,8 @@ def generate_subquestions(
     previous_subquestions: Optional[List[str]] = None,
     *,
     allow_empty: bool = True,
-) -> List[str]:
+    silent: bool = True,
+) -> SubquestionGenerationResult:
     """Ask LLM for diverse sub-questions answerable from this cluster."""
     has_passages = bool(cluster.get("passages"))
     has_tables = bool(cluster.get("tables"))
@@ -125,12 +148,26 @@ Requirements:
 - Do not repeat the full research question verbatim."""
 
     raw = chat(
-        llm, prompt, temperature=temperature, feature="subquestion_generation"
+        llm,
+        prompt,
+        temperature=temperature,
+        feature="subquestion_generation",
+        json_mode=True,
     )
-    data = parse_json_from_llm(raw)
+    try:
+        data = parse_json_dict_from_llm(raw)
+    except ValueError as exc:
+        log(f"Sub-question generation JSON parse failed: {exc}", silent=silent)
+        return SubquestionGenerationResult([], parse_failed=True)
     items = data.get("subquestions") or data.get("questions") or []
+    if not isinstance(items, list):
+        log(
+            "Sub-question generation returned non-list subquestions field.",
+            silent=silent,
+        )
+        return SubquestionGenerationResult([], parse_failed=True)
     out = [str(q).strip() for q in items if str(q).strip()]
-    return out[:k]
+    return SubquestionGenerationResult(out[:k])
 
 
 def filter_semantically_duplicate_subquestions(
@@ -163,10 +200,19 @@ Return ONLY valid JSON:
 List only the indices of candidate questions that need to be removed. Make sure to look for semantic equivalence to an already-answered question (same intent, not just similar wording). Return an empty list if none should be removed."""
 
     raw = chat(
-        llm, prompt, temperature=temperature, feature="subquestion_dedup"
+        llm,
+        prompt,
+        temperature=temperature,
+        feature="subquestion_dedup",
+        json_mode=True,
     )
-    data = parse_json_from_llm(raw)
-    remove = set(int(i) for i in (data.get("remove_indices") or []))
+    try:
+        data = parse_json_dict_from_llm(raw)
+    except ValueError:
+        return candidates
+    remove = _parse_remove_indices(data.get("remove_indices"))
+    if remove is None:
+        return candidates
 
     kept = []
     for i, c in enumerate(candidates, start=1):
@@ -229,10 +275,14 @@ Return ONLY valid JSON:
 {{"selected_index": <1-based index>}}"""
 
     raw = chat(
-        llm, prompt, temperature=temperature, feature="subquestion_selection"
+        llm,
+        prompt,
+        temperature=temperature,
+        feature="subquestion_selection",
+        json_mode=True,
     )
     try:
-        data = parse_json_from_llm(raw)
+        data = parse_json_dict_from_llm(raw)
         idx = int(data["selected_index"])
     except (ValueError, KeyError, TypeError) as exc:
         return _fallback_subquestion(

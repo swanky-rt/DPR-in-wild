@@ -8,7 +8,7 @@ import subprocess
 from functools import lru_cache
 from typing import Any, Dict, List, Literal, Optional, Set
 
-from src.llm import LLMClient, chat, parse_json_from_llm
+from src.llm import LLMClient, chat, parse_json_dict_from_llm
 from src.sql_db import extract_tables_from_sql
 from src.sql_qa import format_passages_for_prompt
 from src.subquestions import format_cluster_context
@@ -163,8 +163,18 @@ def decide_passage_expansion(
         prompt = _passages_expansion_prompt(cluster, sub_question)
         feature = "passage_expansion_decide_passages"
 
-    raw = chat(llm, prompt, temperature=temperature, feature=feature)
-    return _parse_expansion_decision(parse_json_from_llm(raw))
+    raw = chat(
+        llm,
+        prompt,
+        temperature=temperature,
+        feature=feature,
+        json_mode=True,
+    )
+    try:
+        data = parse_json_dict_from_llm(raw)
+    except ValueError:
+        return _parse_expansion_decision({})
+    return _parse_expansion_decision(data)
 
 
 @lru_cache(maxsize=4)

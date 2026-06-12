@@ -6,7 +6,7 @@ from typing import Any, Callable, Dict, List, Optional
 
 import numpy as np
 
-from src.llm import LLMClient, chat, get_llm_client, parse_json_from_llm
+from src.llm import LLMClient, chat, get_llm_client, parse_json_dict_from_llm
 from src.metrics.common import (
     round4,
     snap_binary_score,
@@ -212,7 +212,7 @@ def _aggregate_component_scores(values: List[float]) -> Dict[str, Any]:
 
 
 def _parse_judge_response(raw: str) -> Dict[str, Any]:
-    parsed = parse_json_from_llm(raw)
+    parsed = parse_json_dict_from_llm(raw)
     return {
         "grounded": snap_binary_score(parsed.get("grounded")),
         "relevance": snap_ordinal_score(parsed.get("relevance")),
@@ -263,6 +263,7 @@ def _judge_finding_with_llm(
         temperature=temperature,
         max_tokens=1536,
         feature="metrics_finding_rubric",
+        json_mode=True,
     )
     try:
         return _parse_judge_response(raw)
