@@ -38,7 +38,10 @@ def main() -> int:
         "--no_llm_judge",
         action=argparse.BooleanOptionalAction,
         default=False,
-        help="Skip LLM rubric scoring (retrieval and operational metrics only).",
+        help=(
+            "Skip LLM rubric scoring (retrieval and operational metrics only). "
+            "Preserves existing judge scores in metrics.json when present."
+        ),
     )
     parser.add_argument(
         "--compute_embed_diversity",

@@ -24,6 +24,7 @@ from src.metrics.progress import metrics_reporter
 from src.metrics.research_quality import build_judge_clients
 from src.metrics.tracker import MetricsTracker
 from src.result_json import (
+    METRICS_FILENAME,
     build_result_json,
     load_query_ground_truth,
     load_query_topk,
@@ -148,6 +149,78 @@ def _sync_iterations_to_disk(query_dir: str, iterations: List[dict]) -> None:
         save_json(path, reorder_iteration_payload(dict(iteration)))
 
 
+def _load_prior_query_metrics(query_dir: str) -> Optional[Dict[str, Any]]:
+    metrics_path = os.path.join(query_dir, METRICS_FILENAME)
+    if os.path.isfile(metrics_path):
+        return load_json(metrics_path)
+    return None
+
+
+def _prior_has_judge_metrics(prior_metrics: Optional[Dict[str, Any]]) -> bool:
+    if not prior_metrics:
+        return False
+    for step_metrics in prior_metrics.get("per_step") or []:
+        research_quality = step_metrics.get("research_quality") or {}
+        if research_quality.get("rubric"):
+            return True
+    return False
+
+
+def _per_step_by_step(per_step: List[Dict[str, Any]]) -> Dict[int, Dict[str, Any]]:
+    by_step: Dict[int, Dict[str, Any]] = {}
+    for step_metrics in per_step or []:
+        step = step_metrics.get("step")
+        if step is not None:
+            by_step[int(step)] = step_metrics
+    return by_step
+
+
+def _merge_preserved_research_quality(
+    new_metrics: Dict[str, Any],
+    prior_metrics: Dict[str, Any],
+) -> Dict[str, Any]:
+    """Keep prior judge scores when recomputing without the LLM judge."""
+    merged = dict(new_metrics)
+    prior_research_quality = prior_metrics.get("research_quality")
+    if prior_research_quality:
+        merged["research_quality"] = dict(prior_research_quality)
+    prior_judge_usage = prior_metrics.get("judge_usage")
+    if prior_judge_usage:
+        merged["judge_usage"] = prior_judge_usage
+
+    prior_by_step = _per_step_by_step(prior_metrics.get("per_step") or [])
+    merged_per_step: List[Dict[str, Any]] = []
+    for step_metrics in merged.get("per_step") or []:
+        step = step_metrics.get("step")
+        if step is None:
+            merged_per_step.append(step_metrics)
+            continue
+        prior_step = prior_by_step.get(int(step)) or {}
+        prior_research_quality_step = prior_step.get("research_quality")
+        if prior_research_quality_step:
+            updated = dict(step_metrics)
+            updated["research_quality"] = dict(prior_research_quality_step)
+            merged_per_step.append(updated)
+        else:
+            merged_per_step.append(step_metrics)
+    merged["per_step"] = merged_per_step
+    return merged
+
+
+def _apply_per_step_to_iterations(
+    iterations: List[dict],
+    per_step: List[Dict[str, Any]],
+) -> None:
+    by_step = _per_step_by_step(per_step)
+    for iteration in iterations:
+        step = iteration.get("step")
+        if step is None:
+            continue
+        step_metrics = by_step.get(int(step))
+        if step_metrics is not None:
+            iteration["metrics"] = step_metrics
+
+
 def recompute_query_metrics(
     query_dir: str,
     args: Namespace,
@@ -160,6 +233,7 @@ def recompute_query_metrics(
 ) -> Dict[str, Any]:
     result_path = os.path.join(query_dir, "result.json")
     result = load_json(result_path)
+    prior_metrics = _load_prior_query_metrics(query_dir)
     user_query = result.get("user_query") or ""
     ground_truth = load_query_ground_truth(query_dir)
     topk_table_ids, topk_passage_ids = load_query_topk(query_dir)
@@ -231,8 +305,13 @@ def recompute_query_metrics(
     final_report = result.get("answer") or ""
     assign_finding_indices(iterations)
     sync_finding_indices_to_query_dir(query_dir, iterations)
-    _sync_iterations_to_disk(query_dir, iterations)
     metrics = tracker.finalize(final_report, iterations)
+
+    if not research_quality_enabled and _prior_has_judge_metrics(prior_metrics):
+        metrics = _merge_preserved_research_quality(metrics, prior_metrics)
+        _apply_per_step_to_iterations(iterations, metrics.get("per_step") or [])
+
+    _sync_iterations_to_disk(query_dir, iterations)
 
     run_block = result.get("run") or {}
     time_taken = result.get("time_taken")

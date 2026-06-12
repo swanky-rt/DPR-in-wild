@@ -202,7 +202,8 @@
     ```
 
     Recompute per-query metrics from saved iteration artifacts, then merge (re-runs
-    the LLM judge unless `--no_llm_judge`):
+    the LLM judge unless `--no_llm_judge`, which preserves existing judge scores
+    when present):
     ```bash
     python -m src.run --merge_only --run_dir results/20260101-120000 --recompute_metrics
     python -m src.run --merge_only --run_dir results/20260101-120000 \
@@ -335,7 +336,7 @@ python -m src.run \
 |------|---------|---------|
 | `--compute_metrics` | off | Compute and save metrics alongside the run |
 | `--judge_models` | `gpt-5-mini` | Comma-separated LLM judges for research-quality rubric; prefix with `openai:`, `litellm:`, or `vllm:` to mix backends |
-| `--no_llm_judge` | off | Skip LLM judging; still compute retrieval and operational metrics |
+| `--no_llm_judge` | off | Skip LLM judging; still compute retrieval and operational metrics. During offline recompute, preserves existing judge scores when present |
 
 Judge models are separate from `--llm_model` (the agent). Diversity embeddings reuse `--embedding_provider`, `--embedding_model`, and `--gpu` from the run config.
 

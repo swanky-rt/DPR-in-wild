@@ -309,7 +309,11 @@ class ArgParser(argparse.ArgumentParser):
             "--no_llm_judge",
             action=argparse.BooleanOptionalAction,
             default=False,
-            help="Skip LLM rubric scoring for research-quality metrics.",
+            help=(
+                "Skip LLM rubric scoring for research-quality metrics. With "
+                "--recompute_metrics, existing judge scores in metrics.json are "
+                "preserved when present."
+            ),
         )
 
         self.add_argument(
@@ -420,7 +424,7 @@ class ArgParser(argparse.ArgumentParser):
                 "With --merge_only: recompute per-query metrics from iteration "
                 "artifacts before merging (updates result.json, metrics.json, "
                 "and metrics_summary.json). Re-runs the LLM judge unless "
-                "--no_llm_judge."
+                "--no_llm_judge (preserves existing judge scores when present)."
             ),
         )
         self.add_argument(
