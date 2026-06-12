@@ -261,7 +261,7 @@ def _judge_finding_with_llm(
         prompt,
         system_prompt="You are a skilled data analyst evaluating the quality of research findings on data lakes.",
         temperature=temperature,
-        max_tokens=1536,
+        max_tokens=4096,
         feature="metrics_finding_rubric",
         json_mode=True,
     )
