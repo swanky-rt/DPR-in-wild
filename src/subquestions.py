@@ -261,7 +261,7 @@ RESEARCH QUESTION:
 {user_query}
 
 SELECTED CLUSTER CONTEXT:
-{format_cluster_context(cluster, max_tables=5)}
+{format_cluster_context(cluster)}
 
 SUB-QUESTIONS ALREADY ASKED:
 {previous_block}

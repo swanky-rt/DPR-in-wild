@@ -222,7 +222,7 @@ def _select_with_llm(
         lines.append(
             f"{i}. cluster_id={cid}\n"
             f"   visits={visits}, {reward_label}={avg_text}\n"
-            f"{format_cluster_context(cluster, max_tables=5)}"
+            f"{format_cluster_context(cluster)}"
         )
 
     prompt = f"""You are helping build a deep-research report. Choose ONE inference cluster to explore next.

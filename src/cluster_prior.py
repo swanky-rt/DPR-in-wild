@@ -56,7 +56,7 @@ RESEARCH QUESTION:
 {user_query}
 
 CLUSTER OF TABLES AND PASSAGES (id={cluster_id}):
-{format_cluster_context(cluster, max_tables=50)}
+{format_cluster_context(cluster)}
 
 Could this cluster be helpful to answer the research question, primarily when assessing {quality_label}?
 
