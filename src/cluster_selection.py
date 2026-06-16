@@ -28,5 +28,9 @@ def select_cluster(
     if method == "epsilon-greedy":
         # TODO: implement epsilon-greedy using state["cluster_scores"]
         raise NotImplementedError("Epsilon-greedy is not implemented yet.")
+    
+    if method == "llm":
+        # TODO: implement LLM-based cluster selection
+        raise NotImplementedError("LLM-based cluster selection is not implemented yet.")
 
     raise ValueError(f"Unknown cluster_selection_method: {method}")

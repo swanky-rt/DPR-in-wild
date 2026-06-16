@@ -179,7 +179,7 @@ class ArgParser(argparse.ArgumentParser):
             "--cluster_selection_method",
             type=str,
             default="random",
-            choices=["random", "ucb", "epsilon-greedy"],
+            choices=["random", "ucb", "epsilon-greedy", "llm"],
             help="Method to select the next cluster for a budget step (sub-question generation and execution).",
         )
 
