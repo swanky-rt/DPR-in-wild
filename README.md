@@ -16,7 +16,7 @@
     conda activate dpr-discovery
     pip install -r requirements.txt
     ```
-    **`ripgrep` (`rg`)** is required on your `PATH` when using `--expand_cluster` (passage grep over `passage_descriptions.json`). Install via your package manager (e.g. `brew install ripgrep` on macOS).
+    **`ripgrep` (`rg`)** is required on your `PATH` when using `--expand_cluster` (passage grep over `passage_descriptions.json`). Install via your package manager (e.g. `brew install ripgrep` on macOS, or `sudo apt install -y ripgrep` on Linux).
 
     **[OpenCode](https://github.com/sst/opencode)** is required on your `PATH` when using `--method opencode` (**Note:** this is not required to run the main pipeline). Install into your home directory:
     ```bash
