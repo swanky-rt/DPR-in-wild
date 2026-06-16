@@ -161,7 +161,7 @@ RESEARCH QUESTION:
 CANDIDATE CLUSTERS:
 {chr(10).join(lines)}
 
-Prefer clusters with strong past {reward_label} when visits > 0; otherwise favor diverse, relevant clusters.
+Use your best judgment to select the next cluster to explore that will help discover a finding that improves on {reward_label}.
 
 Return ONLY valid JSON:
 {{"selected_index": <1-based index>}}"""
