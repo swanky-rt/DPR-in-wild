@@ -4,16 +4,19 @@ import os
 import tempfile
 import unittest
 from pathlib import Path
-from unittest.mock import patch
+from unittest.mock import MagicMock, patch
 
 from src.llm import (
+    LLMClient,
     _ensure_embedding_env_vars,
     _has_embedding_credentials,
     _resolve_credentials,
+    chat_many,
     parse_json_dict_from_llm,
     parse_json_from_llm,
     strip_code_fence,
 )
+from src.tracking import get_tracker, reset_tracker
 from src.subquestions import (
     SubquestionGenerationResult,
     filter_semantically_duplicate_subquestions,
@@ -102,6 +105,130 @@ class TestResolveCredentials(unittest.TestCase):
                     _ensure_embedding_env_vars()
                     self.assertTrue(_has_embedding_credentials())
                     self.assertEqual(os.environ["EMBEDDING_API_KEY"], "embed-key")
+
+
+class TestCompleteMany(unittest.TestCase):
+    def setUp(self) -> None:
+        reset_tracker()
+
+    def _openai_llm(self, model: str = "gpt-4o-mini") -> LLMClient:
+        return LLMClient(
+            provider="openai",
+            model=model,
+            api_key="test-key",
+            api_base="https://api.example.com/v1",
+        )
+
+    @patch("src.llm.OpenAI")
+    def test_complete_many_returns_multiple_choices(self, mock_openai_cls) -> None:
+        mock_client = MagicMock()
+        mock_openai_cls.return_value = mock_client
+        mock_client.chat.completions.create.return_value = MagicMock(
+            usage=MagicMock(
+                prompt_tokens=10,
+                completion_tokens=8,
+                total_tokens=18,
+            ),
+            choices=[
+                MagicMock(message=MagicMock(content='{"belief": "maybe true"}')),
+                MagicMock(message=MagicMock(content='{"belief": "definitely true"}')),
+            ],
+        )
+        llm = self._openai_llm()
+        texts = llm.complete_many(
+            [{"role": "user", "content": "hi"}],
+            n=2,
+            feature="cluster_prior",
+        )
+        self.assertEqual(len(texts), 2)
+        self.assertIn("maybe true", texts[0])
+        create_kwargs = mock_client.chat.completions.create.call_args.kwargs
+        self.assertEqual(create_kwargs["n"], 2)
+        self.assertEqual(get_tracker().total.n_calls, 1)
+
+    @patch("src.llm.OpenAI")
+    def test_complete_many_n_one_omits_n_kwarg(self, mock_openai_cls) -> None:
+        mock_client = MagicMock()
+        mock_openai_cls.return_value = mock_client
+        mock_client.chat.completions.create.return_value = MagicMock(
+            usage=MagicMock(prompt_tokens=1, completion_tokens=1, total_tokens=2),
+            choices=[MagicMock(message=MagicMock(content="hello"))],
+        )
+        llm = self._openai_llm()
+        texts = llm.complete_many([{"role": "user", "content": "hi"}], n=1)
+        self.assertEqual(texts, ["hello"])
+        create_kwargs = mock_client.chat.completions.create.call_args.kwargs
+        self.assertNotIn("n", create_kwargs)
+
+    @patch("src.llm.OpenAI")
+    def test_complete_delegates_to_complete_many(self, mock_openai_cls) -> None:
+        mock_client = MagicMock()
+        mock_openai_cls.return_value = mock_client
+        mock_client.chat.completions.create.return_value = MagicMock(
+            usage=MagicMock(prompt_tokens=1, completion_tokens=1, total_tokens=2),
+            choices=[MagicMock(message=MagicMock(content="one"))],
+        )
+        llm = self._openai_llm()
+        self.assertEqual(
+            llm.complete([{"role": "user", "content": "hi"}]),
+            "one",
+        )
+
+    @patch("src.llm.OpenAI")
+    def test_gpt5_complete_many_uses_batched_n(self, mock_openai_cls) -> None:
+        mock_client = MagicMock()
+        mock_openai_cls.return_value = mock_client
+        mock_client.chat.completions.create.return_value = MagicMock(
+            usage=MagicMock(prompt_tokens=3, completion_tokens=3, total_tokens=6),
+            choices=[
+                MagicMock(message=MagicMock(content="a")),
+                MagicMock(message=MagicMock(content="b")),
+                MagicMock(message=MagicMock(content="c")),
+            ],
+        )
+        llm = self._openai_llm(model="gpt-5-mini")
+        texts = llm.complete_many([{"role": "user", "content": "hi"}], n=3)
+        self.assertEqual(texts, ["a", "b", "c"])
+        self.assertEqual(mock_client.chat.completions.create.call_count, 1)
+        self.assertEqual(
+            mock_client.chat.completions.create.call_args.kwargs["n"], 3
+        )
+
+    @patch("litellm.completion")
+    def test_litellm_complete_many(self, mock_completion) -> None:
+        mock_completion.return_value = MagicMock(
+            usage=MagicMock(prompt_tokens=4, completion_tokens=4, total_tokens=8),
+            choices=[
+                MagicMock(message=MagicMock(content="a")),
+                MagicMock(message=MagicMock(content="b")),
+            ],
+        )
+        llm = LLMClient(
+            provider="litellm",
+            model="azure/gpt-4o",
+            api_key="key",
+            api_base="https://api.example.com/v1",
+        )
+        texts = llm.complete_many([{"role": "user", "content": "hi"}], n=2)
+        self.assertEqual(texts, ["a", "b"])
+        self.assertEqual(mock_completion.call_args.kwargs["n"], 2)
+
+    @patch("src.llm.OpenAI")
+    def test_chat_many(self, mock_openai_cls) -> None:
+        mock_client = MagicMock()
+        mock_openai_cls.return_value = mock_client
+        mock_client.chat.completions.create.return_value = MagicMock(
+            usage=MagicMock(prompt_tokens=1, completion_tokens=2, total_tokens=3),
+            choices=[
+                MagicMock(message=MagicMock(content="first")),
+                MagicMock(message=MagicMock(content="second")),
+            ],
+        )
+        llm = self._openai_llm()
+        texts = chat_many(llm, "prompt", n=2, feature="cluster_prior")
+        self.assertEqual(texts, ["first", "second"])
+        messages = mock_client.chat.completions.create.call_args.kwargs["messages"]
+        self.assertEqual(messages[1]["content"], "prompt")
 
 
 class TestParseJsonFromLlm(unittest.TestCase):

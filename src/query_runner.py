@@ -3,6 +3,7 @@
 import os
 import random
 import time
+from concurrent.futures import ThreadPoolExecutor, as_completed
 from typing import Any, Dict, List, Optional, TypedDict
 from langgraph.graph import END, StateGraph
 
@@ -606,13 +607,17 @@ class QueryRunner:
 
     def _elicit_cluster_priors(self, user_query: str, out_dir: str) -> None:
         n_clusters = len(self.candidate_clusters)
+        max_workers = self.args.llm_prior_max_workers
+        parallel = max_workers > 1 and n_clusters > 1
         log(
             f"Eliciting LLM priors for {n_clusters} clusters "
-            f"({self.args.llm_prior_n_samples} samples each).",
+            f"({self.args.llm_prior_n_samples} samples each"
+            f"{f', max_workers={max_workers}' if parallel else ''}).",
             silent=self.args.silent,
         )
         priors: Dict[str, Dict[str, float]] = {}
-        for cluster in self.candidate_clusters:
+
+        def _elicit_one(cluster: dict) -> tuple[str, float, float, Dict[str, int]]:
             cluster_id = cluster.get("cluster_id") or "unknown"
             alpha, beta, counts = elicit_cluster_prior(
                 self.llm,
@@ -623,8 +628,16 @@ class QueryRunner:
                 temperature=self.args.temperature,
                 silent=self.args.silent,
             )
+            return cluster_id, alpha, beta, counts
+
+        def _record_prior(
+            cluster_id: str,
+            alpha: float,
+            beta: float,
+            counts: Dict[str, int],
+        ) -> None:
             self.cluster_selection_state.set_prior(cluster_id, alpha, beta)
-            mean = self.cluster_selection_state.posterior_mean(cluster_id)
+            mean = alpha / (alpha + beta)
             priors[cluster_id] = {
                 "alpha": alpha,
                 "beta": beta,
@@ -635,6 +648,21 @@ class QueryRunner:
                 f"  {cluster_id}: Beta({alpha:.2f}, {beta:.2f}), mean={mean:.3f}",
                 silent=self.args.silent,
             )
+
+        if parallel:
+            with ThreadPoolExecutor(max_workers=max_workers) as executor:
+                futures = [
+                    executor.submit(_elicit_one, cluster)
+                    for cluster in self.candidate_clusters
+                ]
+                for future in as_completed(futures):
+                    cluster_id, alpha, beta, counts = future.result()
+                    _record_prior(cluster_id, alpha, beta, counts)
+        else:
+            for cluster in self.candidate_clusters:
+                cluster_id, alpha, beta, counts = _elicit_one(cluster)
+                _record_prior(cluster_id, alpha, beta, counts)
+
         save_json(os.path.join(out_dir, "cluster_priors.json"), priors)
 
     def _exclude_cluster(self, cluster: dict, step: int, reason: str) -> None:

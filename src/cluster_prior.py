@@ -5,7 +5,7 @@ from __future__ import annotations
 from typing import Dict, Tuple
 
 from src.cluster_selection import bandit_quality_label
-from src.llm import LLMClient, chat, parse_json_dict_from_llm
+from src.llm import LLMClient, chat_many, parse_json_dict_from_llm
 from src.subquestions import format_cluster_context
 from src.utils import log
 
@@ -83,19 +83,21 @@ How likely is it that a finding produced from this cluster will score well on {q
 Return ONLY valid JSON:
 {{"belief": "<one of: definitely true, maybe true, uncertain, maybe false, definitely false, cannot comment>"}}"""
 
+    system_prompt = (
+        "You are a research scientist skilled at analyzing scientific hypotheses. "
+        "Use your prior knowledge of the research domain to assess the cluster."
+    )
+    raws = chat_many(
+        llm,
+        prompt,
+        n=n_samples,
+        system_prompt=system_prompt,
+        temperature=temperature,
+        feature="cluster_prior",
+        json_mode=True,
+    )
     counts = _empty_counts()
-    for _ in range(n_samples):
-        raw = chat(
-            llm,
-            prompt,
-            system_prompt=(
-                "You are a research scientist skilled at analyzing scientific hypotheses. "
-                "Use your prior knowledge of the research domain to assess the cluster."
-            ),
-            temperature=temperature,
-            feature="cluster_prior",
-            json_mode=True,
-        )
+    for raw in raws:
         belief = parse_belief_label(raw)
         if belief is None:
             continue

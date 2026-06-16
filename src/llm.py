@@ -152,23 +152,76 @@ class LLMClient:
                 http_client=_openai_http_client(),
             )
 
-    def complete(
+    def _completion_kwargs(
         self,
-        messages: List[Dict[str, str]],
         *,
-        temperature: Optional[float] = 1.0,
-        max_tokens: Optional[int] = None,
-        feature: str = "completion",
-        json_mode: bool = False,
-    ) -> str:
+        temperature: Optional[float],
+        max_tokens: Optional[int],
+        json_mode: bool,
+        n: int,
+    ) -> Dict[str, Any]:
         kwargs: Dict[str, Any] = {}
         if max_tokens:
-            _max_tokens_key = "max_completion_tokens" if self.provider == "openai" else "max_tokens"
-            kwargs[_max_tokens_key] = max_tokens
+            key = (
+                "max_completion_tokens"
+                if self.provider == "openai"
+                else "max_tokens"
+            )
+            kwargs[key] = max_tokens
         if temperature:
             kwargs["temperature"] = temperature
         if json_mode and self.provider in JSON_MODE_PROVIDERS:
             kwargs["response_format"] = {"type": "json_object"}
+        if n > 1:
+            kwargs["n"] = n
+        return kwargs
+
+    @staticmethod
+    def _choice_texts(response: Any) -> List[str]:
+        choices = getattr(response, "choices", None) or []
+        return [
+            (choice.message.content or "").strip()
+            for choice in choices
+            if getattr(choice.message, "content", None) is not None
+        ]
+
+    def complete_many(
+        self,
+        messages: List[Dict[str, str]],
+        *,
+        n: int,
+        temperature: Optional[float] = 1.0,
+        max_tokens: Optional[int] = None,
+        feature: str = "completion",
+        json_mode: bool = False,
+    ) -> List[str]:
+        if n < 1:
+            raise ValueError("n must be >= 1")
+        return self._dispatch_completion(
+            messages,
+            n=n,
+            temperature=temperature,
+            max_tokens=max_tokens,
+            feature=feature,
+            json_mode=json_mode,
+        )
+
+    def _dispatch_completion(
+        self,
+        messages: List[Dict[str, str]],
+        *,
+        n: int,
+        temperature: Optional[float],
+        max_tokens: Optional[int],
+        feature: str,
+        json_mode: bool,
+    ) -> List[str]:
+        kwargs = self._completion_kwargs(
+            temperature=temperature,
+            max_tokens=max_tokens,
+            json_mode=json_mode,
+            n=n,
+        )
 
         if self.provider in OPENAI_COMPAT_PROVIDERS:
             started = time.perf_counter()
@@ -185,7 +238,10 @@ class LLMClient:
                 feature=feature,
                 time_taken=time.perf_counter() - started,
             )
-            return (resp.choices[0].message.content or "").strip()
+            texts = self._choice_texts(resp)
+            if not texts:
+                raise RuntimeError("LLM returned no completion choices")
+            return texts
 
         if self.provider == "litellm":
             try:
@@ -211,12 +267,33 @@ class LLMClient:
                 feature=feature,
                 time_taken=time.perf_counter() - started,
             )
-            return (resp.choices[0].message.content or "").strip()
+            texts = self._choice_texts(resp)
+            if not texts:
+                raise RuntimeError("LLM returned no completion choices")
+            return texts
 
         raise ValueError(
             f"Unknown llm_provider {self.provider!r}; "
             f"expected one of {SUPPORTED_LLM_PROVIDERS}"
         )
+
+    def complete(
+        self,
+        messages: List[Dict[str, str]],
+        *,
+        temperature: Optional[float] = 1.0,
+        max_tokens: Optional[int] = None,
+        feature: str = "completion",
+        json_mode: bool = False,
+    ) -> str:
+        return self.complete_many(
+            messages,
+            n=1,
+            temperature=temperature,
+            max_tokens=max_tokens,
+            feature=feature,
+            json_mode=json_mode,
+        )[0]
 
 
 def get_llm_client(provider: str, model: str) -> LLMClient:
@@ -263,6 +340,31 @@ def chat(
     ]
     return llm.complete(
         messages,
+        temperature=temperature,
+        max_tokens=max_tokens,
+        feature=feature,
+        json_mode=json_mode,
+    )
+
+
+def chat_many(
+    llm: LLMClient,
+    prompt: str,
+    *,
+    n: int,
+    system_prompt: str = "You are a skilled data analyst.",
+    temperature: float = 1.0,
+    max_tokens: Optional[int] = None,
+    feature: str = "completion",
+    json_mode: bool = False,
+) -> List[str]:
+    messages = [
+        {"role": "system", "content": system_prompt},
+        {"role": "user", "content": prompt},
+    ]
+    return llm.complete_many(
+        messages,
+        n=n,
         temperature=temperature,
         max_tokens=max_tokens,
         feature=feature,

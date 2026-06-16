@@ -238,6 +238,16 @@ class ArgParser(argparse.ArgumentParser):
         )
 
         self.add_argument(
+            "--llm_prior_max_workers",
+            type=int,
+            default=10,
+            help=(
+                "Max parallel LLM calls when eliciting cluster priors "
+                "(--use_llm_priors). Use 1 for sequential elicitation."
+            ),
+        )
+
+        self.add_argument(
             "--subquestion_selection_method",
             type=str,
             default="random",

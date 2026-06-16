@@ -41,6 +41,8 @@ def main() -> int:
             "--use_llm_priors requires --cluster_selection_method ucb "
             "or epsilon-greedy"
         )
+    if args.use_llm_priors and args.llm_prior_max_workers < 1:
+        parser.error("--llm_prior_max_workers must be >= 1")
     resolve_default_paths(args)
     absolutize_path_attrs(args)
     set_seed(args.seed)

@@ -43,9 +43,12 @@ class TestCategoricalPrior(unittest.TestCase):
         self.assertAlmostEqual(alpha, 0.5 + 2.25)
         self.assertAlmostEqual(beta, 0.5 + 0.75)
 
-    @patch("src.cluster_prior.chat")
-    def test_elicit_cluster_prior(self, mock_chat) -> None:
-        mock_chat.return_value = '{"belief": "maybe true"}'
+    @patch("src.cluster_prior.chat_many")
+    def test_elicit_cluster_prior(self, mock_chat_many) -> None:
+        mock_chat_many.return_value = [
+            '{"belief": "maybe true"}',
+            '{"belief": "maybe true"}',
+        ]
         alpha, beta, counts = elicit_cluster_prior(
             object(),
             user_query="Q?",
@@ -58,11 +61,12 @@ class TestCategoricalPrior(unittest.TestCase):
         self.assertAlmostEqual(alpha, 0.5 + 2 * 0.75)
         self.assertAlmostEqual(beta, 0.5 + 0.5)
         self.assertEqual(counts["maybe_true"], 2)
-        self.assertEqual(mock_chat.call_args.kwargs["feature"], "cluster_prior")
+        self.assertEqual(mock_chat_many.call_args.kwargs["n"], 2)
+        self.assertEqual(mock_chat_many.call_args.kwargs["feature"], "cluster_prior")
 
-    @patch("src.cluster_prior.chat")
-    def test_elicit_cluster_prior_all_invalid_uses_jeffreys(self, mock_chat) -> None:
-        mock_chat.return_value = '{"belief": "cannot comment"}'
+    @patch("src.cluster_prior.chat_many")
+    def test_elicit_cluster_prior_all_invalid_uses_jeffreys(self, mock_chat_many) -> None:
+        mock_chat_many.return_value = ['{"belief": "cannot comment"}'] * 3
         alpha, beta, counts = elicit_cluster_prior(
             object(),
             user_query="Q?",
