@@ -225,7 +225,7 @@ def _select_with_llm(
             f"{format_cluster_context(cluster)}"
         )
 
-    prompt = f"""You are helping build a deep-research report. Choose ONE inference cluster to explore next.
+    prompt = f"""You are helping build a deep-research report. Choose ONE candidate cluster to explore next.
 
 RESEARCH QUESTION:
 {user_query}
