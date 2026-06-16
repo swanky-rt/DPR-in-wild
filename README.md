@@ -107,8 +107,8 @@
       --data_dir data/hybridqa \
       --output_dir results \
       --user_query "What are the historical trends in Olympic medal counts?" \
-      --llm_provider litellm \
-      --llm_model azure/gpt-5-mini \
+      --llm_provider openai \  # --llm_provider litellm \
+      --llm_model gpt-5-mini \  # --llm_model azure/gpt-5-mini \
       --budget 5
     ```
 
