@@ -70,15 +70,15 @@ def elicit_cluster_prior(
     """Sample LLM beliefs n times; return Beta prior parameters and raw counts."""
     quality_label = bandit_quality_label(bandit_reward)
     cluster_id = cluster.get("cluster_id") or "unknown"
-    prompt = f"""You are a research scientist assessing how useful an inference cluster will be for deep research.
+    prompt = f"""You are a research scientist assessing whether the given cluster of tables and passages will be useful to answer the following research question.
 
 RESEARCH QUESTION:
 {user_query}
 
-INFERENCE CLUSTER (id={cluster_id}):
-{format_cluster_context(cluster, max_tables=8)}
+CLUSTER OF TABLES AND PASSAGES (id={cluster_id}):
+{format_cluster_context(cluster, max_tables=50)}
 
-How likely is it that a finding produced from this cluster will score well on {quality_label}?
+Will this cluster be helpful to answer the research question, primarily when assessing the {quality_label}?
 
 Return ONLY valid JSON:
 {{"belief": "<one of: definitely true, maybe true, uncertain, maybe false, definitely false, cannot comment>"}}"""
