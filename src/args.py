@@ -1,5 +1,7 @@
 import argparse
 
+from src.cluster_selection import BANDIT_REWARD_CHOICES
+
 
 class ArgParser(argparse.ArgumentParser):
     def __init__(self, group=None):
@@ -181,6 +183,31 @@ class ArgParser(argparse.ArgumentParser):
             default="random",
             choices=["random", "ucb", "epsilon-greedy", "llm"],
             help="Method to select the next cluster for a budget step (sub-question generation and execution).",
+        )
+
+        self.add_argument(
+            "--cluster_selection_epsilon",
+            type=float,
+            default=0.1,
+            help="Exploration rate for cluster_selection_method=epsilon-greedy.",
+        )
+
+        self.add_argument(
+            "--cluster_selection_ucb_c",
+            type=float,
+            default=1.0,
+            help="Exploration constant for cluster_selection_method=ucb.",
+        )
+
+        self.add_argument(
+            "--bandit_reward",
+            type=str,
+            default="finding",
+            choices=list(BANDIT_REWARD_CHOICES),
+            help=(
+                "Bandit reward signal for cluster selection (finding score or "
+                "grounded rubric component)."
+            ),
         )
 
         self.add_argument(

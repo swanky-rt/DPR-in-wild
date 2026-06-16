@@ -22,6 +22,17 @@ def main() -> int:
         parser.error("--opencode_exec with --expand_cluster requires --use_passages")
     if args.retry_missing and not args.merge_only:
         parser.error("--retry_missing requires --merge_only")
+    if args.cluster_selection_method != "random":
+        if args.no_llm_judge:
+            parser.error(
+                f"--cluster_selection_method {args.cluster_selection_method} "
+                "requires the LLM judge; use random or omit --no_llm_judge"
+            )
+        if not args.compute_metrics:
+            parser.error(
+                f"--cluster_selection_method {args.cluster_selection_method} "
+                "requires --compute_metrics"
+            )
     resolve_default_paths(args)
     absolutize_path_attrs(args)
     set_seed(args.seed)

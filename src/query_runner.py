@@ -6,7 +6,11 @@ import time
 from typing import Any, Dict, List, Optional, TypedDict
 from langgraph.graph import END, StateGraph
 
-from src.cluster_selection import select_cluster
+from src.cluster_selection import (
+    ClusterSelectionState,
+    bandit_reward_from_iteration,
+    select_cluster,
+)
 from tqdm import tqdm
 
 from src.cli_ui import get_ui
@@ -287,8 +291,7 @@ class QueryRunner:
         self.pending_subquestions: Dict[str, List[str]] = {}
         # cluster_id -> sub-questions already tried for that cluster
         self.cluster_answered_subquestions: Dict[str, List[str]] = {}
-        # cluster_id -> number of budget iterations that selected this cluster
-        self.cluster_visit_counts: Dict[str, int] = {}
+        self.cluster_selection_state = ClusterSelectionState()
         self.iterations: List[Dict[str, Any]] = []
         self.topk_table_ids: List[str] = []
         self.topk_passage_ids: List[str] = []
@@ -326,7 +329,7 @@ class QueryRunner:
         self.answered_subquestions = []
         self.pending_subquestions = {}
         self.cluster_answered_subquestions = {}
-        self.cluster_visit_counts = {}
+        self.cluster_selection_state.reset()
         self.iterations = []
         self._passage_descriptions_cache = None
         self._opencode_usages = []
@@ -482,6 +485,14 @@ class QueryRunner:
                     metrics_tracker.record_iteration(
                         iteration, step, clusters_excluded_step
                     )
+                    cluster_id = (iteration.get("selected_cluster") or {}).get("id")
+                    if cluster_id:
+                        reward = bandit_reward_from_iteration(
+                            iteration, self.args.bandit_reward
+                        )
+                        self.cluster_selection_state.record_outcome(
+                            cluster_id, reward
+                        )
                 usage_now = tracker.snapshot()
                 pipeline_usage = usage_now.subtract(usage_at_step_start).to_dict()
                 opencode_usage = iteration.pop("opencode_usage", None)
@@ -628,6 +639,14 @@ class QueryRunner:
                 self.candidate_clusters,
                 self.args.cluster_selection_method,
                 self.rng,
+                self.cluster_selection_state,
+                llm=self.llm,
+                user_query=user_query,
+                temperature=self.args.temperature,
+                epsilon=self.args.cluster_selection_epsilon,
+                ucb_c=self.args.cluster_selection_ucb_c,
+                bandit_reward=self.args.bandit_reward,
+                silent=self.args.silent,
             )
             cluster_id = cluster.get("cluster_id") or "unknown"
             cluster_description = cluster.get("description", "")
@@ -763,10 +782,7 @@ class QueryRunner:
             )
             return {}
 
-        self.cluster_visit_counts[cluster_id] = (
-            self.cluster_visit_counts.get(cluster_id, 0) + 1
-        )
-        n_visits = self.cluster_visit_counts[cluster_id]
+        n_visits = self.cluster_selection_state.record_visit(cluster_id)
 
         # Select a sub-question from the pool
         sub_question = select_subquestion(

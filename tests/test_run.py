@@ -37,6 +37,38 @@ class TestRunValidation(unittest.TestCase):
                 main()
         self.assertEqual(ctx.exception.code, 2)
 
+    def test_cluster_selection_ucb_requires_judge(self) -> None:
+        from src.run import main
+
+        argv = [
+            "run",
+            "--cluster_selection_method",
+            "ucb",
+            "--no_llm_judge",
+            "--compute_metrics",
+            "--output_dir",
+            "results",
+        ]
+        with patch.object(sys, "argv", argv), patch.object(sys, "stderr", io.StringIO()):
+            with self.assertRaises(SystemExit) as ctx:
+                main()
+        self.assertEqual(ctx.exception.code, 2)
+
+    def test_cluster_selection_ucb_requires_compute_metrics(self) -> None:
+        from src.run import main
+
+        argv = [
+            "run",
+            "--cluster_selection_method",
+            "ucb",
+            "--output_dir",
+            "results",
+        ]
+        with patch.object(sys, "argv", argv), patch.object(sys, "stderr", io.StringIO()):
+            with self.assertRaises(SystemExit) as ctx:
+                main()
+        self.assertEqual(ctx.exception.code, 2)
+
 
 if __name__ == "__main__":
     unittest.main()
