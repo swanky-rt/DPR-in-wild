@@ -21,6 +21,7 @@ def _minimal_args(passage_descriptions_path: str) -> Namespace:
         silent=True,
         rich_cli=False,
         temperature=0.0,
+        use_passages=True,
         passage_descriptions_path=passage_descriptions_path,
         tables_lake_dir="/tmp",
         llm_provider="openai",

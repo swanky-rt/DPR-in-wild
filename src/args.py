@@ -198,7 +198,7 @@ class ArgParser(argparse.ArgumentParser):
             "--expand_inference_clusters",
             action=argparse.BooleanOptionalAction,
             default=False,
-            help="Expand inference clusters by merging existing clusters based on semantic plausibility (not implemented).",
+            help="[NOT IMPLEMENTED] Expand inference clusters by merging existing clusters based on semantic plausibility.",
         )
 
         self.add_argument(
@@ -381,6 +381,18 @@ class ArgParser(argparse.ArgumentParser):
             help=(
                 "Runner to use: dpr_discovery (default pipeline) or opencode "
                 "(OpenCode coding-agent baseline)."
+            ),
+        )
+
+        self.add_argument(
+            "--opencode_exec",
+            action=argparse.BooleanOptionalAction,
+            default=False,
+            help=(
+                "dpr_discovery only: answer each selected sub-question with OpenCode "
+                "(cluster-scoped SQL/passages, budget=1 per step). Requires opencode "
+                "on PATH. With --expand_cluster, the agent may grep for extra passages "
+                "after SQL (requires --use_passages and ripgrep)."
             ),
         )
 

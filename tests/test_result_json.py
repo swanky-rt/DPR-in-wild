@@ -314,6 +314,25 @@ class TestResultJson(unittest.TestCase):
         self.assertEqual(means["grounded"], 0.5)
         self.assertEqual(means["relevance"], 0.25)
 
+    def test_build_result_json_flags_opencode_exec(self) -> None:
+        result = build_result_json(
+            query_id="1",
+            user_query="User?",
+            coverage="medium",
+            method="pipeline",
+            answer="Final answer.",
+            iterations=[],
+            ground_truth=None,
+            topk_table_ids=[],
+            topk_passage_ids=[],
+            total_inference_clusters=0,
+            retained_clusters=0,
+            time_taken=1.0,
+            usage={"total_tokens": 0},
+            opencode_exec=True,
+        )
+        self.assertTrue(result.get("opencode_exec"))
+
 
 if __name__ == "__main__":
     unittest.main()

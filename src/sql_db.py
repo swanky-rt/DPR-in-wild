@@ -37,16 +37,47 @@ def materialize_lake_sqlite(tables_lake_dir: str, dest_path: str) -> str:
     """Build an on-disk SQLite DB containing every table in the data lake."""
     table_ids = list_lake_table_ids(tables_lake_dir)
     table_metas = load_cluster_table_metas(tables_lake_dir, table_ids)
-    conn, _schema_string = build_cluster_sqlite(table_metas)
+    return materialize_cluster_sqlite_from_metas(table_metas, dest_path)
+
+
+def materialize_cluster_sqlite(
+    tables_lake_dir: str,
+    table_ids: List[str],
+    dest_path: str,
+) -> str:
+    """Build an on-disk SQLite DB containing only the given cluster tables."""
+    table_metas = load_cluster_table_metas(tables_lake_dir, table_ids)
+    return materialize_cluster_sqlite_from_metas(table_metas, dest_path)
+
+
+def build_cluster_sqlite_artifact(
+    table_metas: Dict[str, dict],
+    dest_path: str,
+) -> str:
+    """Write cluster SQLite to disk and return the schema string for prompts."""
+    conn, schema_string = build_cluster_sqlite(table_metas)
     try:
         os.makedirs(os.path.dirname(dest_path) or ".", exist_ok=True)
-        dest = sqlite3.connect(dest_path)
-        try:
-            conn.backup(dest)
-        finally:
-            dest.close()
+        if table_metas:
+            dest = sqlite3.connect(dest_path)
+            try:
+                conn.backup(dest)
+            finally:
+                dest.close()
+        else:
+            with open(dest_path, "ab"):
+                pass
     finally:
         conn.close()
+    return schema_string
+
+
+def materialize_cluster_sqlite_from_metas(
+    table_metas: Dict[str, dict],
+    dest_path: str,
+) -> str:
+    """Persist an in-memory cluster SQLite DB to disk."""
+    build_cluster_sqlite_artifact(table_metas, dest_path)
     return os.path.abspath(dest_path)
 
 

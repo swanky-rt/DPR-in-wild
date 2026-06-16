@@ -97,7 +97,7 @@ def _build_status_block(metrics: Optional[Dict[str, Any]]) -> Dict[str, Any]:
     return status
 
 
-def _slim_opencode_meta(
+def slim_opencode_meta(
     opencode_meta: Optional[Dict[str, Any]],
     query_dir: str,
 ) -> Optional[Dict[str, Any]]:
@@ -180,6 +180,7 @@ def build_result_json(
     usage: Dict[str, Any],
     metrics: Optional[Dict[str, Any]] = None,
     opencode_meta: Optional[Dict[str, Any]] = None,
+    opencode_exec: bool = False,
     query_dir: Optional[str] = None,
     initial_retrieval_path: Optional[str] = None,
     initial_clusters_path: Optional[str] = None,
@@ -236,8 +237,10 @@ def build_result_json(
     ground_truth_counts = _ground_truth_counts(ground_truth)
     if ground_truth_counts is not None:
         result["ground_truth"] = ground_truth_counts
+    if opencode_exec:
+        result["opencode_exec"] = True
     if opencode_meta and query_dir:
-        slim_opencode = _slim_opencode_meta(opencode_meta, query_dir)
+        slim_opencode = slim_opencode_meta(opencode_meta, query_dir)
         if slim_opencode:
             result["opencode"] = slim_opencode
     if metrics is not None:

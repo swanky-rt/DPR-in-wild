@@ -155,7 +155,7 @@ def combine_query_usage(
     return combined
 
 
-def _merge_usage_summaries(usages: List[Dict[str, Any]]) -> UsageSummary:
+def merge_usage_summaries(usages: List[Dict[str, Any]]) -> UsageSummary:
     total = UsageSummary()
     for usage in usages:
         if usage:
@@ -179,8 +179,8 @@ def merge_nested_usage_dicts(usages: List[Dict[str, Any]]) -> Dict[str, Any]:
         else:
             pipeline_parts.append(usage)
 
-    pipeline_total = _merge_usage_summaries(pipeline_parts)
-    opencode_total = _merge_usage_summaries(opencode_parts)
+    pipeline_total = merge_usage_summaries(pipeline_parts)
+    opencode_total = merge_usage_summaries(opencode_parts)
     grand_total = pipeline_total.copy()
     grand_total.merge(opencode_total)
 
@@ -204,7 +204,7 @@ def build_opencode_run_usage(
         for r in results
         if result_usage(r).get("opencode")
     ]
-    opencode_total = _merge_usage_summaries(opencode_parts)
+    opencode_total = merge_usage_summaries(opencode_parts)
     grand_total = tracker.total.copy()
     grand_total.merge(opencode_total)
 

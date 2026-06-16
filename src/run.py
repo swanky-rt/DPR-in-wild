@@ -16,6 +16,10 @@ def main() -> int:
         and args.opencode_skip_retrieval
     ):
         parser.error("--no-opencode_skip_clustering requires --no-opencode_skip_retrieval")
+    if args.opencode_exec and args.method != "dpr_discovery":
+        parser.error("--opencode_exec is only supported with --method dpr_discovery")
+    if args.opencode_exec and args.expand_cluster and not args.use_passages:
+        parser.error("--opencode_exec with --expand_cluster requires --use_passages")
     if args.retry_missing and not args.merge_only:
         parser.error("--retry_missing requires --merge_only")
     resolve_default_paths(args)

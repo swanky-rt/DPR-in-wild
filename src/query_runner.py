@@ -56,6 +56,13 @@ from src.passage_expansion import (
     grep_passage_ids,
     passages_from_ids,
 )
+from src.opencode_usage import combine_query_usage, format_nested_usage_line, merge_usage_summaries
+from src.opencode_exec import (
+    expansion_grep_keywords,
+    opencode_expansion_trigger,
+    run_opencode_subquestion,
+)
+from src.result_json import slim_opencode_meta
 from src.subquestions import (
     filter_semantically_duplicate_subquestions,
     generate_subquestions,
@@ -74,6 +81,19 @@ class SQLLoopState(TypedDict, total=False):
     last_error: Optional[str]
     last_row_count: int
     attempts_log: List[Dict[str, Any]]
+
+
+class SubquestionExecResult(TypedDict, total=False):
+    needs_sql: bool
+    sql: str
+    exec_result: Dict[str, Any]
+    sql_attempts: List[Dict[str, Any]]
+    answer: str
+    opencode_meta: Optional[Dict[str, Any]]
+    opencode_usage: Optional[Dict[str, Any]]
+    opencode_failure: Optional[Dict[str, Any]]
+    cluster_expansion: Optional[Dict[str, Any]]
+    rank_summary: dict
 
 
 def _pick_refine_strategy(
@@ -278,6 +298,7 @@ class QueryRunner:
         self.failed_clusters: List[Dict[str, Any]] = []
         self._current_query_out_dir: Optional[str] = None
         self._passage_descriptions_cache: Optional[Dict[str, dict]] = None
+        self._opencode_usages: List[Dict[str, Any]] = []
 
     def _query_output_dir(self, query_id: str) -> str:
         return ensure_dir(os.path.join(self.log_dir, str(query_id)))
@@ -308,6 +329,7 @@ class QueryRunner:
         self.cluster_visit_counts = {}
         self.iterations = []
         self._passage_descriptions_cache = None
+        self._opencode_usages = []
 
         def compute_relevance() -> None:
             self.table_rank_by_id = get_table_similarity_ranks(
@@ -461,7 +483,14 @@ class QueryRunner:
                         iteration, step, clusters_excluded_step
                     )
                 usage_now = tracker.snapshot()
-                iteration["usage"] = usage_now.subtract(usage_at_step_start).to_dict()
+                pipeline_usage = usage_now.subtract(usage_at_step_start).to_dict()
+                opencode_usage = iteration.pop("opencode_usage", None)
+                if opencode_usage:
+                    iteration["usage"] = combine_query_usage(
+                        pipeline_usage, opencode_usage
+                    )
+                else:
+                    iteration["usage"] = pipeline_usage
                 iteration["time_taken"] = step_time_taken
                 usage_at_step_start = usage_now
                 self.iterations.append(iteration)
@@ -506,6 +535,12 @@ class QueryRunner:
         )
 
         query_usage = tracker.snapshot().subtract(usage_at_query_start)
+        usage_dict = query_usage.to_dict()
+        if self.args.opencode_exec and self._opencode_usages:
+            usage_dict = combine_query_usage(
+                usage_dict,
+                merge_usage_summaries(self._opencode_usages).to_dict(),
+            )
         query_time_taken = round(time.perf_counter() - query_started, 3)
         query_metrics = None
         if metrics_tracker:
@@ -523,8 +558,9 @@ class QueryRunner:
             total_inference_clusters=total_inference_clusters,
             retained_clusters=retained_clusters,
             time_taken=query_time_taken,
-            usage=query_usage.to_dict(),
+            usage=usage_dict,
             metrics=query_metrics,
+            opencode_exec=bool(self.args.opencode_exec),
             query_dir=out_dir,
         )
         result_path = save_query_result(
@@ -535,12 +571,17 @@ class QueryRunner:
             topk_passage_ids=self.topk_passage_ids,
             metrics=query_metrics,
         )
+        usage_summary = (
+            format_nested_usage_line(usage_dict)
+            if usage_dict.get("opencode")
+            else format_usage_line(query_usage)
+        )
         ui.set_final_result(
             report,
             query_id=query_id,
             n_iterations=len(result.get("findings") or []),
             result_path=result_path,
-            usage_summary=format_usage_line(query_usage),
+            usage_summary=usage_summary,
         )
         return result
 
@@ -748,107 +789,43 @@ class QueryRunner:
         ui = get_ui()
         ui.set_sub_question(sub_question)
         passages = list(cluster.get("passages", []))
-        needs_sql = False
-        sql = ""
-        exec_result: Dict[str, Any] = {"ok": True, "row_count": 0, "rows": [], "error": None}
-        sql_attempts: List[Dict[str, Any]] = []
 
-        if table_ids:
-            table_metas = load_cluster_table_metas(self.args.tables_lake_dir, table_ids)
-            conn, schema_string = build_cluster_sqlite(table_metas)
-            try:
-                if self.args.use_passages:
-                    needs_sql = decide_sql_needed(
-                        self.llm,
-                        sub_question,
-                        passages,
-                        schema_string,
-                        self.args.temperature,
-                    )
-                else:
-                    needs_sql = True
-                ui = get_ui()
-                if needs_sql:
-                    if ui.rich_cli:
-                        ui.set_status("SQL loop")
-                    samples = fetch_sample_rows(conn, table_ids[:10])
-                    loop_out = _run_subquestion_sql_loop_langgraph(
-                        llm=self.llm,
-                        conn=conn,
-                        sub_question=sub_question,
-                        schema_string=schema_string,
-                        samples_string=samples,
-                        temperature=self.args.temperature,
-                        max_attempts=self.args.max_sql_attempts,
-                    )
-                    sql = loop_out["sql"]
-                    exec_result = loop_out["execution"]
-                    sql_attempts = loop_out["attempts_log"]
-                else:
-                    log(
-                        "Answering from passages without SQL.",
-                        silent=self.args.silent,
-                    )
-            finally:
-                conn.close()
-        elif passages:
-            needs_sql = False
-            log("No tables in cluster; answering from passages only.", silent=self.args.silent)
-
-        cluster_expansion = None
-        sql_expansion = needs_sql and is_successful_iteration(exec_result)
-        passage_expansion = not needs_sql and bool(passages)
-        if (
-            self.args.expand_cluster
-            and self.args.use_passages
-            and (sql_expansion or passage_expansion)
-        ):
-            if ui.rich_cli:
-                ui.set_status("cluster passage expansion")
-            cluster_expansion = self._maybe_expand_cluster(
+        if self.args.opencode_exec:
+            exec_out = self._execute_subquestion_opencode(
+                user_query=user_query,
+                sub_question=sub_question,
                 cluster=cluster,
                 cluster_id=cluster_id,
-                sub_question=sub_question,
-                user_query=user_query,
+                table_ids=table_ids,
                 step=step,
-                expansion_mode="sql" if sql_expansion else "passages",
-                sql=sql if sql_expansion else None,
-                exec_result=exec_result if sql_expansion else None,
+                rank_summary=rank_summary,
             )
-            passages = list(cluster.get("passages", []))
-            if cluster_expansion.get("added_passage_ids"):
-                passage_ids = [p["passage_id"] for p in cluster.get("passages", [])]
-                rank_summary = cluster_similarity_rank_summary(
-                    table_ids,
-                    self.table_rank_by_id,
-                    passage_ids,
-                    self.passage_rank_by_id,
-                    include_passages=self.args.use_passages,
-                )
+        else:
+            exec_out = self._execute_subquestion_pipeline(
+                user_query=user_query,
+                sub_question=sub_question,
+                cluster=cluster,
+                cluster_id=cluster_id,
+                table_ids=table_ids,
+                step=step,
+                rank_summary=rank_summary,
+                passages=passages,
+            )
 
-        ui = get_ui()
-        if ui.rich_cli:
-            ui.set_status("generating answer")
-        else:
-            log("Generating answer…", silent=self.args.silent)
-        if self.args.use_passages or passages:
-            answer = answer_from_context(
-                self.llm,
-                sub_question,
-                passages,
-                sql=sql if needs_sql else None,
-                execution_result=exec_result if needs_sql else None,
-                temperature=self.args.temperature,
-            )
-        else:
-            answer = answer_from_sql_results(
-                self.llm,
-                sub_question,
-                sql,
-                exec_result,
-                self.args.temperature,
-            )
-        ui.show_sql_answer(answer)
+        needs_sql = bool(exec_out.get("needs_sql"))
+        sql = exec_out.get("sql") or ""
+        exec_result = exec_out.get("exec_result") or {
+            "ok": True,
+            "row_count": 0,
+            "rows": [],
+            "error": None,
+        }
+        sql_attempts = list(exec_out.get("sql_attempts") or [])
+        answer = exec_out.get("answer") or ""
+        opencode_meta = exec_out.get("opencode_meta")
+        opencode_usage = exec_out.get("opencode_usage")
+        cluster_expansion = exec_out.get("cluster_expansion")
+        rank_summary = exec_out.get("rank_summary", rank_summary)
 
         failed_sql_attempts = [
             attempt
@@ -887,9 +864,263 @@ class QueryRunner:
         }
         if cluster_expansion is not None:
             iteration["cluster_expansion"] = cluster_expansion
+        if opencode_meta is not None and self._current_query_out_dir:
+            workdir = os.path.join(
+                self._current_query_out_dir, f"opencode_step_{step:03d}"
+            )
+            slim = slim_opencode_meta(opencode_meta, workdir)
+            if slim:
+                iteration["opencode"] = slim
+        opencode_failure = exec_out.get("opencode_failure")
+        if opencode_failure:
+            iteration["opencode_failure"] = opencode_failure
         if excluded_this_iteration:
             iteration["excluded_clusters"] = excluded_this_iteration
+        if opencode_usage:
+            iteration["opencode_usage"] = opencode_usage
         return iteration
+
+    def _opencode_failure_result(
+        self,
+        *,
+        opencode_meta: Optional[Dict[str, Any]],
+        opencode_usage: Optional[Dict[str, Any]],
+        reason: str,
+        rank_summary: dict,
+        sql_attempts: Optional[List[Dict[str, Any]]] = None,
+    ) -> SubquestionExecResult:
+        empty_exec: Dict[str, Any] = {
+            "ok": True,
+            "row_count": 0,
+            "rows": [],
+            "error": None,
+        }
+        return {
+            "needs_sql": False,
+            "sql": "",
+            "exec_result": empty_exec,
+            "sql_attempts": list(sql_attempts or []),
+            "answer": "",
+            "opencode_meta": opencode_meta,
+            "opencode_usage": opencode_usage,
+            "opencode_failure": {"reason": reason},
+            "cluster_expansion": None,
+            "rank_summary": rank_summary,
+        }
+
+    def _execute_subquestion_opencode(
+        self,
+        *,
+        user_query: str,
+        sub_question: str,
+        cluster: dict,
+        cluster_id: str,
+        table_ids: List[str],
+        step: int,
+        rank_summary: dict,
+    ) -> SubquestionExecResult:
+        empty_exec: Dict[str, Any] = {
+            "ok": True,
+            "row_count": 0,
+            "rows": [],
+            "error": None,
+        }
+        if not self._current_query_out_dir:
+            return self._opencode_failure_result(
+                opencode_meta=None,
+                opencode_usage=None,
+                reason="missing_query_dir",
+                rank_summary=rank_summary,
+            )
+
+        ui = get_ui()
+        opencode_out = run_opencode_subquestion(
+            self.args,
+            user_query=user_query,
+            sub_question=sub_question,
+            cluster=cluster,
+            table_ids=table_ids,
+            query_dir=self._current_query_out_dir,
+            step=step,
+            passage_rank_by_id=self.passage_rank_by_id,
+        )
+        if not opencode_out:
+            return self._opencode_failure_result(
+                opencode_meta=None,
+                opencode_usage=None,
+                reason="no_commit",
+                rank_summary=rank_summary,
+            )
+
+        opencode_meta = opencode_out.get("opencode_meta")
+        opencode_usage = (opencode_meta or {}).get("usage")
+        if opencode_usage:
+            self._opencode_usages.append(opencode_usage)
+
+        if opencode_out.get("commit_failed") or not opencode_out.get("answer"):
+            return self._opencode_failure_result(
+                opencode_meta=opencode_meta,
+                opencode_usage=opencode_usage,
+                reason=str(opencode_out.get("failure_reason") or "no_commit"),
+                rank_summary=rank_summary,
+                sql_attempts=list(opencode_out.get("failed_sql_attempts") or []),
+            )
+
+        cluster_expansion = None
+        if self.args.expand_cluster and self.args.use_passages:
+            if ui.rich_cli:
+                ui.set_status("cluster passage expansion")
+            cluster_expansion = self._sync_opencode_cluster_expansion(
+                cluster=cluster,
+                cluster_id=cluster_id,
+                sub_question=sub_question,
+                user_query=user_query,
+                step=step,
+                lake_state=opencode_out.get("lake_state") or {},
+            )
+            if cluster_expansion and cluster_expansion.get("added_passage_ids"):
+                rank_summary = self._refresh_cluster_rank_summary(
+                    cluster, table_ids
+                )
+
+        answer = opencode_out["answer"]
+        ui.show_sql_answer(answer)
+        return {
+            "needs_sql": bool(opencode_out.get("needs_sql")),
+            "sql": opencode_out.get("sql") or "",
+            "exec_result": opencode_out.get("execution") or empty_exec,
+            "sql_attempts": list(opencode_out.get("failed_sql_attempts") or []),
+            "answer": answer,
+            "opencode_meta": opencode_meta,
+            "opencode_usage": opencode_usage,
+            "cluster_expansion": cluster_expansion,
+            "rank_summary": rank_summary,
+        }
+
+    def _execute_subquestion_pipeline(
+        self,
+        *,
+        user_query: str,
+        sub_question: str,
+        cluster: dict,
+        cluster_id: str,
+        table_ids: List[str],
+        step: int,
+        rank_summary: dict,
+        passages: List[dict],
+    ) -> SubquestionExecResult:
+        ui = get_ui()
+        needs_sql = False
+        sql = ""
+        exec_result: Dict[str, Any] = {
+            "ok": True,
+            "row_count": 0,
+            "rows": [],
+            "error": None,
+        }
+        sql_attempts: List[Dict[str, Any]] = []
+        cluster_expansion = None
+
+        if table_ids:
+            table_metas = load_cluster_table_metas(self.args.tables_lake_dir, table_ids)
+            conn, schema_string = build_cluster_sqlite(table_metas)
+            try:
+                if self.args.use_passages:
+                    needs_sql = decide_sql_needed(
+                        self.llm,
+                        sub_question,
+                        passages,
+                        schema_string,
+                        self.args.temperature,
+                    )
+                else:
+                    needs_sql = True
+                if needs_sql:
+                    if ui.rich_cli:
+                        ui.set_status("SQL loop")
+                    samples = fetch_sample_rows(conn, table_ids[:10])
+                    loop_out = _run_subquestion_sql_loop_langgraph(
+                        llm=self.llm,
+                        conn=conn,
+                        sub_question=sub_question,
+                        schema_string=schema_string,
+                        samples_string=samples,
+                        temperature=self.args.temperature,
+                        max_attempts=self.args.max_sql_attempts,
+                    )
+                    sql = loop_out["sql"]
+                    exec_result = loop_out["execution"]
+                    sql_attempts = loop_out["attempts_log"]
+                else:
+                    log(
+                        "Answering from passages without SQL.",
+                        silent=self.args.silent,
+                    )
+            finally:
+                conn.close()
+        elif passages:
+            needs_sql = False
+            log(
+                "No tables in cluster; answering from passages only.",
+                silent=self.args.silent,
+            )
+
+        sql_expansion = needs_sql and is_successful_iteration(exec_result)
+        passage_expansion = not needs_sql and bool(passages)
+        if (
+            self.args.expand_cluster
+            and self.args.use_passages
+            and (sql_expansion or passage_expansion)
+        ):
+            if ui.rich_cli:
+                ui.set_status("cluster passage expansion")
+            cluster_expansion = self._maybe_expand_cluster(
+                cluster=cluster,
+                cluster_id=cluster_id,
+                sub_question=sub_question,
+                user_query=user_query,
+                step=step,
+                expansion_mode="sql" if sql_expansion else "passages",
+                sql=sql if sql_expansion else None,
+                exec_result=exec_result if sql_expansion else None,
+            )
+            passages = list(cluster.get("passages", []))
+            if cluster_expansion and cluster_expansion.get("added_passage_ids"):
+                rank_summary = self._refresh_cluster_rank_summary(
+                    cluster, table_ids
+                )
+
+        if ui.rich_cli:
+            ui.set_status("generating answer")
+        else:
+            log("Generating answer…", silent=self.args.silent)
+        if self.args.use_passages or passages:
+            answer = answer_from_context(
+                self.llm,
+                sub_question,
+                passages,
+                sql=sql if needs_sql else None,
+                execution_result=exec_result if needs_sql else None,
+                temperature=self.args.temperature,
+            )
+        else:
+            answer = answer_from_sql_results(
+                self.llm,
+                sub_question,
+                sql,
+                exec_result,
+                self.args.temperature,
+            )
+        ui.show_sql_answer(answer)
+        return {
+            "needs_sql": needs_sql,
+            "sql": sql,
+            "exec_result": exec_result,
+            "sql_attempts": sql_attempts,
+            "answer": answer,
+            "cluster_expansion": cluster_expansion,
+            "rank_summary": rank_summary,
+        }
 
     def _passage_descriptions_for_metrics(self) -> Optional[Dict[str, dict]]:
         if not self.args.use_passages:
@@ -906,6 +1137,154 @@ class QueryRunner:
         if self._passage_descriptions_cache is None:
             self._passage_descriptions_for_metrics()
         return self._passage_descriptions_cache or {}
+
+    def _refresh_cluster_rank_summary(
+        self,
+        cluster: dict,
+        table_ids: List[str],
+    ) -> dict:
+        passage_ids = [p["passage_id"] for p in cluster.get("passages", [])]
+        return cluster_similarity_rank_summary(
+            table_ids,
+            self.table_rank_by_id,
+            passage_ids,
+            self.passage_rank_by_id,
+            include_passages=self.args.use_passages,
+        )
+
+    def _queue_expansion_subquestions(
+        self,
+        *,
+        user_query: str,
+        cluster_id: str,
+        cluster: dict,
+        new_passages: List[dict],
+        meta: Dict[str, Any],
+    ) -> None:
+        """Generate and queue follow-up sub-questions from newly added passages."""
+        expansion_cluster = {
+            "cluster_id": cluster_id,
+            "description": cluster.get("description", ""),
+            "tables": cluster.get("tables", []),
+            "passages": new_passages,
+        }
+        previous = list(
+            self.cluster_answered_subquestions.get(cluster_id, [])
+        ) + list(self.pending_subquestions.get(cluster_id, []))
+        gen = generate_subquestions(
+            self.llm,
+            user_query,
+            expansion_cluster,
+            EXPANSION_SUBQUESTIONS_K,
+            self.args.temperature,
+            previous_subquestions=previous,
+            allow_empty=True,
+            silent=self.args.silent,
+        )
+        raw_subquestions = gen.subquestions
+        if not raw_subquestions:
+            return
+        filtered = filter_semantically_duplicate_subquestions(
+            self.llm,
+            self.answered_subquestions,
+            raw_subquestions,
+            self.args.temperature,
+        )
+        if not filtered:
+            return
+        self.pending_subquestions.setdefault(cluster_id, []).extend(filtered)
+        meta["generated_subquestions"] = filtered
+        log(
+            f"Cluster passage expansion: queued {len(filtered)} "
+            f"new sub-question(s) for cluster {cluster_id}.",
+            silent=self.args.silent,
+        )
+
+    def _cluster_passage_ids(self, cluster: dict) -> set[str]:
+        return {
+            p.get("passage_id")
+            for p in cluster.get("passages", [])
+            if p.get("passage_id")
+        }
+
+    def _apply_passage_expansion(
+        self,
+        *,
+        cluster: dict,
+        passage_ids: List[str],
+        passage_descriptions: Dict[str, dict],
+    ) -> tuple[List[dict], Dict[str, Any]]:
+        """Add new passages to the cluster; return added records and rank metadata."""
+        existing_ids = self._cluster_passage_ids(cluster)
+        new_ids = [pid for pid in passage_ids if pid not in existing_ids]
+        partial: Dict[str, Any] = {"added_passage_ids": [], "added_passage_ranks": {}}
+        if not new_ids:
+            return [], partial
+
+        new_passages = passages_from_ids(passage_descriptions, new_ids)
+        if not new_passages:
+            return [], partial
+
+        cluster.setdefault("passages", []).extend(new_passages)
+        partial["added_passage_ids"] = [
+            (p["passage_id"], p.get("title", "")) for p in new_passages
+        ]
+        partial["added_passage_ranks"] = {
+            p["passage_id"]: self.passage_rank_by_id.get(p["passage_id"])
+            for p in new_passages
+        }
+        return new_passages, partial
+
+    def _sync_opencode_cluster_expansion(
+        self,
+        *,
+        cluster: dict,
+        cluster_id: str,
+        sub_question: str,
+        user_query: str,
+        step: int,
+        lake_state: Dict[str, Any],
+    ) -> Optional[Dict[str, Any]]:
+        """Merge passages retrieved by OpenCode grep/passage loads into the cluster."""
+        existing_ids = self._cluster_passage_ids(cluster)
+        retrieved_ids = list(lake_state.get("retrieved_passage_ids") or [])
+        new_ids = [pid for pid in retrieved_ids if pid not in existing_ids]
+        if not new_ids:
+            return None
+
+        meta: Dict[str, Any] = {
+            "trigger": opencode_expansion_trigger(lake_state),
+            "grep_queries": lake_state.get("grep_queries") or [],
+            "added_passage_ids": [],
+            "added_passage_ranks": {},
+            "generated_subquestions": [],
+        }
+
+        passage_descriptions = self._load_passage_descriptions()
+        new_passages, partial = self._apply_passage_expansion(
+            cluster=cluster,
+            passage_ids=new_ids,
+            passage_descriptions=passage_descriptions,
+        )
+        if not new_passages:
+            self._save_cluster_expanded_passages(cluster_id, step, sub_question, meta)
+            return meta
+
+        meta.update(partial)
+        log(
+            f"OpenCode cluster expansion: added {len(new_passages)} passage(s) "
+            f"to cluster {cluster_id}.",
+            silent=self.args.silent,
+        )
+        self._queue_expansion_subquestions(
+            user_query=user_query,
+            cluster_id=cluster_id,
+            cluster=cluster,
+            new_passages=new_passages,
+            meta=meta,
+        )
+        self._save_cluster_expanded_passages(cluster_id, step, sub_question, meta)
+        return meta
 
     def _maybe_expand_cluster(
         self,
@@ -945,11 +1324,7 @@ class QueryRunner:
             self._save_cluster_expanded_passages(cluster_id, step, sub_question, meta)
             return meta
 
-        existing_ids = {
-            p.get("passage_id")
-            for p in cluster.get("passages", [])
-            if p.get("passage_id")
-        }
+        existing_ids = self._cluster_passage_ids(cluster)
         passage_descriptions = self._load_passage_descriptions()
         matched_ids = grep_passage_ids(
             self.args.passage_descriptions_path,
@@ -957,7 +1332,11 @@ class QueryRunner:
             exclude_ids=existing_ids,
             rank_by=self.passage_rank_by_id,
         )
-        new_passages = passages_from_ids(passage_descriptions, matched_ids)
+        new_passages, partial = self._apply_passage_expansion(
+            cluster=cluster,
+            passage_ids=matched_ids,
+            passage_descriptions=passage_descriptions,
+        )
         if not new_passages:
             log(
                 "Cluster passage expansion: grep returned no new passages.",
@@ -966,14 +1345,7 @@ class QueryRunner:
             self._save_cluster_expanded_passages(cluster_id, step, sub_question, meta)
             return meta
 
-        cluster.setdefault("passages", []).extend(new_passages)
-        meta["added_passage_ids"] = [
-            (p["passage_id"], p.get("title", "")) for p in new_passages
-        ]
-        meta["added_passage_ranks"] = {
-            p["passage_id"]: self.passage_rank_by_id.get(p["passage_id"])
-            for p in new_passages
-        }
+        meta.update(partial)
         log(
             f"Cluster passage expansion: added {len(new_passages)} passage(s) "
             f"to cluster {cluster_id}.",
@@ -981,43 +1353,13 @@ class QueryRunner:
         )
 
         if decision.get("generate_new_subquestions"):
-            expansion_cluster = {
-                "cluster_id": cluster_id,
-                "description": cluster.get("description", ""),
-                "tables": cluster.get("tables", []),
-                "passages": new_passages,
-            }
-            previous = list(
-                self.cluster_answered_subquestions.get(cluster_id, [])
-            ) + list(self.pending_subquestions.get(cluster_id, []))
-            gen = generate_subquestions(
-                self.llm,
-                user_query,
-                expansion_cluster,
-                EXPANSION_SUBQUESTIONS_K,
-                self.args.temperature,
-                previous_subquestions=previous,
-                allow_empty=True,
-                silent=self.args.silent,
+            self._queue_expansion_subquestions(
+                user_query=user_query,
+                cluster_id=cluster_id,
+                cluster=cluster,
+                new_passages=new_passages,
+                meta=meta,
             )
-            raw_subquestions = gen.subquestions
-            if raw_subquestions:
-                filtered = filter_semantically_duplicate_subquestions(
-                    self.llm,
-                    self.answered_subquestions,
-                    raw_subquestions,
-                    self.args.temperature,
-                )
-                if filtered:
-                    self.pending_subquestions.setdefault(cluster_id, []).extend(
-                        filtered
-                    )
-                    meta["generated_subquestions"] = filtered
-                    log(
-                        f"Cluster passage expansion: queued {len(filtered)} "
-                        f"new sub-question(s) for cluster {cluster_id}.",
-                        silent=self.args.silent,
-                    )
 
         self._save_cluster_expanded_passages(cluster_id, step, sub_question, meta)
         return meta
@@ -1045,12 +1387,12 @@ class QueryRunner:
             cluster_id,
             {"steps": [], "all_added_passage_ids": []},
         )
-        llm_decision = expansion_meta.get("llm_decision") or {}
         step_record = {
             "step": step,
             "sub_question": sub_question,
             "trigger": expansion_meta.get("trigger"),
-            "grep_keywords": llm_decision.get("grep_keywords") or [],
+            "grep_keywords": expansion_grep_keywords(expansion_meta),
+            "grep_queries": expansion_meta.get("grep_queries") or [],
             "added_passage_ids": expansion_meta.get("added_passage_ids") or [],
             "added_passage_ranks": expansion_meta.get("added_passage_ranks") or {},
             "generated_subquestions": expansion_meta.get("generated_subquestions")

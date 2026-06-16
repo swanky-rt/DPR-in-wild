@@ -442,28 +442,44 @@ def _materialize_passage_descriptions(
     return dest
 
 
+def setup_lake_workspace(
+    args: Namespace,
+    workdir: str,
+    sqlite_db_path: str,
+    *,
+    budget: Optional[int] = None,
+    cluster_passage_ids: Optional[List[str]] = None,
+    allow_passage_grep: bool = False,
+    passage_rank_by_id: Optional[Dict[str, int]] = None,
+) -> None:
+    passage_descriptions_path = None
+    if args.use_passages:
+        passage_descriptions_path = _materialize_passage_descriptions(
+            workdir,
+            resolve_passage_descriptions_source(args),
+            args.passage_type,
+        )
+    write_config(
+        workdir,
+        {
+            "sqlite_path": sqlite_db_path,
+            "passage_descriptions_path": passage_descriptions_path,
+            "budget": budget if budget is not None else args.budget,
+            "max_sql_attempts": args.max_sql_attempts,
+            "allow_passage_grep": allow_passage_grep,
+            "cluster_passage_ids": cluster_passage_ids or [],
+            "passage_rank_by_id": passage_rank_by_id or {},
+        },
+    )
+    save_state(workdir, init_state())
+
+
 def _setup_query_workspace(
     args: Namespace,
     query_dir: str,
     sqlite_db_path: str,
 ) -> None:
-    passage_descriptions_path = None
-    if args.use_passages:
-        passage_descriptions_path = _materialize_passage_descriptions(
-            query_dir,
-            resolve_passage_descriptions_source(args),
-            args.passage_type,
-        )
-    write_config(
-        query_dir,
-        {
-            "sqlite_path": sqlite_db_path,
-            "passage_descriptions_path": passage_descriptions_path,
-            "budget": args.budget,
-            "max_sql_attempts": args.max_sql_attempts,
-        },
-    )
-    save_state(query_dir, init_state())
+    setup_lake_workspace(args, query_dir, sqlite_db_path)
 
 
 def findings_to_iterations(findings: List[Dict[str, Any]]) -> List[Dict[str, Any]]:

@@ -8,6 +8,7 @@ import os
 import sqlite3
 from typing import Any, Dict, List, Optional
 
+from src.passage_expansion import MAX_ADDED_PASSAGES, grep_passage_ids
 from src.sql_db import execute_sql
 from src.utils import load_json, save_json
 
@@ -36,6 +37,8 @@ def init_state() -> Dict[str, Any]:
         "attempts_this_step": 0,
         "findings": [],
         "sql_attempts": {},
+        "grep_queries": [],
+        "retrieved_passage_ids": [],
     }
 
 
@@ -63,6 +66,33 @@ def _emit(payload: Dict[str, Any], *, ok: bool = True) -> int:
     payload = {"ok": ok, **payload}
     print(json.dumps(payload, ensure_ascii=False))
     return 0 if ok else 1
+
+
+def _cluster_passage_ids(config: Dict[str, Any]) -> set[str]:
+    return {str(pid) for pid in (config.get("cluster_passage_ids") or [])}
+
+
+def _track_retrieved_passage(
+    state: Dict[str, Any],
+    config: Dict[str, Any],
+    passage_id: str,
+) -> None:
+    pid = passage_id.strip().upper()
+    if not pid.startswith("P"):
+        pid = f"P{pid}"
+    if pid in _cluster_passage_ids(config):
+        return
+    retrieved = list(state.get("retrieved_passage_ids") or [])
+    if pid not in retrieved:
+        retrieved.append(pid)
+    state["retrieved_passage_ids"] = retrieved
+
+
+def _passage_rank_by_id(config: Dict[str, Any]) -> Optional[Dict[str, int]]:
+    rank_by = config.get("passage_rank_by_id")
+    if not rank_by:
+        return None
+    return {str(k): int(v) for k, v in rank_by.items()}
 
 
 def _budget_exhausted(state: Dict[str, Any], budget: int) -> bool:
@@ -234,6 +264,7 @@ def cmd_commit(
 
 def cmd_passage(workdir: str, passage_id: str) -> int:
     config = load_config(workdir)
+    state = load_state(workdir)
     path = config.get("passage_descriptions_path")
     if not path:
         return _emit({"error": "Passages are disabled for this run."}, ok=False)
@@ -247,7 +278,59 @@ def cmd_passage(workdir: str, passage_id: str) -> int:
     if not record:
         return _emit({"error": f"Passage not found: {pid}"}, ok=False)
 
+    _track_retrieved_passage(state, config, pid)
+    save_state(workdir, state)
+
     return _emit({"passage_id": pid, "passage": record})
+
+
+def cmd_grep_passages(workdir: str, keywords: List[str]) -> int:
+    config = load_config(workdir)
+    state = load_state(workdir)
+
+    if not config.get("allow_passage_grep"):
+        return _emit(
+            {"error": "Passage grep is disabled for this run."},
+            ok=False,
+        )
+
+    path = config.get("passage_descriptions_path")
+    if not path:
+        return _emit({"error": "Passages are disabled for this run."}, ok=False)
+
+    cleaned = [str(k).strip() for k in keywords if str(k).strip()]
+    if not cleaned:
+        return _emit({"error": "At least one keyword is required."}, ok=False)
+
+    exclude_ids = _cluster_passage_ids(config)
+    exclude_ids.update(state.get("retrieved_passage_ids") or [])
+
+    matched_ids = grep_passage_ids(
+        path,
+        cleaned,
+        exclude_ids=exclude_ids,
+        max_results=MAX_ADDED_PASSAGES,
+        rank_by=_passage_rank_by_id(config),
+    )
+
+    grep_queries = list(state.get("grep_queries") or [])
+    grep_queries.append({"keywords": cleaned, "matched_ids": matched_ids})
+    state["grep_queries"] = grep_queries
+
+    for pid in matched_ids:
+        _track_retrieved_passage(state, config, pid)
+    save_state(workdir, state)
+
+    return _emit(
+        {
+            "keywords": cleaned,
+            "matched_ids": matched_ids,
+            "hint": (
+                "Load full passage text with the passage command before citing. "
+                "When SQL was used, prefer keywords derived from SQL result values."
+            ),
+        }
+    )
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -273,6 +356,17 @@ def build_parser() -> argparse.ArgumentParser:
     passage_p = sub.add_parser("passage", help="Load a passage by id (e.g. P42)")
     passage_p.add_argument("passage_id")
 
+    grep_p = sub.add_parser(
+        "grep-passages",
+        help="Search passage descriptions for keywords (OR semantics)",
+    )
+    grep_p.add_argument(
+        "--keywords",
+        nargs="+",
+        required=True,
+        help="One or more search keywords/phrases",
+    )
+
     return parser
 
 
@@ -295,6 +389,8 @@ def main(argv: Optional[List[str]] = None) -> int:
         )
     if args.command == "passage":
         return cmd_passage(workdir, args.passage_id)
+    if args.command == "grep-passages":
+        return cmd_grep_passages(workdir, args.keywords)
 
     parser.error(f"Unknown command: {args.command}")
     return 2
