@@ -33,6 +33,14 @@ def main() -> int:
                 f"--cluster_selection_method {args.cluster_selection_method} "
                 "requires --compute_metrics"
             )
+    if args.use_llm_priors and args.cluster_selection_method not in (
+        "ucb",
+        "epsilon-greedy",
+    ):
+        parser.error(
+            "--use_llm_priors requires --cluster_selection_method ucb "
+            "or epsilon-greedy"
+        )
     resolve_default_paths(args)
     absolutize_path_attrs(args)
     set_seed(args.seed)

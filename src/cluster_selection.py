@@ -7,6 +7,8 @@ import random
 from dataclasses import dataclass, field
 from typing import Dict, List, Optional
 
+from scipy.stats import beta as beta_dist
+
 from src.llm import LLMClient, chat, parse_json_dict_from_llm
 from src.metrics.rubric_utils import extract_rubric_scores
 from src.subquestions import format_cluster_context
@@ -28,14 +30,37 @@ _REWARD_LABELS = {
 }
 
 
+def bandit_quality_label(reward_kind: str) -> str:
+    return _REWARD_LABELS[reward_kind]
+
+
 @dataclass
 class ClusterSelectionState:
     visits: Dict[str, int] = field(default_factory=dict)
     total_reward: Dict[str, float] = field(default_factory=dict)
+    alpha: Dict[str, float] = field(default_factory=dict)
+    beta: Dict[str, float] = field(default_factory=dict)
 
     def reset(self) -> None:
         self.visits.clear()
         self.total_reward.clear()
+        self.alpha.clear()
+        self.beta.clear()
+
+    def set_prior(self, cluster_id: str, alpha: float, beta: float) -> None:
+        self.alpha[cluster_id] = alpha
+        self.beta[cluster_id] = beta
+
+    def posterior_mean(self, cluster_id: str) -> float:
+        a = self.alpha.get(cluster_id, 0.5)
+        b = self.beta.get(cluster_id, 0.5)
+        return a / (a + b)
+
+    def update_posterior(self, cluster_id: str, reward: float) -> None:
+        if cluster_id not in self.alpha:
+            return
+        self.alpha[cluster_id] += reward
+        self.beta[cluster_id] += 1.0 - reward
 
     def avg_reward(self, cluster_id: str) -> float:
         n = self.visits.get(cluster_id, 0)
@@ -69,6 +94,23 @@ def _cluster_id(cluster: dict) -> str:
     return cluster.get("cluster_id") or "unknown"
 
 
+def _argmax_tiebreak(
+    candidates: List[dict],
+    score_fn,
+    rng: random.Random,
+) -> dict:
+    best_score = -math.inf
+    best: List[dict] = []
+    for cluster in candidates:
+        score = score_fn(cluster)
+        if score > best_score:
+            best_score = score
+            best = [cluster]
+        elif score == best_score:
+            best.append(cluster)
+    return rng.choice(best)
+
+
 def _fallback_cluster(
     candidates: List[dict],
     rng: random.Random,
@@ -90,23 +132,32 @@ def _select_ucb(
     ucb_c: float,
 ) -> dict:
     total = max(state.total_visits(), 1)
-    best_score = -math.inf
-    best: List[dict] = []
-    for cluster in candidates:
+
+    def score_fn(cluster: dict) -> float:
         cid = _cluster_id(cluster)
         visits = state.visits.get(cid, 0)
         if visits == 0:
-            score = math.inf
-        else:
-            score = state.avg_reward(cid) + ucb_c * math.sqrt(
-                math.log(total) / visits
-            )
-        if score > best_score:
-            best_score = score
-            best = [cluster]
-        elif score == best_score:
-            best.append(cluster)
-    return rng.choice(best)
+            return math.inf
+        return state.avg_reward(cid) + ucb_c * math.sqrt(
+            math.log(total) / visits
+        )
+
+    return _argmax_tiebreak(candidates, score_fn, rng)
+
+
+def _select_bayes_ucb(
+    candidates: List[dict],
+    state: ClusterSelectionState,
+    rng: random.Random,
+) -> dict:
+    t = max(state.total_visits() + 1, 2)
+    q = 1.0 - 1.0 / t
+
+    def score_fn(cluster: dict) -> float:
+        cid = _cluster_id(cluster)
+        return float(beta_dist.ppf(q, state.alpha[cid], state.beta[cid]))
+
+    return _argmax_tiebreak(candidates, score_fn, rng)
 
 
 def _select_epsilon_greedy(
@@ -117,16 +168,35 @@ def _select_epsilon_greedy(
 ) -> dict:
     if rng.random() < epsilon:
         return rng.choice(candidates)
-    best_avg = -math.inf
-    best: List[dict] = []
-    for cluster in candidates:
-        avg = state.avg_reward(_cluster_id(cluster))
-        if avg > best_avg:
-            best_avg = avg
-            best = [cluster]
-        elif avg == best_avg:
-            best.append(cluster)
-    return rng.choice(best)
+    return _argmax_tiebreak(
+        candidates, lambda c: state.avg_reward(_cluster_id(c)), rng
+    )
+
+
+def _select_epsilon_greedy_with_priors(
+    candidates: List[dict],
+    state: ClusterSelectionState,
+    rng: random.Random,
+    epsilon: float,
+    tau: float,
+) -> dict:
+    if rng.random() < epsilon:
+        weights = [
+            math.exp(tau * state.posterior_mean(_cluster_id(c))) for c in candidates
+        ]
+        total = sum(weights)
+        if total <= 0:
+            return rng.choice(candidates)
+        pick = rng.random() * total
+        cumulative = 0.0
+        for cluster, weight in zip(candidates, weights):
+            cumulative += weight
+            if pick <= cumulative:
+                return cluster
+        return candidates[-1]
+    return _argmax_tiebreak(
+        candidates, lambda c: state.posterior_mean(_cluster_id(c)), rng
+    )
 
 
 def _select_with_llm(
@@ -161,7 +231,7 @@ RESEARCH QUESTION:
 CANDIDATE CLUSTERS:
 {chr(10).join(lines)}
 
-Use your best judgment to select the next cluster to explore that will help discover a finding that improves on {reward_label}.
+Use your best judgment to select the next cluster to explore that may help discover a finding that improves on {reward_label}.
 
 Return ONLY valid JSON:
 {{"selected_index": <1-based index>}}"""
@@ -198,6 +268,8 @@ def select_cluster(
     epsilon: float = 0.1,
     ucb_c: float = 1.0,
     bandit_reward: str = "finding",
+    use_llm_priors: bool = False,
+    llm_prior_tau: float = 1.0,
     silent: bool = False,
 ) -> dict:
     """Pick one cluster from candidates."""
@@ -211,9 +283,15 @@ def select_cluster(
         raise ValueError(f"state is required for cluster_selection_method={method}")
 
     if method == "ucb":
+        if use_llm_priors:
+            return _select_bayes_ucb(candidate_clusters, state, rng)
         return _select_ucb(candidate_clusters, state, rng, ucb_c)
 
     if method == "epsilon-greedy":
+        if use_llm_priors:
+            return _select_epsilon_greedy_with_priors(
+                candidate_clusters, state, rng, epsilon, llm_prior_tau
+            )
         return _select_epsilon_greedy(candidate_clusters, state, rng, epsilon)
 
     if method == "llm":

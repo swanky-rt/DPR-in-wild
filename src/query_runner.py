@@ -6,6 +6,7 @@ import time
 from typing import Any, Dict, List, Optional, TypedDict
 from langgraph.graph import END, StateGraph
 
+from src.cluster_prior import elicit_cluster_prior
 from src.cluster_selection import (
     ClusterSelectionState,
     bandit_reward_from_iteration,
@@ -459,6 +460,8 @@ class QueryRunner:
                 silent=self.args.silent,
             )
             self.iterations = []
+        elif self.args.use_llm_priors:
+            self._elicit_cluster_priors(user_query, out_dir)
 
         budget_range = range(1, self.args.budget + 1)
         if rich:
@@ -490,9 +493,14 @@ class QueryRunner:
                         reward = bandit_reward_from_iteration(
                             iteration, self.args.bandit_reward
                         )
-                        self.cluster_selection_state.record_outcome(
-                            cluster_id, reward
-                        )
+                        if self.args.use_llm_priors:
+                            self.cluster_selection_state.update_posterior(
+                                cluster_id, reward
+                            )
+                        else:
+                            self.cluster_selection_state.record_outcome(
+                                cluster_id, reward
+                            )
                 usage_now = tracker.snapshot()
                 pipeline_usage = usage_now.subtract(usage_at_step_start).to_dict()
                 opencode_usage = iteration.pop("opencode_usage", None)
@@ -596,6 +604,39 @@ class QueryRunner:
         )
         return result
 
+    def _elicit_cluster_priors(self, user_query: str, out_dir: str) -> None:
+        n_clusters = len(self.candidate_clusters)
+        log(
+            f"Eliciting LLM priors for {n_clusters} clusters "
+            f"({self.args.llm_prior_n_samples} samples each).",
+            silent=self.args.silent,
+        )
+        priors: Dict[str, Dict[str, float]] = {}
+        for cluster in self.candidate_clusters:
+            cluster_id = cluster.get("cluster_id") or "unknown"
+            alpha, beta, counts = elicit_cluster_prior(
+                self.llm,
+                user_query=user_query,
+                cluster=cluster,
+                bandit_reward=self.args.bandit_reward,
+                n_samples=self.args.llm_prior_n_samples,
+                temperature=self.args.temperature,
+                silent=self.args.silent,
+            )
+            self.cluster_selection_state.set_prior(cluster_id, alpha, beta)
+            mean = self.cluster_selection_state.posterior_mean(cluster_id)
+            priors[cluster_id] = {
+                "alpha": alpha,
+                "beta": beta,
+                "mean": mean,
+                "counts": counts,
+            }
+            log(
+                f"  {cluster_id}: Beta({alpha:.2f}, {beta:.2f}), mean={mean:.3f}",
+                silent=self.args.silent,
+            )
+        save_json(os.path.join(out_dir, "cluster_priors.json"), priors)
+
     def _exclude_cluster(self, cluster: dict, step: int, reason: str) -> None:
         """Remove a cluster from future selection and record the failure."""
         cluster_id = cluster.get("cluster_id") or "unknown"
@@ -646,6 +687,8 @@ class QueryRunner:
                 epsilon=self.args.cluster_selection_epsilon,
                 ucb_c=self.args.cluster_selection_ucb_c,
                 bandit_reward=self.args.bandit_reward,
+                use_llm_priors=self.args.use_llm_priors,
+                llm_prior_tau=self.args.llm_prior_tau,
                 silent=self.args.silent,
             )
             cluster_id = cluster.get("cluster_id") or "unknown"

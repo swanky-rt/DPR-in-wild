@@ -69,6 +69,39 @@ class TestRunValidation(unittest.TestCase):
                 main()
         self.assertEqual(ctx.exception.code, 2)
 
+    def test_use_llm_priors_requires_ucb_or_epsilon(self) -> None:
+        from src.run import main
+
+        argv = [
+            "run",
+            "--use_llm_priors",
+            "--cluster_selection_method",
+            "llm",
+            "--compute_metrics",
+            "--output_dir",
+            "results",
+        ]
+        with patch.object(sys, "argv", argv), patch.object(sys, "stderr", io.StringIO()):
+            with self.assertRaises(SystemExit) as ctx:
+                main()
+        self.assertEqual(ctx.exception.code, 2)
+
+    def test_use_llm_priors_with_random_rejected(self) -> None:
+        from src.run import main
+
+        argv = [
+            "run",
+            "--use_llm_priors",
+            "--cluster_selection_method",
+            "random",
+            "--output_dir",
+            "results",
+        ]
+        with patch.object(sys, "argv", argv), patch.object(sys, "stderr", io.StringIO()):
+            with self.assertRaises(SystemExit) as ctx:
+                main()
+        self.assertEqual(ctx.exception.code, 2)
+
 
 if __name__ == "__main__":
     unittest.main()

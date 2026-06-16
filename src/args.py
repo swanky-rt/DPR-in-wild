@@ -205,8 +205,35 @@ class ArgParser(argparse.ArgumentParser):
             default="finding",
             choices=list(BANDIT_REWARD_CHOICES),
             help=(
-                "Bandit reward signal for cluster selection (finding score or "
-                "grounded rubric component)."
+                "Bandit reward for cluster selection: finding (full rubric product) "
+                "or relevance/distinctness/usefulness as grounded × component."
+            ),
+        )
+
+        self.add_argument(
+            "--use_llm_priors",
+            action=argparse.BooleanOptionalAction,
+            default=False,
+            help=(
+                "Elicit LLM Beta priors per cluster for ucb or epsilon-greedy "
+                "(Bayes-UCB / prior-weighted explore)."
+            ),
+        )
+
+        self.add_argument(
+            "--llm_prior_n_samples",
+            type=int,
+            default=5,
+            help="LLM belief samples per cluster when --use_llm_priors is set.",
+        )
+
+        self.add_argument(
+            "--llm_prior_tau",
+            type=float,
+            default=1.0,
+            help=(
+                "Softmax temperature for epsilon-greedy explore when "
+                "--use_llm_priors is set."
             ),
         )
 

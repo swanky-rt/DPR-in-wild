@@ -134,6 +134,57 @@ class TestSelectCluster(unittest.TestCase):
         )
         self.assertIn(chosen["cluster_id"], {"c1", "c2"})
 
+    def test_bayes_ucb_prefers_higher_posterior(self) -> None:
+        state = ClusterSelectionState()
+        state.set_prior("c1", 1.0, 9.0)
+        state.set_prior("c2", 9.0, 1.0)
+        state.record_visit("c1")
+        state.record_visit("c2")
+        chosen = select_cluster(
+            SAMPLE_CLUSTERS,
+            "ucb",
+            random.Random(0),
+            state,
+            use_llm_priors=True,
+        )
+        self.assertEqual(chosen["cluster_id"], "c2")
+
+    def test_epsilon_greedy_with_priors_is_greedy(self) -> None:
+        state = ClusterSelectionState()
+        state.set_prior("c1", 1.0, 9.0)
+        state.set_prior("c2", 9.0, 1.0)
+        chosen = select_cluster(
+            SAMPLE_CLUSTERS,
+            "epsilon-greedy",
+            random.Random(0),
+            state,
+            epsilon=0.0,
+            use_llm_priors=True,
+        )
+        self.assertEqual(chosen["cluster_id"], "c2")
+
+    def test_epsilon_greedy_with_priors_explore_softmax(self) -> None:
+        state = ClusterSelectionState()
+        state.set_prior("c1", 1.0, 9.0)
+        state.set_prior("c2", 9.0, 1.0)
+        chosen = select_cluster(
+            SAMPLE_CLUSTERS,
+            "epsilon-greedy",
+            random.Random(42),
+            state,
+            epsilon=1.0,
+            use_llm_priors=True,
+            llm_prior_tau=10.0,
+        )
+        self.assertEqual(chosen["cluster_id"], "c2")
+
+    def test_posterior_update(self) -> None:
+        state = ClusterSelectionState()
+        state.set_prior("c1", 1.0, 1.0)
+        state.update_posterior("c1", 0.8)
+        self.assertAlmostEqual(state.alpha["c1"], 1.8)
+        self.assertAlmostEqual(state.beta["c1"], 1.2)
+
     def test_llm_requires_client(self) -> None:
         state = ClusterSelectionState()
         with self.assertRaises(ValueError):
