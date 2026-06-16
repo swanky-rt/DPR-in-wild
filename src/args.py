@@ -248,6 +248,16 @@ class ArgParser(argparse.ArgumentParser):
         )
 
         self.add_argument(
+            "--posterior_evidence_weight",
+            type=float,
+            default=5.0,
+            help=(
+                "Weight applied to each observed bandit reward when updating "
+                "Beta posteriors (--use_llm_priors)."
+            ),
+        )
+
+        self.add_argument(
             "--subquestion_selection_method",
             type=str,
             default="random",

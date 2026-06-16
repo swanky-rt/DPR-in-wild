@@ -2,6 +2,7 @@ import unittest
 from unittest.mock import patch
 
 from src.cluster_prior import (
+    CANNOT_COMMENT_KEY,
     categorical_counts_to_beta_params,
     elicit_cluster_prior,
     parse_belief_label,
@@ -14,7 +15,10 @@ class TestCategoricalPrior(unittest.TestCase):
             parse_belief_label('{"belief": "definitely yes"}'),
             "definitely yes",
         )
-        self.assertIsNone(parse_belief_label('{"belief": "cannot comment"}'))
+        self.assertEqual(
+            parse_belief_label('{"belief": "cannot comment"}'),
+            "cannot comment",
+        )
         self.assertIsNone(parse_belief_label('{"belief": "invalid"}'))
 
     def test_categorical_counts_to_beta_params(self) -> None:
@@ -25,6 +29,7 @@ class TestCategoricalPrior(unittest.TestCase):
                 "uncertain": 0,
                 "maybe_not": 0,
                 "definitely_not": 0,
+                CANNOT_COMMENT_KEY: 5,
             }
         )
         self.assertAlmostEqual(alpha, 0.5 + 2.0)
@@ -38,6 +43,7 @@ class TestCategoricalPrior(unittest.TestCase):
                 "uncertain": 1,
                 "maybe_not": 0,
                 "definitely_not": 0,
+                CANNOT_COMMENT_KEY: 0,
             }
         )
         self.assertAlmostEqual(alpha, 0.5 + 2.25)
@@ -49,7 +55,7 @@ class TestCategoricalPrior(unittest.TestCase):
             '{"belief": "maybe yes"}',
             '{"belief": "maybe yes"}',
         ]
-        alpha, beta, counts = elicit_cluster_prior(
+        alpha, beta, counts, prompt, system_prompt = elicit_cluster_prior(
             object(),
             user_query="Q?",
             cluster={"cluster_id": "c1", "description": "x", "tables": [], "passages": []},
@@ -61,13 +67,37 @@ class TestCategoricalPrior(unittest.TestCase):
         self.assertAlmostEqual(alpha, 0.5 + 2 * 0.75)
         self.assertAlmostEqual(beta, 0.5 + 0.5)
         self.assertEqual(counts["maybe_yes"], 2)
+        self.assertIn("RESEARCH QUESTION:", prompt)
+        self.assertIn("c1", prompt)
+        self.assertIn("research scientist", system_prompt)
         self.assertEqual(mock_chat_many.call_args.kwargs["n"], 2)
         self.assertEqual(mock_chat_many.call_args.kwargs["feature"], "cluster_prior")
 
     @patch("src.cluster_prior.chat_many")
+    def test_elicit_cluster_prior_tracks_cannot_comment(self, mock_chat_many) -> None:
+        mock_chat_many.return_value = [
+            '{"belief": "maybe yes"}',
+            '{"belief": "cannot comment"}',
+            '{"belief": "cannot comment"}',
+        ]
+        alpha, beta, counts, _, _ = elicit_cluster_prior(
+            object(),
+            user_query="Q?",
+            cluster={"cluster_id": "c1", "description": "x", "tables": [], "passages": []},
+            bandit_reward="finding",
+            n_samples=3,
+            temperature=1.0,
+            silent=True,
+        )
+        self.assertAlmostEqual(alpha, 0.5 + 0.75)
+        self.assertAlmostEqual(beta, 0.5 + 0.25)
+        self.assertEqual(counts["maybe_yes"], 1)
+        self.assertEqual(counts[CANNOT_COMMENT_KEY], 2)
+
+    @patch("src.cluster_prior.chat_many")
     def test_elicit_cluster_prior_all_invalid_uses_jeffreys(self, mock_chat_many) -> None:
         mock_chat_many.return_value = ['{"belief": "cannot comment"}'] * 3
-        alpha, beta, counts = elicit_cluster_prior(
+        alpha, beta, counts, _, _ = elicit_cluster_prior(
             object(),
             user_query="Q?",
             cluster={"cluster_id": "c1", "description": "x", "tables": [], "passages": []},
@@ -78,7 +108,7 @@ class TestCategoricalPrior(unittest.TestCase):
         )
         self.assertAlmostEqual(alpha, 0.5)
         self.assertAlmostEqual(beta, 0.5)
-        self.assertEqual(sum(counts.values()), 0)
+        self.assertEqual(counts[CANNOT_COMMENT_KEY], 3)
 
 
 if __name__ == "__main__":

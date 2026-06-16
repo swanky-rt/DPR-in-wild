@@ -43,6 +43,8 @@ def main() -> int:
         )
     if args.use_llm_priors and args.llm_prior_max_workers < 1:
         parser.error("--llm_prior_max_workers must be >= 1")
+    if args.use_llm_priors and args.posterior_evidence_weight <= 0:
+        parser.error("--posterior_evidence_weight must be > 0")
     resolve_default_paths(args)
     absolutize_path_attrs(args)
     set_seed(args.seed)

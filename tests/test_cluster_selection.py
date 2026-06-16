@@ -181,9 +181,16 @@ class TestSelectCluster(unittest.TestCase):
     def test_posterior_update(self) -> None:
         state = ClusterSelectionState()
         state.set_prior("c1", 1.0, 1.0)
-        state.update_posterior("c1", 0.8)
+        state.update_posterior("c1", 0.8, weight=1.0)
         self.assertAlmostEqual(state.alpha["c1"], 1.8)
         self.assertAlmostEqual(state.beta["c1"], 1.2)
+
+    def test_posterior_update_with_evidence_weight(self) -> None:
+        state = ClusterSelectionState()
+        state.set_prior("c1", 1.0, 1.0)
+        state.update_posterior("c1", 0.8, weight=5.0)
+        self.assertAlmostEqual(state.alpha["c1"], 1.0 + 5.0 * 0.8)
+        self.assertAlmostEqual(state.beta["c1"], 1.0 + 5.0 * 0.2)
 
     def test_llm_requires_client(self) -> None:
         state = ClusterSelectionState()

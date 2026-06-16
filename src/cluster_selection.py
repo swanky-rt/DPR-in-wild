@@ -56,11 +56,13 @@ class ClusterSelectionState:
         b = self.beta.get(cluster_id, 0.5)
         return a / (a + b)
 
-    def update_posterior(self, cluster_id: str, reward: float) -> None:
+    def update_posterior(
+        self, cluster_id: str, reward: float, *, weight: float = 1.0
+    ) -> None:
         if cluster_id not in self.alpha:
             return
-        self.alpha[cluster_id] += reward
-        self.beta[cluster_id] += 1.0 - reward
+        self.alpha[cluster_id] += weight * reward
+        self.beta[cluster_id] += weight * (1.0 - reward)
 
     def avg_reward(self, cluster_id: str) -> float:
         n = self.visits.get(cluster_id, 0)

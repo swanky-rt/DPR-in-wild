@@ -121,6 +121,25 @@ class TestRunValidation(unittest.TestCase):
                 main()
         self.assertEqual(ctx.exception.code, 2)
 
+    def test_posterior_evidence_weight_must_be_positive(self) -> None:
+        from src.run import main
+
+        argv = [
+            "run",
+            "--use_llm_priors",
+            "--cluster_selection_method",
+            "ucb",
+            "--compute_metrics",
+            "--posterior_evidence_weight",
+            "0",
+            "--output_dir",
+            "results",
+        ]
+        with patch.object(sys, "argv", argv), patch.object(sys, "stderr", io.StringIO()):
+            with self.assertRaises(SystemExit) as ctx:
+                main()
+        self.assertEqual(ctx.exception.code, 2)
+
 
 if __name__ == "__main__":
     unittest.main()

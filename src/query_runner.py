@@ -496,7 +496,9 @@ class QueryRunner:
                         )
                         if self.args.use_llm_priors:
                             self.cluster_selection_state.update_posterior(
-                                cluster_id, reward
+                                cluster_id,
+                                reward,
+                                weight=self.args.posterior_evidence_weight,
                             )
                         else:
                             self.cluster_selection_state.record_outcome(
@@ -617,9 +619,11 @@ class QueryRunner:
         )
         priors: Dict[str, Dict[str, float]] = {}
 
-        def _elicit_one(cluster: dict) -> tuple[str, float, float, Dict[str, int]]:
+        def _elicit_one(
+            cluster: dict,
+        ) -> tuple[str, float, float, Dict[str, int], str, str]:
             cluster_id = cluster.get("cluster_id") or "unknown"
-            alpha, beta, counts = elicit_cluster_prior(
+            alpha, beta, counts, prompt, system_prompt = elicit_cluster_prior(
                 self.llm,
                 user_query=user_query,
                 cluster=cluster,
@@ -628,13 +632,15 @@ class QueryRunner:
                 temperature=self.args.temperature,
                 silent=self.args.silent,
             )
-            return cluster_id, alpha, beta, counts
+            return cluster_id, alpha, beta, counts, prompt, system_prompt
 
         def _record_prior(
             cluster_id: str,
             alpha: float,
             beta: float,
             counts: Dict[str, int],
+            prompt: str,
+            system_prompt: str,
         ) -> None:
             self.cluster_selection_state.set_prior(cluster_id, alpha, beta)
             mean = alpha / (alpha + beta)
@@ -643,6 +649,8 @@ class QueryRunner:
                 "beta": beta,
                 "mean": mean,
                 "counts": counts,
+                "prompt": prompt,
+                "system_prompt": system_prompt,
             }
             log(
                 f"  {cluster_id}: Beta({alpha:.2f}, {beta:.2f}), mean={mean:.3f}",
@@ -656,14 +664,23 @@ class QueryRunner:
                     for cluster in self.candidate_clusters
                 ]
                 for future in as_completed(futures):
-                    cluster_id, alpha, beta, counts = future.result()
-                    _record_prior(cluster_id, alpha, beta, counts)
+                    cluster_id, alpha, beta, counts, prompt, system_prompt = future.result()
+                    _record_prior(
+                        cluster_id, alpha, beta, counts, prompt, system_prompt
+                    )
         else:
             for cluster in self.candidate_clusters:
-                cluster_id, alpha, beta, counts = _elicit_one(cluster)
-                _record_prior(cluster_id, alpha, beta, counts)
+                cluster_id, alpha, beta, counts, prompt, system_prompt = _elicit_one(
+                    cluster
+                )
+                _record_prior(
+                    cluster_id, alpha, beta, counts, prompt, system_prompt
+                )
 
-        save_json(os.path.join(out_dir, "cluster_priors.json"), priors)
+        save_json(
+            os.path.join(out_dir, "cluster_priors.json"),
+            dict(sorted(priors.items(), key=lambda item: item[1]["mean"], reverse=True)),
+        )
 
     def _exclude_cluster(self, cluster: dict, step: int, reason: str) -> None:
         """Remove a cluster from future selection and record the failure."""
