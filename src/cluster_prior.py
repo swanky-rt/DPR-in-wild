@@ -9,8 +9,8 @@ from src.llm import LLMClient, chat_many, parse_json_dict_from_llm
 from src.subquestions import format_cluster_context
 from src.utils import log
 
-JEFFREYS_ALPHA = 0.5
-JEFFREYS_BETA = 0.5
+UNINFORMED_PRIOR_ALPHA = 1.0
+UNINFORMED_PRIOR_BETA = 1.0
 
 CANNOT_COMMENT_KEY = "cannot_comment"
 
@@ -80,13 +80,13 @@ def parse_belief_label(raw: str) -> str | None:
 
 
 def categorical_counts_to_beta_params(counts: Dict[str, int]) -> Tuple[float, float]:
-    """Map categorical counts to Beta(alpha, beta) with Jeffreys prior."""
+    """Map categorical counts to Beta(alpha, beta) with uninformed prior (1, 1)."""
     frac_alpha = sum(
         counts.get(key, 0) * score for key, score in _SCORE_PER_CATEGORY.items()
     )
     n_valid = _scored_sample_count(counts)
     frac_beta = n_valid - frac_alpha
-    return JEFFREYS_ALPHA + frac_alpha, JEFFREYS_BETA + frac_beta
+    return UNINFORMED_PRIOR_ALPHA + frac_alpha, UNINFORMED_PRIOR_BETA + frac_beta
 
 
 def elicit_cluster_prior(
@@ -129,10 +129,10 @@ def elicit_cluster_prior(
     if _scored_sample_count(counts) == 0:
         log(
             f"No valid LLM prior samples for cluster {cluster_id}; "
-            "using Jeffreys prior.",
+            "using uninformed prior.",
             silent=silent,
         )
-        return JEFFREYS_ALPHA, JEFFREYS_BETA, counts, prompt, system_prompt
+        return UNINFORMED_PRIOR_ALPHA, UNINFORMED_PRIOR_BETA, counts, prompt, system_prompt
 
     alpha, beta = categorical_counts_to_beta_params(counts)
     return alpha, beta, counts, prompt, system_prompt
