@@ -130,8 +130,8 @@ class TestCompleteMany(unittest.TestCase):
                 total_tokens=18,
             ),
             choices=[
-                MagicMock(message=MagicMock(content='{"belief": "maybe true"}')),
-                MagicMock(message=MagicMock(content='{"belief": "definitely true"}')),
+                MagicMock(message=MagicMock(content='{"belief": "maybe yes"}')),
+                MagicMock(message=MagicMock(content='{"belief": "definitely yes"}')),
             ],
         )
         llm = self._openai_llm()
@@ -141,7 +141,7 @@ class TestCompleteMany(unittest.TestCase):
             feature="cluster_prior",
         )
         self.assertEqual(len(texts), 2)
-        self.assertIn("maybe true", texts[0])
+        self.assertIn("maybe yes", texts[0])
         create_kwargs = mock_client.chat.completions.create.call_args.kwargs
         self.assertEqual(create_kwargs["n"], 2)
         self.assertEqual(get_tracker().total.n_calls, 1)

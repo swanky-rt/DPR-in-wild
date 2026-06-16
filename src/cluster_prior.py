@@ -13,19 +13,19 @@ JEFFREYS_ALPHA = 0.5
 JEFFREYS_BETA = 0.5
 
 _SCORE_PER_CATEGORY = {
-    "definitely_false": 0.0,
-    "maybe_false": 0.25,
+    "definitely_not": 0.0,
+    "maybe_not": 0.25,
     "uncertain": 0.5,
-    "maybe_true": 0.75,
-    "definitely_true": 1.0,
+    "maybe_yes": 0.75,
+    "definitely_yes": 1.0,
 }
 
 _BELIEF_TO_COUNT_KEY = {
-    "definitely true": "definitely_true",
-    "maybe true": "maybe_true",
+    "definitely yes": "definitely_yes",
+    "maybe yes": "maybe_yes",
     "uncertain": "uncertain",
-    "maybe false": "maybe_false",
-    "definitely false": "definitely_false",
+    "maybe not": "maybe_not",
+    "definitely not": "definitely_not",
 }
 
 _COUNT_KEYS = tuple(_SCORE_PER_CATEGORY.keys())
@@ -81,7 +81,7 @@ CLUSTER OF TABLES AND PASSAGES (id={cluster_id}):
 Will this cluster be helpful to answer the research question, primarily when assessing the {quality_label}?
 
 Return ONLY valid JSON:
-{{"belief": "<one of: definitely true, maybe true, uncertain, maybe false, definitely false, cannot comment>"}}"""
+{{"belief": "<one of: definitely yes, maybe yes, uncertain, maybe not, definitely not, cannot comment>"}}"""
 
     system_prompt = (
         "You are a research scientist skilled at analyzing scientific hypotheses. "

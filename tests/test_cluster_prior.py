@@ -11,8 +11,8 @@ from src.cluster_prior import (
 class TestCategoricalPrior(unittest.TestCase):
     def test_parse_belief_label(self) -> None:
         self.assertEqual(
-            parse_belief_label('{"belief": "definitely true"}'),
-            "definitely true",
+            parse_belief_label('{"belief": "definitely yes"}'),
+            "definitely yes",
         )
         self.assertIsNone(parse_belief_label('{"belief": "cannot comment"}'))
         self.assertIsNone(parse_belief_label('{"belief": "invalid"}'))
@@ -20,11 +20,11 @@ class TestCategoricalPrior(unittest.TestCase):
     def test_categorical_counts_to_beta_params(self) -> None:
         alpha, beta = categorical_counts_to_beta_params(
             {
-                "definitely_true": 2,
-                "maybe_true": 0,
+                "definitely_yes": 2,
+                "maybe_yes": 0,
                 "uncertain": 0,
-                "maybe_false": 0,
-                "definitely_false": 0,
+                "maybe_not": 0,
+                "definitely_not": 0,
             }
         )
         self.assertAlmostEqual(alpha, 0.5 + 2.0)
@@ -33,11 +33,11 @@ class TestCategoricalPrior(unittest.TestCase):
     def test_mixed_counts(self) -> None:
         alpha, beta = categorical_counts_to_beta_params(
             {
-                "definitely_true": 1,
-                "maybe_true": 1,
+                "definitely_yes": 1,
+                "maybe_yes": 1,
                 "uncertain": 1,
-                "maybe_false": 0,
-                "definitely_false": 0,
+                "maybe_not": 0,
+                "definitely_not": 0,
             }
         )
         self.assertAlmostEqual(alpha, 0.5 + 2.25)
@@ -46,8 +46,8 @@ class TestCategoricalPrior(unittest.TestCase):
     @patch("src.cluster_prior.chat_many")
     def test_elicit_cluster_prior(self, mock_chat_many) -> None:
         mock_chat_many.return_value = [
-            '{"belief": "maybe true"}',
-            '{"belief": "maybe true"}',
+            '{"belief": "maybe yes"}',
+            '{"belief": "maybe yes"}',
         ]
         alpha, beta, counts = elicit_cluster_prior(
             object(),
@@ -60,7 +60,7 @@ class TestCategoricalPrior(unittest.TestCase):
         )
         self.assertAlmostEqual(alpha, 0.5 + 2 * 0.75)
         self.assertAlmostEqual(beta, 0.5 + 0.5)
-        self.assertEqual(counts["maybe_true"], 2)
+        self.assertEqual(counts["maybe_yes"], 2)
         self.assertEqual(mock_chat_many.call_args.kwargs["n"], 2)
         self.assertEqual(mock_chat_many.call_args.kwargs["feature"], "cluster_prior")
 

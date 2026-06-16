@@ -59,11 +59,11 @@ class TestQueryRunnerClusterPriors(unittest.TestCase):
             with lock:
                 active -= 1
             return 1.5, 0.5, {
-                "definitely_true": 0,
-                "maybe_true": 1,
+                "definitely_yes": 0,
+                "maybe_yes": 1,
                 "uncertain": 0,
-                "maybe_false": 0,
-                "definitely_false": 0,
+                "maybe_not": 0,
+                "definitely_not": 0,
             }
 
         mock_elicit.side_effect = _elicit_side_effect
@@ -107,11 +107,11 @@ class TestQueryRunnerClusterPriors(unittest.TestCase):
             with lock:
                 active -= 1
             return 0.5, 0.5, {
-                "definitely_true": 0,
-                "maybe_true": 0,
+                "definitely_yes": 0,
+                "maybe_yes": 0,
                 "uncertain": 0,
-                "maybe_false": 0,
-                "definitely_false": 0,
+                "maybe_not": 0,
+                "definitely_not": 0,
             }
 
         mock_elicit.side_effect = _elicit_side_effect
