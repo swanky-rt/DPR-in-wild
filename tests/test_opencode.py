@@ -417,6 +417,46 @@ class TestOpenCodePrompt(unittest.TestCase):
         self.assertIn("table/passage clusters", prompt)
         self.assertIn("tables, and passages.", prompt)
 
+    def test_prompt_includes_finding_quality_guardrails(self) -> None:
+        prompt = build_opencode_prompt(
+            query_id="q1",
+            user_query="What is X?",
+            schema_descriptions_path="/tmp/schema.json",
+            sqlite_db_path="/tmp/lake.sqlite",
+            query_dir=self.query_dir,
+            budget=5,
+            max_sql_attempts=3,
+            use_passages=False,
+            passage_descriptions_path=None,
+        )
+        self.assertIn("Finding quality rules (required):", prompt)
+        self.assertIn("SELECT COUNT(*)", prompt)
+        self.assertIn("sqlite_master", prompt)
+        self.assertIn("substantive analysis", prompt)
+        self.assertNotIn(
+            "Start from the initial retrieval candidates above",
+            prompt,
+        )
+
+    def test_prompt_retrieval_guardrail_when_candidates_provided(self) -> None:
+        retrieval_path = os.path.join(self.query_dir, INITIAL_RETRIEVAL_FILENAME)
+        prompt = build_opencode_prompt(
+            query_id="q1",
+            user_query="What is X?",
+            schema_descriptions_path="/tmp/schema.json",
+            sqlite_db_path="/tmp/lake.sqlite",
+            query_dir=self.query_dir,
+            budget=5,
+            max_sql_attempts=3,
+            use_passages=False,
+            passage_descriptions_path=None,
+            initial_retrieval_path=retrieval_path,
+        )
+        self.assertIn(
+            "Start from the initial retrieval candidates above",
+            prompt,
+        )
+
     def test_setup_query_workspace_materializes_passage_descriptions(self) -> None:
         for passage_type, explicit_path in (("synth", True), ("raw", False)):
             with self.subTest(passage_type=passage_type):

@@ -279,6 +279,15 @@ Initial inference clusters: {initial_clusters_path}
 - Passage-only commit example:
   {commit_passage_example}"""
 
+    finding_quality_rules = """Finding quality rules (required):
+- Do not commit findings that only report table row counts (e.g. SELECT COUNT(*) FROM T…).
+- Do not spend findings on schema discovery (sqlite_master, listing tables, column introspection).
+- Each finding must contain substantive analysis that advances the research question."""
+    if initial_retrieval_path:
+        finding_quality_rules += (
+            "\n- Start by looking at the initial retrieval candidates above before exploring the full lake."
+        )
+
     return f"""You are a research agent answering a question using only the provided data lake.
 
 Research question:
@@ -301,6 +310,8 @@ Record a finding (required after each step):
 {_lake_tool_cmd(query_dir, "commit", "--sub-question", '"..."', "--answer", '"..."', "--no-sql")}
 
 {citation_rules}
+
+{finding_quality_rules}
 
 Check budget status:
 {_lake_tool_cmd(query_dir, "status")}
