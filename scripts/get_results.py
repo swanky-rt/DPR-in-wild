@@ -31,6 +31,8 @@ BANDIT_REWARD_COMPONENT_KEYS = {
     "usefulness": "report_usefulness",
 }
 PLOT_REWARD_CHOICES = ("finding", "relevance", "distinctness", "usefulness")
+PLOT_COST_METRIC_CHOICES = ("tokens", "dollars", "dollar-per-query")
+PLOT_COST_LEVEL_CHOICES = ("run", "query")
 REWARD_DISPLAY_LABELS: Dict[str, str] = {
     "finding": "Finding Score",
     "relevance": "Grounded Relevance",
@@ -123,6 +125,52 @@ METRIC_SECTIONS: Dict[str, MetricSection] = {
             ("N findings", _field("n_findings")),
         ),
     ),
+}
+
+
+@dataclass(frozen=True)
+class PerformanceMetricSpec:
+    key: str
+    label: str
+    section: str
+    extractor: MetricExtractor
+
+
+PERFORMANCE_METRIC_SPECS: Dict[str, PerformanceMetricSpec] = {
+    "report_score": PerformanceMetricSpec(
+        "report_score", "Report Score", "research_quality", _field("report_score")
+    ),
+    "n_findings_valid": PerformanceMetricSpec(
+        "n_findings_valid", "Valid Findings", "research_quality", _field("n_findings_valid")
+    ),
+    "grounded": PerformanceMetricSpec(
+        "grounded", "Grounded", "research_quality", _rubric("grounded")
+    ),
+    "relevance": PerformanceMetricSpec(
+        "relevance", "Relevance", "research_quality", _rubric("relevance")
+    ),
+    "distinctness": PerformanceMetricSpec(
+        "distinctness", "Distinctness", "research_quality", _rubric("distinctness")
+    ),
+    "usefulness": PerformanceMetricSpec(
+        "usefulness", "Usefulness", "research_quality", _rubric("report_usefulness")
+    ),
+    "table_recall": PerformanceMetricSpec(
+        "table_recall", "Table Recall", "retrieval", _field("table_recall")
+    ),
+    "passage_recall": PerformanceMetricSpec(
+        "passage_recall", "Passage Recall", "retrieval", _field("passage_recall")
+    ),
+    "sql_success_rate": PerformanceMetricSpec(
+        "sql_success_rate", "SQL Success Rate", "operational", _field("sql_success_rate")
+    ),
+}
+PLOT_PERFORMANCE_CHOICES = tuple(PERFORMANCE_METRIC_SPECS.keys())
+
+COST_METRIC_LABELS = {
+    "dollars": "Cost (USD)",
+    "dollar-per-query": "Cost Per Query (USD)",
+    "tokens": "Total Tokens",
 }
 
 
@@ -552,13 +600,319 @@ def resolve_plot_output_path(
     *,
     lake_name: str,
     multiple_lakes: bool,
+    tag: Optional[str] = None,
 ) -> Path:
     path = user_path if user_path.suffix else user_path.with_suffix(".pdf")
     if path.suffix.lower() != ".pdf":
         path = path.with_suffix(".pdf")
+    if tag:
+        path = path.with_name(f"{path.stem}_{tag}{path.suffix}")
     if multiple_lakes:
         path = path.with_name(f"{path.stem}_{lake_name}{path.suffix}")
     return path
+
+
+def plot_show_enabled(
+    save_path: Optional[Path],
+    plot_show: Optional[bool],
+) -> bool:
+    if save_path is None and plot_show is not False:
+        return True
+    return bool(plot_show)
+
+
+def _usage_totals(usage_block: Dict[str, Any]) -> Dict[str, Any]:
+    if "total" in usage_block:
+        return dict(usage_block["total"] or {})
+    return dict(usage_block)
+
+
+def _cost_value(
+    usage: Dict[str, Any],
+    cost_metric: str,
+    *,
+    n_queries: Optional[int] = None,
+) -> Optional[float]:
+    if cost_metric in ("dollars", "dollar-per-query"):
+        value = usage.get("cost_usd")
+    elif cost_metric == "tokens":
+        value = usage.get("total_tokens")
+    else:
+        raise ValueError(f"Unknown cost metric: {cost_metric!r}")
+    if value is None:
+        return None
+    amount = float(value)
+    if cost_metric == "dollar-per-query":
+        if n_queries is None or n_queries <= 0:
+            return None
+        return amount / n_queries
+    return amount
+
+
+def _aggregate_query_usage(
+    column: ExperimentColumn,
+    *,
+    coverage: str,
+) -> Tuple[Dict[str, float], int]:
+    totals = {
+        "cost_usd": 0.0,
+        "total_tokens": 0,
+        "prompt_tokens": 0,
+        "completion_tokens": 0,
+        "n_calls": 0,
+    }
+    count = 0
+    for query_dir in discover_query_dirs(column.results_dir):
+        if coverage != "overall":
+            query_cov = _query_coverage(query_dir)
+            if query_cov != coverage:
+                continue
+        result_path = query_dir / RESULT_FILENAME
+        if not result_path.is_file():
+            continue
+        result = load_json(result_path)
+        usage = _usage_totals((result.get("summary") or {}).get("usage") or {})
+        if not usage:
+            continue
+        totals["cost_usd"] += float(usage.get("cost_usd") or 0.0)
+        totals["total_tokens"] += int(usage.get("total_tokens") or 0)
+        totals["prompt_tokens"] += int(usage.get("prompt_tokens") or 0)
+        totals["completion_tokens"] += int(usage.get("completion_tokens") or 0)
+        totals["n_calls"] += int(usage.get("n_calls") or 0)
+        count += 1
+    if count == 0:
+        return {}, 0
+    return totals, count
+
+
+def _mean_query_performance(
+    column: ExperimentColumn,
+    *,
+    coverage: str,
+    perf_spec: PerformanceMetricSpec,
+) -> Optional[float]:
+    values: List[float] = []
+    for query_dir in discover_query_dirs(column.results_dir):
+        if coverage != "overall":
+            query_cov = _query_coverage(query_dir)
+            if query_cov != coverage:
+                continue
+        result_path = query_dir / RESULT_FILENAME
+        if not result_path.is_file():
+            continue
+        result = load_json(result_path)
+        block = (result.get("summary") or {}).get(perf_spec.section) or {}
+        value = perf_spec.extractor(block)
+        if value is not None:
+            values.append(float(value))
+    if not values:
+        return None
+    return sum(values) / len(values)
+
+
+def _run_level_cost(
+    column: ExperimentColumn,
+    *,
+    coverage: str,
+) -> Tuple[Optional[Dict[str, Any]], int]:
+    if coverage == "overall":
+        results_all_path = column.results_dir / RESULTS_ALL_FILENAME
+        if results_all_path.is_file():
+            payload = load_json(results_all_path)
+            usage = _usage_totals(payload.get("usage") or {})
+            if usage:
+                n_queries = int(payload.get("n_queries_with_metrics") or 0)
+                if n_queries <= 0:
+                    _, n_queries = _aggregate_query_usage(column, coverage=coverage)
+                return usage, n_queries
+    aggregated, n_queries = _aggregate_query_usage(column, coverage=coverage)
+    if not aggregated:
+        return None, 0
+    return aggregated, n_queries
+
+
+def build_cost_scatter_frame(
+    columns: Sequence[ExperimentColumn],
+    *,
+    coverage: str,
+    cost_metric: str,
+    perf_spec: PerformanceMetricSpec,
+    level: str,
+) -> "Any":
+    import pandas as pd
+
+    rows: List[Dict[str, Any]] = []
+    for column in columns:
+        if level == "run":
+            usage, n_queries = _run_level_cost(column, coverage=coverage)
+            if not usage:
+                continue
+            cost = _cost_value(
+                usage,
+                cost_metric,
+                n_queries=n_queries if cost_metric == "dollar-per-query" else None,
+            )
+            if coverage == "overall":
+                perf_block = column.metrics.get(perf_spec.section) or {}
+                performance = perf_spec.extractor(perf_block)
+            else:
+                performance = _mean_query_performance(
+                    column,
+                    coverage=coverage,
+                    perf_spec=perf_spec,
+                )
+            if cost is None or performance is None:
+                continue
+            rows.append(
+                {
+                    "method": column.pretty_title,
+                    "cost": cost,
+                    "performance": performance,
+                }
+            )
+        else:
+            for query_dir in discover_query_dirs(column.results_dir):
+                if coverage != "overall":
+                    query_cov = _query_coverage(query_dir)
+                    if query_cov != coverage:
+                        continue
+                result_path = query_dir / RESULT_FILENAME
+                if not result_path.is_file():
+                    continue
+                result = load_json(result_path)
+                usage = _usage_totals((result.get("summary") or {}).get("usage") or {})
+                effective_metric = (
+                    "dollars" if cost_metric == "dollar-per-query" else cost_metric
+                )
+                cost = _cost_value(usage, effective_metric)
+                perf_block = (result.get("summary") or {}).get(perf_spec.section) or {}
+                performance = perf_spec.extractor(perf_block)
+                if cost is None or performance is None:
+                    continue
+                rows.append(
+                    {
+                        "method": column.pretty_title,
+                        "query_id": query_dir.name,
+                        "cost": cost,
+                        "performance": performance,
+                    }
+                )
+    return pd.DataFrame(rows)
+
+
+def _cost_scatter_title(
+    perf_spec: PerformanceMetricSpec,
+    cost_metric: str,
+    *,
+    lake_name: str,
+    coverage: str,
+    level: str,
+) -> str:
+    cost_label = COST_METRIC_LABELS[cost_metric]
+    level_suffix = "Per Query" if level == "query" else "Per Method"
+    title = f"{perf_spec.label} Vs. {cost_label} ({level_suffix}, {lake_name.title()}"
+    if coverage != "overall":
+        title += f", {coverage.title()} Coverage"
+    title += ")"
+    return title
+
+
+def _cost_scatter_xlabel(cost_metric: str) -> str:
+    return f"{COST_METRIC_LABELS[cost_metric]} (↓)"
+
+
+def _cost_scatter_ylabel(perf_spec: PerformanceMetricSpec) -> str:
+    return f"{perf_spec.label} (↑)"
+
+
+def render_cost_scatter_plot(
+    columns: Sequence[ExperimentColumn],
+    *,
+    cost_metric: str,
+    perf_spec: PerformanceMetricSpec,
+    level: str,
+    lake_name: str,
+    coverage: str,
+    plot_path: Optional[Path],
+    show: bool,
+    omit_title: bool,
+    plot_width: float,
+    plot_height: float,
+) -> None:
+    import matplotlib
+
+    if not show:
+        matplotlib.use("Agg")
+    import matplotlib.pyplot as plt
+    import seaborn as sns
+
+    frame = build_cost_scatter_frame(
+        columns,
+        coverage=coverage,
+        cost_metric=cost_metric,
+        perf_spec=perf_spec,
+        level=level,
+    )
+    if frame.empty:
+        print(
+            f"warning: no cost/performance data for scatter plot ({lake_name})",
+            file=sys.stderr,
+        )
+        return
+
+    sns.set_theme(style="whitegrid", context="notebook")
+    fig, ax = plt.subplots(figsize=(plot_width, plot_height))
+    point_size = 80 if level == "run" else 50
+    sns.scatterplot(
+        data=frame,
+        x="cost",
+        y="performance",
+        hue="method",
+        s=point_size,
+        ax=ax,
+    )
+    ax.grid(True, which="major", linestyle="-", alpha=0.35)
+    ax.set_xlabel(_cost_scatter_xlabel(cost_metric))
+    ax.set_ylabel(_cost_scatter_ylabel(perf_spec))
+    if not omit_title:
+        ax.set_title(
+            _cost_scatter_title(
+                perf_spec,
+                cost_metric,
+                lake_name=lake_name,
+                coverage=coverage,
+                level=level,
+            )
+        )
+    handles, labels = ax.get_legend_handles_labels()
+    if ax.legend_ is not None:
+        ax.legend_.remove()
+    if handles:
+        legend_kwargs: Dict[str, Any] = {
+            "title": "",
+            "frameon": True,
+            "fontsize": "small",
+        }
+        if level == "run":
+            legend_kwargs.update(
+                {
+                    "loc": "center left",
+                    "bbox_to_anchor": (1.02, 0.5),
+                    "borderaxespad": 0.0,
+                }
+            )
+        else:
+            legend_kwargs["loc"] = "best"
+        ax.legend(handles, labels, **legend_kwargs)
+    fig.tight_layout()
+
+    if plot_path is not None:
+        plot_path.parent.mkdir(parents=True, exist_ok=True)
+        fig.savefig(plot_path, format="pdf", bbox_inches="tight")
+        print(f"Wrote {plot_path}", file=sys.stderr)
+    if show:
+        plt.show()
+    plt.close(fig)
 
 
 def render_reward_plot(
@@ -1198,7 +1552,71 @@ def parse_args() -> argparse.Namespace:
         default=DEFAULT_PLOT_HEIGHT,
         help=f"Plot height in inches (default: {DEFAULT_PLOT_HEIGHT}).",
     )
+    parser.add_argument(
+        "--plot-cost-scatter",
+        action=argparse.BooleanOptionalAction,
+        default=False,
+        help="Plot performance vs. token/dollar cost as a scatter plot.",
+    )
+    parser.add_argument(
+        "--plot-cost-metric",
+        choices=PLOT_COST_METRIC_CHOICES,
+        default="dollars",
+        help=(
+            "Cost metric for --plot-cost-scatter x-axis: dollars (total run cost), "
+            "dollar-per-query (average cost per query), or tokens (default: dollars)."
+        ),
+    )
+    parser.add_argument(
+        "--plot-performance-metric",
+        choices=PLOT_PERFORMANCE_CHOICES,
+        default="report_score",
+        help="Performance metric for --plot-cost-scatter y-axis (default: report_score).",
+    )
+    parser.add_argument(
+        "--plot-cost-level",
+        choices=PLOT_COST_LEVEL_CHOICES,
+        default="run",
+        help=(
+            "Scatter granularity: run (one point per method) or query "
+            "(one point per query, default: run)."
+        ),
+    )
+    parser.add_argument(
+        "--plot-cost-path",
+        type=Path,
+        default=None,
+        help=(
+            "Save --plot-cost-scatter output to this PDF path. If omitted, the "
+            "scatter plot is shown interactively unless --plot-path is set."
+        ),
+    )
     return parser.parse_args()
+
+
+def resolve_cost_scatter_plot_path(
+    plot_cost_path: Optional[Path],
+    plot_path: Optional[Path],
+    *,
+    plot_trajectory: bool,
+    lake_name: str,
+    multiple_lakes: bool,
+) -> Optional[Path]:
+    if plot_cost_path is not None:
+        return resolve_plot_output_path(
+            plot_cost_path,
+            lake_name=lake_name,
+            multiple_lakes=multiple_lakes,
+        )
+    if plot_path is None:
+        return None
+    tag = "cost_scatter" if plot_trajectory else None
+    return resolve_plot_output_path(
+        plot_path,
+        lake_name=lake_name,
+        multiple_lakes=multiple_lakes,
+        tag=tag,
+    )
 
 
 def filter_experiments(
@@ -1236,6 +1654,9 @@ def main() -> int:
     if args.plot_trajectory and (args.plot_width <= 0 or args.plot_height <= 0):
         print("--plot-width and --plot-height must be > 0", file=sys.stderr)
         return 1
+    if args.plot_cost_scatter and (args.plot_width <= 0 or args.plot_height <= 0):
+        print("--plot-width and --plot-height must be > 0", file=sys.stderr)
+        return 1
 
     bootstrap = BootstrapConfig(
         enabled=args.bootstrap_ci,
@@ -1260,6 +1681,7 @@ def main() -> int:
     lake_sections: List[str] = []
     selected_lakes = select_lakes(results_map, args.lake)
     plot_reward_kind = args.plot_reward or "finding"
+    perf_spec = PERFORMANCE_METRIC_SPECS[args.plot_performance_metric]
     for lake_name in selected_lakes:
         experiments = filter_experiments(
             results_map.get(lake_name) or {},
@@ -1272,25 +1694,47 @@ def main() -> int:
             strict=args.strict,
         )
         if args.plot_trajectory:
-            plot_path = None
+            trajectory_save_path = None
             if args.plot_path is not None:
-                plot_path = resolve_plot_output_path(
+                tag = (
+                    "trajectory"
+                    if args.plot_cost_scatter and args.plot_cost_path is None
+                    else None
+                )
+                trajectory_save_path = resolve_plot_output_path(
                     args.plot_path,
                     lake_name=lake_name,
                     multiple_lakes=len(selected_lakes) > 1,
+                    tag=tag,
                 )
-            show_plot = (
-                True
-                if args.plot_path is None and args.plot_show is not False
-                else bool(args.plot_show)
-            )
             render_reward_plot(
                 columns,
                 reward_kind=plot_reward_kind,
                 lake_name=lake_name,
                 coverage=args.coverage,
-                plot_path=plot_path,
-                show=show_plot,
+                plot_path=trajectory_save_path,
+                show=plot_show_enabled(trajectory_save_path, args.plot_show),
+                omit_title=args.plot_omit_title,
+                plot_width=args.plot_width,
+                plot_height=args.plot_height,
+            )
+        if args.plot_cost_scatter:
+            cost_save_path = resolve_cost_scatter_plot_path(
+                args.plot_cost_path,
+                args.plot_path,
+                plot_trajectory=args.plot_trajectory,
+                lake_name=lake_name,
+                multiple_lakes=len(selected_lakes) > 1,
+            )
+            render_cost_scatter_plot(
+                columns,
+                cost_metric=args.plot_cost_metric,
+                perf_spec=perf_spec,
+                level=args.plot_cost_level,
+                lake_name=lake_name,
+                coverage=args.coverage,
+                plot_path=cost_save_path,
+                show=plot_show_enabled(cost_save_path, args.plot_show),
                 omit_title=args.plot_omit_title,
                 plot_width=args.plot_width,
                 plot_height=args.plot_height,
