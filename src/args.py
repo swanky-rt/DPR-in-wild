@@ -521,8 +521,10 @@ class ArgParser(argparse.ArgumentParser):
             help=(
                 "With --merge_only: rerun submitit jobs for queries missing "
                 "result.json (requires args.json in the run directory), then merge. "
-                "Executor settings default to the saved run; pass --local, "
-                "--max_workers, or Slurm flags to override."
+                "OpenCode queries with partial lake_tool_state.json resume from "
+                "committed findings instead of restarting. Executor settings "
+                "default to the saved run; pass --local, --max_workers, or Slurm "
+                "flags to override."
             ),
         )
         self.add_argument(

@@ -19,6 +19,7 @@ from src.opencode import (
     _build_initial_clusters_payload,
     _build_initial_retrieval_payload,
     _ensure_opencode_credentials,
+    _load_resume_workspace_context,
     _opencode_subprocess_env,
     load_opencode_inference_clusters,
     _remove_materialized_sqlite,
@@ -29,8 +30,10 @@ from src.opencode import (
     finalize_query_from_workspace,
     findings_to_iterations,
     invoke_opencode,
+    partial_workspace_status,
     run_opencode_job,
     run_opencode_query,
+    setup_lake_workspace,
     write_iteration_artifacts,
 )
 from src.result_json import INITIAL_CLUSTERS_FILENAME
@@ -878,7 +881,7 @@ class TestInvokeOpenCode(unittest.TestCase):
                 with open(linked_auth, encoding="utf-8") as f:
                     self.assertEqual(json.load(f), {"openai": {"type": "api"}})
 
-    @patch("src.opencode.fetch_opencode_session_usage", return_value=None)
+    @patch("src.opencode.fetch_all_opencode_session_usage", return_value=None)
     @patch("src.opencode.subprocess.run")
     def test_invoke_opencode_uses_devnull_stdin(self, mock_run, _mock_fetch) -> None:
         mock_run.return_value = type(
@@ -924,7 +927,7 @@ class TestInvokeOpenCode(unittest.TestCase):
         self.assertEqual(result["status"], "completed")
         self.assertEqual(result["continuations"], 0)
 
-    @patch("src.opencode.fetch_opencode_session_usage", return_value=None)
+    @patch("src.opencode.fetch_all_opencode_session_usage", return_value=None)
     @patch("src.opencode.subprocess.run")
     def test_invoke_opencode_continues_when_budget_remains(self, mock_run, _mock_fetch) -> None:
         mock_run.side_effect = [
@@ -973,7 +976,7 @@ class TestInvokeOpenCode(unittest.TestCase):
             self.assertEqual(result["session_id"], "ses_test123")
             self.assertEqual(_budget_remaining(cwd), 2)
 
-    @patch("src.opencode.fetch_opencode_session_usage", return_value=None)
+    @patch("src.opencode.fetch_all_opencode_session_usage", return_value=None)
     @patch("src.opencode.subprocess.run")
     def test_invoke_opencode_falls_back_to_continue_without_session_id(
         self, mock_run, _mock_fetch
@@ -1017,7 +1020,7 @@ class TestInvokeOpenCode(unittest.TestCase):
         self.assertIsNone(result.get("session_id"))
         self.assertEqual(result["continuations"], 1)
 
-    @patch("src.opencode.fetch_opencode_session_usage", return_value=None)
+    @patch("src.opencode.fetch_all_opencode_session_usage", return_value=None)
     @patch("src.opencode.subprocess.run")
     def test_invoke_opencode_stops_after_two_stalled_rounds(self, mock_run, _mock_fetch) -> None:
         stalled = type(
@@ -1046,6 +1049,211 @@ class TestInvokeOpenCode(unittest.TestCase):
 
         self.assertEqual(mock_run.call_count, 2)
         self.assertEqual(result["continuations"], 1)
+
+    @patch("src.opencode.fetch_all_opencode_session_usage", return_value=None)
+    @patch("src.opencode.subprocess.run")
+    def test_invoke_opencode_resume_uses_session_and_resume_prompt(
+        self, mock_run, _mock_fetch
+    ) -> None:
+        mock_run.return_value = type(
+            "Completed",
+            (),
+            {"returncode": 0, "stdout": "Committed finding.", "stderr": ""},
+        )()
+        with tempfile.TemporaryDirectory() as tmp:
+            prompt_path = os.path.join(tmp, "prompt.txt")
+            with open(prompt_path, "w", encoding="utf-8") as f:
+                f.write("full initial prompt")
+            cwd = os.path.join(tmp, "query")
+            os.makedirs(cwd)
+            self._write_lake_tool_config(cwd, budget=50)
+            save_json(
+                os.path.join(cwd, "lake_tool_state.json"),
+                {
+                    "step": 35,
+                    "attempts_this_step": 0,
+                    "findings": [{"step": i} for i in range(1, 35)],
+                    "sql_attempts": {},
+                },
+            )
+
+            invoke_opencode(
+                model="openai/gpt-4o-mini",
+                prompt_path=prompt_path,
+                cwd=cwd,
+                resume_session_id="ses_resume123",
+                resume_agent=True,
+            )
+
+        cmd = mock_run.call_args.args[0]
+        self.assertIn("-s", cmd)
+        self.assertIn("ses_resume123", cmd)
+        self.assertNotIn("--format", cmd)
+        message = cmd[-1]
+        self.assertIn("34/50", message)
+        self.assertNotIn("full initial prompt", message)
+
+    @patch("src.opencode.fetch_all_opencode_session_usage", return_value=None)
+    @patch("src.opencode.subprocess.run")
+    def test_invoke_opencode_timeout_coerces_bytes_stdout(
+        self, mock_run, _mock_fetch
+    ) -> None:
+        mock_run.side_effect = subprocess.TimeoutExpired(
+            cmd=["opencode"],
+            timeout=1,
+            output=b"partial output",
+            stderr=b"partial err",
+        )
+        with tempfile.TemporaryDirectory() as tmp:
+            prompt_path = os.path.join(tmp, "prompt.txt")
+            with open(prompt_path, "w", encoding="utf-8") as f:
+                f.write("test prompt")
+            cwd = os.path.join(tmp, "query")
+            os.makedirs(cwd)
+
+            result = invoke_opencode(
+                model="openai/gpt-4o-mini",
+                prompt_path=prompt_path,
+                cwd=cwd,
+            )
+
+        self.assertEqual(result["status"], "timeout")
+        self.assertIn("partial output", result["stdout"])
+        self.assertIn("partial err", result["stderr"])
+
+
+class TestPartialWorkspaceResume(unittest.TestCase):
+    def test_partial_workspace_status_resume_agent(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            query_dir = os.path.join(tmp, "41")
+            os.makedirs(query_dir)
+            save_json(
+                os.path.join(query_dir, "lake_tool_state.json"),
+                {
+                    "step": 35,
+                    "findings": [{"step": i} for i in range(1, 35)],
+                },
+            )
+            status = partial_workspace_status(query_dir, budget=50)
+            self.assertTrue(status.resume_agent)
+            self.assertFalse(status.finalize_only)
+            self.assertEqual(status.n_findings, 34)
+
+    def test_partial_workspace_status_finalize_only(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            query_dir = os.path.join(tmp, "41")
+            os.makedirs(query_dir)
+            save_json(
+                os.path.join(query_dir, "lake_tool_state.json"),
+                {"findings": [{"step": i} for i in range(1, 51)]},
+            )
+            status = partial_workspace_status(query_dir, budget=50)
+            self.assertFalse(status.resume_agent)
+            self.assertTrue(status.finalize_only)
+            self.assertEqual(status.n_findings, 50)
+
+    def test_setup_lake_workspace_preserves_findings_when_not_resetting(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            workdir = os.path.join(tmp, "query")
+            os.makedirs(workdir)
+            existing = {
+                "step": 3,
+                "attempts_this_step": 0,
+                "findings": [{"step": 1, "answer": "kept"}],
+                "sql_attempts": {},
+            }
+            save_json(os.path.join(workdir, "lake_tool_state.json"), existing)
+            args = Namespace(
+                use_passages=False,
+                passage_type="synth",
+                data_dir=tmp,
+                budget=50,
+                max_sql_attempts=3,
+            )
+            setup_lake_workspace(
+                args,
+                workdir,
+                os.path.join(tmp, "lake.sqlite"),
+                reset_state=False,
+            )
+            state = load_state(workdir)
+            self.assertEqual(len(state["findings"]), 1)
+            self.assertEqual(state["findings"][0]["answer"], "kept")
+
+    def test_load_resume_workspace_context_reads_initial_artifacts(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            query_dir = os.path.join(tmp, "41")
+            os.makedirs(query_dir)
+            save_json(
+                os.path.join(query_dir, INITIAL_RETRIEVAL_FILENAME),
+                {
+                    "tables": [{"id": "T1", "name": "A"}],
+                    "passages": [{"id": "P2", "name": "B"}],
+                },
+            )
+            save_json(
+                os.path.join(query_dir, INITIAL_CLUSTERS_FILENAME),
+                {
+                    "n_retained_clusters": 2,
+                    "n_total_inference_clusters": 5,
+                    "clusters": [{"cluster_id": 0}],
+                },
+            )
+            ctx = _load_resume_workspace_context(query_dir)
+            self.assertEqual(ctx["topk_table_ids"], ["T1"])
+            self.assertEqual(ctx["topk_passage_ids"], ["P2"])
+            self.assertEqual(ctx["retained_clusters"], 2)
+            self.assertEqual(ctx["total_inference_clusters"], 5)
+            self.assertEqual(len(ctx["metrics_inference_clusters"]), 1)
+
+
+class TestRunOpenCodeQueryResume(unittest.TestCase):
+    @patch("src.opencode.finalize_query_from_workspace")
+    @patch("src.opencode.invoke_opencode")
+    def test_run_opencode_query_resumes_partial_workspace(
+        self, mock_invoke, mock_finalize
+    ) -> None:
+        mock_invoke.return_value = {"status": "completed", "stdout": "", "stderr": ""}
+        mock_finalize.return_value = {
+            "query_id": "41",
+            "answer": "done",
+            "findings": [],
+        }
+        with tempfile.TemporaryDirectory() as tmp:
+            log_dir = os.path.join(tmp, "run")
+            query_dir = os.path.join(log_dir, "41")
+            os.makedirs(query_dir)
+            save_json(
+                os.path.join(query_dir, "lake_tool_state.json"),
+                {
+                    "step": 35,
+                    "attempts_this_step": 0,
+                    "findings": [{"step": i, "answer": "a"} for i in range(1, 35)],
+                    "sql_attempts": {},
+                },
+            )
+            with open(os.path.join(query_dir, "prompt.txt"), "w", encoding="utf-8") as f:
+                f.write("saved prompt")
+            sqlite_path = materialize_lake_sqlite(
+                LAKE_DIR,
+                os.path.join(tmp, "lake.sqlite"),
+            )
+            init_ui(silent=True, rich_cli=False)
+            args = _finalize_test_args(budget=50)
+            run_opencode_query(
+                args,
+                {"query_id": "41", "query_text": "Resume me?", "coverage": "medium"},
+                log_dir,
+                sqlite_path,
+                [],
+                skip_agent=False,
+            )
+            state = load_state(query_dir)
+            self.assertEqual(len(state["findings"]), 34)
+            mock_invoke.assert_called_once()
+            invoke_kwargs = mock_invoke.call_args.kwargs
+            self.assertTrue(invoke_kwargs["resume_agent"])
+            mock_finalize.assert_called_once()
 
 
 class _RecordingUI:

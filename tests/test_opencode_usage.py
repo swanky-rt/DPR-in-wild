@@ -3,7 +3,10 @@
 from __future__ import annotations
 
 import json
+import os
+import sqlite3
 import subprocess
+import tempfile
 import unittest
 from unittest.mock import patch
 
@@ -13,6 +16,9 @@ from src.opencode_usage import (
     fetch_opencode_session_usage,
     format_nested_usage_line,
     is_valid_session_id,
+    load_latest_opencode_session_id,
+    load_opencode_session_ids,
+    fetch_all_opencode_session_usage,
     merge_nested_usage_dicts,
     normalize_opencode_db_row,
     parse_session_id_from_json_stdout,
@@ -40,6 +46,123 @@ class TestSessionIdParsing(unittest.TestCase):
         self.assertTrue(is_valid_session_id("ses_152edf3bbffePl8AmprS4jEqf9"))
         self.assertFalse(is_valid_session_id("ses_bad id"))
         self.assertFalse(is_valid_session_id("msg_abc"))
+
+
+class TestLoadLatestOpenCodeSessionId(unittest.TestCase):
+    def test_load_opencode_session_ids(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            data_home = os.path.join(tmp, ".opencode_data")
+            db_dir = os.path.join(data_home, "opencode")
+            os.makedirs(db_dir)
+            db_path = os.path.join(db_dir, "opencode.db")
+            conn = sqlite3.connect(db_path)
+            conn.execute(
+                "CREATE TABLE session (id TEXT PRIMARY KEY, directory TEXT)"
+            )
+            conn.execute(
+                "INSERT INTO session (id, directory) VALUES (?, ?)",
+                ("ses_old", "/tmp/q1"),
+            )
+            conn.execute(
+                "INSERT INTO session (id, directory) VALUES (?, ?)",
+                ("ses_new", "/tmp/q1"),
+            )
+            conn.commit()
+            conn.close()
+
+            self.assertEqual(
+                load_opencode_session_ids(xdg_data_home=data_home),
+                ["ses_old", "ses_new"],
+            )
+
+    def test_load_latest_opencode_session_id(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            data_home = os.path.join(tmp, ".opencode_data")
+            db_dir = os.path.join(data_home, "opencode")
+            os.makedirs(db_dir)
+            db_path = os.path.join(db_dir, "opencode.db")
+            conn = sqlite3.connect(db_path)
+            conn.execute(
+                "CREATE TABLE session (id TEXT PRIMARY KEY, directory TEXT)"
+            )
+            conn.execute(
+                "INSERT INTO session (id, directory) VALUES (?, ?)",
+                ("ses_old", "/tmp/q1"),
+            )
+            conn.execute(
+                "INSERT INTO session (id, directory) VALUES (?, ?)",
+                ("ses_new", "/tmp/q1"),
+            )
+            conn.commit()
+            conn.close()
+
+            session_id = load_latest_opencode_session_id(xdg_data_home=data_home)
+            self.assertEqual(session_id, "ses_new")
+
+    def test_load_latest_opencode_session_id_missing_db(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            self.assertIsNone(
+                load_latest_opencode_session_id(
+                    xdg_data_home=os.path.join(tmp, ".opencode_data")
+                )
+            )
+
+
+class TestFetchAllOpenCodeSessionUsage(unittest.TestCase):
+    @patch("src.opencode_usage.fetch_opencode_session_usage")
+    def test_fetch_all_opencode_session_usage_merges_sessions(
+        self, mock_fetch
+    ) -> None:
+        mock_fetch.side_effect = [
+            {
+                "session_id": "ses_old",
+                "prompt_tokens": 100,
+                "completion_tokens": 20,
+                "total_tokens": 120,
+                "cost_usd": 0.1,
+                "time_taken": 0.0,
+                "n_calls": 1,
+            },
+            {
+                "session_id": "ses_new",
+                "prompt_tokens": 50,
+                "completion_tokens": 10,
+                "total_tokens": 60,
+                "cost_usd": 0.05,
+                "time_taken": 0.0,
+                "n_calls": 1,
+            },
+        ]
+        with tempfile.TemporaryDirectory() as tmp:
+            data_home = os.path.join(tmp, ".opencode_data")
+            db_dir = os.path.join(data_home, "opencode")
+            os.makedirs(db_dir)
+            db_path = os.path.join(db_dir, "opencode.db")
+            conn = sqlite3.connect(db_path)
+            conn.execute(
+                "CREATE TABLE session (id TEXT PRIMARY KEY, directory TEXT)"
+            )
+            conn.execute(
+                "INSERT INTO session (id, directory) VALUES (?, ?)",
+                ("ses_old", "/tmp/q1"),
+            )
+            conn.execute(
+                "INSERT INTO session (id, directory) VALUES (?, ?)",
+                ("ses_new", "/tmp/q1"),
+            )
+            conn.commit()
+            conn.close()
+
+            usage = fetch_all_opencode_session_usage(xdg_data_home=data_home)
+
+        self.assertIsNotNone(usage)
+        assert usage is not None
+        self.assertEqual(usage["source"], "opencode_db")
+        self.assertEqual(usage["session_ids"], ["ses_old", "ses_new"])
+        self.assertEqual(usage["session_id"], "ses_new")
+        self.assertEqual(usage["total_tokens"], 180)
+        self.assertEqual(usage["cost_usd"], 0.15)
+        self.assertEqual(mock_fetch.call_count, 2)
 
 
 class TestNormalizeOpenCodeUsage(unittest.TestCase):

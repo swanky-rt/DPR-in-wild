@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import os
 import re
+import sqlite3
 import subprocess
 from typing import Any, Dict, List, Optional
 
@@ -29,6 +30,34 @@ _OPENCODE_DB_COLUMNS = (
 
 def is_valid_session_id(session_id: str) -> bool:
     return bool(session_id and SESSION_ID_RE.match(session_id))
+
+
+def load_opencode_session_ids(*, xdg_data_home: str) -> List[str]:
+    """Return OpenCode session ids from a per-workspace data home, oldest first."""
+    db_path = os.path.join(xdg_data_home, "opencode", "opencode.db")
+    if not os.path.isfile(db_path):
+        return []
+    try:
+        conn = sqlite3.connect(db_path)
+        try:
+            rows = conn.execute("SELECT id FROM session ORDER BY rowid").fetchall()
+        finally:
+            conn.close()
+    except sqlite3.Error:
+        return []
+    return [
+        session_id
+        for row in rows
+        if isinstance((session_id := row[0]), str) and is_valid_session_id(session_id)
+    ]
+
+
+def load_latest_opencode_session_id(*, xdg_data_home: str) -> Optional[str]:
+    """Return the most recent OpenCode session id from a per-workspace data home."""
+    session_ids = load_opencode_session_ids(xdg_data_home=xdg_data_home)
+    if not session_ids:
+        return None
+    return session_ids[-1]
 
 
 def parse_session_id_from_json_stdout(stdout: str) -> Optional[str]:
@@ -134,6 +163,35 @@ def fetch_opencode_session_usage(
     if not rows:
         return None
     return normalize_opencode_db_row(rows[0])
+
+
+def fetch_all_opencode_session_usage(
+    *,
+    xdg_data_home: str,
+) -> Optional[Dict[str, Any]]:
+    """Sum token/cost totals across all OpenCode sessions in a workspace DB."""
+    session_ids = load_opencode_session_ids(xdg_data_home=xdg_data_home)
+    if not session_ids:
+        return None
+
+    usages = [
+        usage
+        for session_id in session_ids
+        if (usage := fetch_opencode_session_usage(session_id, xdg_data_home=xdg_data_home))
+    ]
+    if not usages:
+        return None
+
+    merged = merge_usage_summaries(usages).to_dict()
+    merged["source"] = "opencode_db"
+    merged["session_ids"] = [
+        str(item["session_id"])
+        for item in usages
+        if item.get("session_id")
+    ]
+    if merged["session_ids"]:
+        merged["session_id"] = merged["session_ids"][-1]
+    return merged
 
 
 def combine_query_usage(

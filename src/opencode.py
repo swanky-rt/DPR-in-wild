@@ -59,8 +59,9 @@ from src.sql_db import materialize_lake_sqlite
 from src.opencode_usage import (
     build_opencode_run_usage,
     combine_query_usage,
-    fetch_opencode_session_usage,
+    fetch_all_opencode_session_usage,
     format_nested_usage_line,
+    load_latest_opencode_session_id,
     parse_session_id_from_json_stdout,
 )
 from src.tracking import UsageSummary, get_tracker, reset_tracker
@@ -82,6 +83,96 @@ INITIAL_RETRIEVAL_FILENAME = "initial_retrieval.json"
 OPENCODE_DATA_DIRNAME = ".opencode_data"
 OPENCODE_ROUND_SEPARATOR = "\n\n--- opencode continuation ---\n\n"
 PROJECT_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+LAKE_TOOL_STATE_FILENAME = "lake_tool_state.json"
+
+
+@dataclass(frozen=True)
+class PartialWorkspaceStatus:
+    resume_agent: bool = False
+    finalize_only: bool = False
+    n_findings: int = 0
+
+
+def _coerce_subprocess_text(value: Any) -> str:
+    if value is None:
+        return ""
+    if isinstance(value, bytes):
+        return value.decode("utf-8", errors="replace")
+    return str(value)
+
+
+def partial_workspace_status(query_dir: str, budget: int) -> PartialWorkspaceStatus:
+    """Detect whether a query workspace can resume the agent or only finalize."""
+    if os.path.isfile(os.path.join(query_dir, "result.json")):
+        return PartialWorkspaceStatus()
+
+    state_path = os.path.join(query_dir, LAKE_TOOL_STATE_FILENAME)
+    if not os.path.isfile(state_path):
+        return PartialWorkspaceStatus()
+
+    try:
+        state = load_json(state_path)
+    except (OSError, ValueError):
+        return PartialWorkspaceStatus()
+
+    n_findings = len(state.get("findings") or [])
+    if n_findings <= 0:
+        return PartialWorkspaceStatus()
+    if n_findings >= budget:
+        return PartialWorkspaceStatus(
+            finalize_only=True,
+            n_findings=n_findings,
+        )
+    return PartialWorkspaceStatus(
+        resume_agent=True,
+        n_findings=n_findings,
+    )
+
+
+def _load_resume_workspace_context(query_dir: str) -> Dict[str, Any]:
+    """Reload top-k and cluster metadata from saved initial artifacts."""
+    initial_retrieval_path = os.path.join(query_dir, INITIAL_RETRIEVAL_FILENAME)
+    initial_clusters_path = os.path.join(query_dir, INITIAL_CLUSTERS_FILENAME)
+
+    topk_table_ids: List[str] = []
+    topk_passage_ids: List[str] = []
+    if os.path.isfile(initial_retrieval_path):
+        payload = load_json(initial_retrieval_path)
+        topk_table_ids = [
+            str(item["id"])
+            for item in (payload.get("tables") or [])
+            if item.get("id") is not None
+        ]
+        topk_passage_ids = [
+            str(item["id"])
+            for item in (payload.get("passages") or [])
+            if item.get("id") is not None
+        ]
+    else:
+        initial_retrieval_path = None
+
+    retained_clusters = 0
+    total_inference_clusters = 0
+    metrics_inference_clusters: List[dict] = []
+    if os.path.isfile(initial_clusters_path):
+        clusters_payload = load_json(initial_clusters_path)
+        retained_clusters = int(clusters_payload.get("n_retained_clusters") or 0)
+        total_inference_clusters = int(
+            clusters_payload.get("n_total_inference_clusters") or 0
+        )
+        metrics_inference_clusters = list(clusters_payload.get("clusters") or [])
+    else:
+        initial_clusters_path = None
+
+    return {
+        "topk_table_ids": topk_table_ids,
+        "topk_passage_ids": topk_passage_ids,
+        "initial_retrieval_path": initial_retrieval_path,
+        "initial_clusters_path": initial_clusters_path,
+        "retained_clusters": retained_clusters,
+        "total_inference_clusters": total_inference_clusters,
+        "metrics_inference_clusters": metrics_inference_clusters,
+    }
 
 
 def _shared_opencode_data_dir() -> str:
@@ -462,6 +553,7 @@ def setup_lake_workspace(
     cluster_passage_ids: Optional[List[str]] = None,
     allow_passage_grep: bool = False,
     passage_rank_by_id: Optional[Dict[str, int]] = None,
+    reset_state: bool = True,
 ) -> None:
     passage_descriptions_path = None
     if args.use_passages:
@@ -482,15 +574,23 @@ def setup_lake_workspace(
             "passage_rank_by_id": passage_rank_by_id or {},
         },
     )
-    save_state(workdir, init_state())
+    if reset_state:
+        save_state(workdir, init_state())
 
 
 def _setup_query_workspace(
     args: Namespace,
     query_dir: str,
     sqlite_db_path: str,
+    *,
+    reset_state: bool = True,
 ) -> None:
-    setup_lake_workspace(args, query_dir, sqlite_db_path)
+    setup_lake_workspace(
+        args,
+        query_dir,
+        sqlite_db_path,
+        reset_state=reset_state,
+    )
 
 
 def findings_to_iterations(findings: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
@@ -752,6 +852,23 @@ Your last output was:
 Do not ask further questions or present option menus. Choose the best course of action yourself and continue executing sql/commit cycles until `status` reports the budget is exhausted."""
 
 
+def build_resume_prompt(workdir: str) -> str:
+    state = load_state(workdir)
+    config = load_config(workdir)
+    budget = int(config["budget"])
+    n_findings = len(state.get("findings") or [])
+    step = int(state.get("step") or 1)
+    remaining = max(0, budget - n_findings)
+    return f"""No human is available. Resume this research task autonomously.
+
+Progress: {n_findings}/{budget} findings committed. Budget step is {step}. {remaining} finding(s) remain.
+
+Findings already committed are recorded in lake_tool_state.json — do not redo them.
+Continue from the current step with sql/commit cycles until `status` reports the budget is exhausted.
+
+Do not ask questions or present option menus. Execute the next evidence-gathering step immediately."""
+
+
 def _run_opencode_once(
     *,
     model: str,
@@ -788,22 +905,21 @@ def _attach_opencode_usage(
     cwd: str,
     silent: bool = False,
 ) -> None:
-    session_id = meta.get("session_id")
-    if not session_id:
+    xdg_data_home = _opencode_data_home(cwd)
+    usage = fetch_all_opencode_session_usage(xdg_data_home=xdg_data_home)
+    if usage:
+        meta["usage"] = usage
+        if meta.get("session_id") is None and usage.get("session_id"):
+            meta["session_id"] = usage["session_id"]
+        return
+    if meta.get("session_id"):
         log(
-            "[opencode] No session id captured; agent usage unavailable.",
+            f"[opencode] Failed to fetch usage for session {meta['session_id']}.",
             silent=silent,
         )
         return
-    usage = fetch_opencode_session_usage(
-        session_id,
-        xdg_data_home=_opencode_data_home(cwd),
-    )
-    if usage:
-        meta["usage"] = usage
-        return
     log(
-        f"[opencode] Failed to fetch usage for session {session_id}.",
+        "[opencode] No OpenCode session usage found in workspace DB.",
         silent=silent,
     )
 
@@ -826,6 +942,8 @@ def invoke_opencode(
     timeout_sec: int = DEFAULT_OPENCODE_TIMEOUT_SEC,
     max_continuations: Optional[int] = None,
     silent: bool = False,
+    resume_session_id: Optional[str] = None,
+    resume_agent: bool = False,
 ) -> Dict[str, Any]:
     with open(prompt_path, encoding="utf-8") as f:
         prompt = f.read()
@@ -835,15 +953,16 @@ def invoke_opencode(
     stdout_parts: List[str] = []
     stderr_parts: List[str] = []
 
-    message = prompt
-    session_id: Optional[str] = None
+    resuming = resume_agent
+    message = build_resume_prompt(cwd) if resuming else prompt
+    session_id: Optional[str] = resume_session_id
     completed: Optional[subprocess.CompletedProcess[str]] = None
     logged_continue_fallback = False
 
     try:
         while len(rounds) < max_rounds:
             is_first_round = len(rounds) == 0
-            json_format = session_id is None and is_first_round
+            json_format = session_id is None and is_first_round and not resuming
             continue_session = not is_first_round and session_id is None
             if continue_session and not logged_continue_fallback:
                 log(
@@ -895,10 +1014,12 @@ def invoke_opencode(
 
             message = build_continuation_prompt(completed.stdout or "")
     except subprocess.TimeoutExpired as exc:
-        stdout_parts.append(exc.stdout or "")
-        stderr_parts.append(exc.stderr or "")
+        stdout_parts.append(_coerce_subprocess_text(exc.stdout))
+        stderr_parts.append(_coerce_subprocess_text(exc.stderr))
         if session_id is None:
-            session_id = parse_session_id_from_json_stdout(exc.stdout or "")
+            session_id = parse_session_id_from_json_stdout(
+                _coerce_subprocess_text(exc.stdout)
+            )
         rounds.append(
             {
                 "round": len(rounds) + 1,
@@ -1065,6 +1186,8 @@ def run_opencode_query(
     user_query = query_record["query_text"]
     query_dir = ensure_dir(os.path.join(log_dir, str(query_id)))
     ui = get_ui()
+    partial = partial_workspace_status(query_dir, args.budget)
+    preserve_workspace = partial.resume_agent or partial.finalize_only
 
     ui.begin_query(query_index, query_id, user_query, args.budget)
     query_started = time.perf_counter()
@@ -1084,7 +1207,31 @@ def run_opencode_query(
         resolve_passage_descriptions_source(args) if args.use_passages else None
     )
 
-    if not _opencode_skip_retrieval(args):
+    if preserve_workspace:
+        resume_ctx = _load_resume_workspace_context(query_dir)
+        topk_table_ids = resume_ctx["topk_table_ids"]
+        topk_passage_ids = resume_ctx["topk_passage_ids"]
+        initial_retrieval_path = resume_ctx["initial_retrieval_path"]
+        initial_clusters_path = resume_ctx["initial_clusters_path"]
+        retained_clusters = resume_ctx["retained_clusters"]
+        if resume_ctx["total_inference_clusters"]:
+            total_inference_clusters = resume_ctx["total_inference_clusters"]
+        if resume_ctx["metrics_inference_clusters"]:
+            metrics_inference_clusters = resume_ctx["metrics_inference_clusters"]
+        if partial.finalize_only:
+            skip_agent = True
+            log(
+                f"[opencode] Finalizing query {query_id} from "
+                f"{partial.n_findings}/{args.budget} committed findings.",
+                silent=args.silent,
+            )
+        else:
+            log(
+                f"[opencode] Resuming query {query_id} from "
+                f"{partial.n_findings}/{args.budget} committed findings.",
+                silent=args.silent,
+            )
+    elif not _opencode_skip_retrieval(args):
         if ui.rich_cli:
             ui.set_status("relevance")
         if embedder is None:
@@ -1127,37 +1274,64 @@ def run_opencode_query(
                     silent=args.silent,
                 )
 
-    _setup_query_workspace(args, query_dir, sqlite_db_path)
-    prompt = build_opencode_prompt(
-        query_id=query_id,
-        user_query=user_query,
-        schema_descriptions_path=schema_descriptions_path,
-        sqlite_db_path=sqlite_db_path,
-        query_dir=query_dir,
-        budget=args.budget,
-        max_sql_attempts=args.max_sql_attempts,
-        use_passages=args.use_passages,
-        passage_descriptions_path=(
-            query_passage_descriptions_path(query_dir, args.passage_type)
-            if args.use_passages
-            else None
-        ),
-        initial_retrieval_path=initial_retrieval_path,
-        initial_clusters_path=initial_clusters_path,
+    _setup_query_workspace(
+        args,
+        query_dir,
+        sqlite_db_path,
+        reset_state=not preserve_workspace,
     )
+
     prompt_path = os.path.join(query_dir, "prompt.txt")
-    with open(prompt_path, "w", encoding="utf-8") as f:
-        f.write(prompt)
+    if not preserve_workspace:
+        prompt = build_opencode_prompt(
+            query_id=query_id,
+            user_query=user_query,
+            schema_descriptions_path=schema_descriptions_path,
+            sqlite_db_path=sqlite_db_path,
+            query_dir=query_dir,
+            budget=args.budget,
+            max_sql_attempts=args.max_sql_attempts,
+            use_passages=args.use_passages,
+            passage_descriptions_path=(
+                query_passage_descriptions_path(query_dir, args.passage_type)
+                if args.use_passages
+                else None
+            ),
+            initial_retrieval_path=initial_retrieval_path,
+            initial_clusters_path=initial_clusters_path,
+        )
+        with open(prompt_path, "w", encoding="utf-8") as f:
+            f.write(prompt)
+    elif not os.path.isfile(prompt_path):
+        with open(prompt_path, "w", encoding="utf-8") as f:
+            f.write("Resumed OpenCode run.\n")
 
     opencode_meta = None
     if not skip_agent:
         if ui.rich_cli:
             ui.set_status("Running OpenCode")
         model = f"{args.llm_provider}/{args.llm_model}"
-        log(
-            f"[opencode] Running query {query_id} with model {model}",
-            silent=args.silent,
-        )
+        if not partial.resume_agent:
+            log(
+                f"[opencode] Running query {query_id} with model {model}",
+                silent=args.silent,
+            )
+        resume_session_id: Optional[str] = None
+        if partial.resume_agent:
+            resume_session_id = load_latest_opencode_session_id(
+                xdg_data_home=_opencode_data_home(query_dir),
+            )
+            if resume_session_id:
+                log(
+                    f"[opencode] Resuming OpenCode session {resume_session_id}.",
+                    silent=args.silent,
+                )
+            else:
+                log(
+                    "[opencode] No OpenCode session id found; starting resume "
+                    "without -s (may fall back to --continue).",
+                    silent=args.silent,
+                )
         try:
             with _watch_opencode_lake_state(query_dir, budget=args.budget):
                 opencode_meta = invoke_opencode(
@@ -1165,13 +1339,15 @@ def run_opencode_query(
                     prompt_path=prompt_path,
                     cwd=query_dir,
                     silent=args.silent,
+                    resume_session_id=resume_session_id,
+                    resume_agent=partial.resume_agent,
                 )
         except subprocess.TimeoutExpired as exc:
             opencode_meta = {
                 "model": model,
                 "returncode": None,
-                "stdout": exc.stdout or "",
-                "stderr": exc.stderr or "",
+                "stdout": _coerce_subprocess_text(exc.stdout),
+                "stderr": _coerce_subprocess_text(exc.stderr),
                 "status": "timeout",
             }
         stdout_path = os.path.join(query_dir, "opencode_stdout.txt")
@@ -1228,8 +1404,12 @@ def run_opencode_job(
         inference_clusters_path=inference_clusters_path,
     )
 
+    query_dir = os.path.join(log_dir, str(query_record["query_id"]))
+    partial = partial_workspace_status(query_dir, args.budget)
+    preserve_workspace = partial.resume_agent or partial.finalize_only
+
     embedder = None
-    if not _opencode_skip_retrieval(args):
+    if not _opencode_skip_retrieval(args) and not preserve_workspace:
         embedder = get_embedding_client(
             args.embedding_provider,
             args.embedding_model,
