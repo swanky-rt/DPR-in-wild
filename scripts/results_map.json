@@ -1,0 +1,331 @@
+{
+  "synth": {
+    "baikal-random-search": {
+      "pretty_title": "Baikal",
+      "results_dir": "results_unity/20260610-164401",
+      "config": {
+        "data_dir": "data/hybridqa",
+        "query_file": "data/hybridqa/dpdisc_dr_queries_100.json",
+        "n_queries": 15,
+        "compute_metrics": true,
+        "submitit": true,
+        "slurm_partition": "cpu",
+        "timeout_min": 240,
+        "cpus_per_task": 4
+      },
+      "raw_command": "python -m src.run \\\n --data_dir data/hybridqa \\\n --query_file data/hybridqa/dpdisc_dr_queries_100.json \\\n --n_queries 15 \\\n --compute_metrics \\\n --submitit \\\n --slurm_partition cpu \\\n --timeout_min 240 \\\n --cpus_per_task 4"
+    },
+    "baikal-cluster-expansion": {
+      "pretty_title": "Baikal (+ expansion)",
+      "results_dir": "results/20260612-105159",
+      "config": {
+        "data_dir": "data/hybridqa",
+        "query_file": "data/hybridqa/dpdisc_dr_queries_100.json",
+        "n_queries": 15,
+        "compute_metrics": true,
+        "submitit": true,
+        "slurm_partition": "cpu-preempt",
+        "timeout_min": 240,
+        "cpus_per_task": 4,
+        "mem_gb": 16,
+        "expand_cluster": true
+      },
+      "raw_command": "python -m src.run \\\n --data_dir data/hybridqa \\\n --query_file data/hybridqa/dpdisc_dr_queries_100.json \\\n --n_queries 15 \\\n --compute_metrics \\\n --submitit \\\n --slurm_partition cpu-preempt \\\n --timeout_min 240 \\\n --cpus_per_task 4 \\\n --mem_gb 16 \\\n --expand_cluster"
+    },
+    "baikal-llm-subq-selection": {
+      "pretty_title": "Baikal (LLM q-sel)",
+      "results_dir": "results_unity/20260611-192314",
+      "config": {
+        "data_dir": "data/hybridqa",
+        "query_file": "data/hybridqa/dpdisc_dr_queries_100.json",
+        "n_queries": 15,
+        "compute_metrics": true,
+        "submitit": true,
+        "slurm_partition": "cpu-preempt",
+        "timeout_min": 240,
+        "cpus_per_task": 4,
+        "mem_gb": 16,
+        "subquestion_selection_method": "llm"
+      },
+      "raw_command": "python -m src.run \\\n --data_dir data/hybridqa \\\n --query_file data/hybridqa/dpdisc_dr_queries_100.json \\\n --n_queries 15 \\\n --compute_metrics \\\n --submitit \\\n --slurm_partition cpu-preempt \\\n --timeout_min 240 \\\n --cpus_per_task 4 \\\n --mem_gb 16 \\\n --subquestion_selection_method \"llm\""
+    },
+    "baikal-no-clustering": {
+      "pretty_title": "Baikal (no clustering)",
+      "results_dir": "results_unity/20260611-170606",
+      "config": {
+        "data_dir": "data/hybridqa",
+        "query_file": "data/hybridqa/dpdisc_dr_queries_100.json",
+        "n_queries": 15,
+        "compute_metrics": true,
+        "submitit": true,
+        "slurm_partition": "cpu-preempt",
+        "timeout_min": 240,
+        "cpus_per_task": 4,
+        "mem_gb": 16,
+        "use_clustering": false
+      },
+      "raw_command": "python -m src.run \\\n --data_dir data/hybridqa \\\n --query_file data/hybridqa/dpdisc_dr_queries_100.json \\\n --n_queries 15 \\\n --compute_metrics \\\n --submitit \\\n --slurm_partition cpu-preempt \\\n --timeout_min 240 \\\n --cpus_per_task 4 \\\n --mem_gb 16 \\\n --no-use_clustering"
+    },
+    "research-agent-standard": {
+      "pretty_title": "Research-Agent",
+      "results_dir": "results_unity/20260610-205733",
+      "config": {
+        "data_dir": "data/hybridqa",
+        "query_file": "data/hybridqa/dpdisc_dr_queries_100.json",
+        "n_queries": 15,
+        "compute_metrics": true,
+        "submitit": true,
+        "slurm_partition": "cpu",
+        "timeout_min": 240,
+        "cpus_per_task": 4,
+        "method": "opencode"
+      },
+      "raw_command": "python -m src.run \\\n --data_dir data/hybridqa \\\n --query_file data/hybridqa/dpdisc_dr_queries_100.json \\\n --n_queries 15 \\\n --compute_metrics \\\n --submitit \\\n --slurm_partition cpu \\\n --timeout_min 240 \\\n --cpus_per_task 4 \\\n --method opencode"
+    },
+    "research-agent-with-clusters": {
+      "pretty_title": "Research-Agent (+ clustering)",
+      "results_dir": "results_unity/20260610-213546",
+      "config": {
+        "data_dir": "data/hybridqa",
+        "query_file": "data/hybridqa/dpdisc_dr_queries_100.json",
+        "n_queries": 15,
+        "compute_metrics": true,
+        "submitit": true,
+        "local": true,
+        "max_workers": 5,
+        "method": "opencode",
+        "opencode_skip_retrieval": false,
+        "opencode_skip_clustering": false
+      },
+      "raw_command": "python -m src.run \\\n --data_dir data/hybridqa \\\n --query_file data/hybridqa/dpdisc_dr_queries_100.json \\\n --n_queries 15 \\\n --compute_metrics \\\n --submitit \\\n --local \\\n --max_workers 5 \\\n --method opencode \\\n --no-opencode_skip_retrieval \\\n --no-opencode_skip_clustering"
+    }
+  },
+  "raw": {
+    "baikal-raw-passages": {
+      "pretty_title": "Baikal",
+      "results_dir": "results_unity/20260611-190834",
+      "config": {
+        "data_dir": "data/hybridqa",
+        "query_file": "data/hybridqa/dpdisc_dr_queries_100.json",
+        "n_queries": 15,
+        "compute_metrics": true,
+        "submitit": true,
+        "slurm_partition": "cpu-preempt",
+        "timeout_min": 240,
+        "cpus_per_task": 8,
+        "mem_gb": 32,
+        "passage_type": "raw"
+      },
+      "raw_command": "python -m src.run \\\n --data_dir data/hybridqa \\\n --query_file data/hybridqa/dpdisc_dr_queries_100.json \\\n --n_queries 15 \\\n --compute_metrics \\\n --submitit \\\n --slurm_partition cpu-preempt \\\n --timeout_min 240 \\\n --cpus_per_task 8 \\\n --mem_gb 32 \\\n --passage_type \"raw\""
+    },
+    "baikal-raw-passages-cluster-expansion": {
+      "pretty_title": "Baikal (+ expansion)",
+      "results_dir": "results_unity/20260611-161128",
+      "config": {
+        "data_dir": "data/hybridqa",
+        "query_file": "data/hybridqa/dpdisc_dr_queries_100.json",
+        "n_queries": 15,
+        "compute_metrics": true,
+        "submitit": true,
+        "slurm_partition": "cpu-preempt",
+        "timeout_min": 240,
+        "cpus_per_task": 8,
+        "mem_gb": 32,
+        "passage_type": "raw",
+        "expand_cluster": true
+      },
+      "raw_command": "python -m src.run \\\n --data_dir data/hybridqa \\\n --query_file data/hybridqa/dpdisc_dr_queries_100.json \\\n --n_queries 15 \\\n --compute_metrics \\\n --submitit \\\n --slurm_partition cpu-preempt \\\n --timeout_min 240 \\\n --cpus_per_task 8 \\\n --mem_gb 32 \\\n --passage_type \"raw\" \\\n --expand_cluster"
+    },
+    "baikal-raw-llm-subq-selection": {
+      "pretty_title": "Baikal (LLM q-sel)",
+      "results_dir": "results_kavitha/20260612-200856",
+      "config": {
+        "data_dir": "data/hybridqa",
+        "query_file": "data/hybridqa/dpdisc_dr_queries_100.json",
+        "n_queries": 15,
+        "compute_metrics": true,
+        "submitit": true,
+        "local": true,
+        "timeout_min": 240,
+        "max_workers": 5,
+        "passage_type": "raw",
+        "subquestion_selection_method": "llm"
+      },
+      "raw_command": "python -m src.run \\\n --data_dir data/hybridqa \\\n --query_file data/hybridqa/dpdisc_dr_queries_100.json \\\n --n_queries 15 \\\n --compute_metrics \\\n --submitit \\\n --local \\\n --timeout_min 240 \\\n --max_workers 5 \\\n --passage_type \"raw\" \\\n --subquestion_selection_method \"llm\""
+    },
+    "baikal-raw-llm-subq-selection-cluster-expansion": {
+      "pretty_title": "Baikal (LLM q-sel + expansion)",
+      "results_dir": "results_kavitha/20260615-130726",
+      "config": {
+        "data_dir": "data/hybridqa",
+        "query_file": "data/hybridqa/dpdisc_dr_queries_100.json",
+        "n_queries": 15,
+        "compute_metrics": true,
+        "submitit": true,
+        "local": true,
+        "timeout_min": 240,
+        "max_workers": 5,
+        "passage_type": "raw",
+        "subquestion_selection_method": "llm",
+        "expand_cluster": true
+      },
+      "raw_command": "python -m src.run \\\n --data_dir data/hybridqa \\\n --query_file data/hybridqa/dpdisc_dr_queries_100.json \\\n --n_queries 15 \\\n --compute_metrics \\\n --submitit \\\n --local \\\n --timeout_min 240 \\\n --max_workers 5 \\\n --passage_type \"raw\" \\\n --subquestion_selection_method \"llm\" \\\n --expand_cluster"
+    },
+    "baikal+opencode-raw-llm-subq-selection-cluster-expansion": {
+      "pretty_title": "Baikal (LLM q-sel + expansion + RA)",
+      "results_dir": "results_verda/20260616-085150",
+      "config": {
+        "data_dir": "data/hybridqa",
+        "query_file": "data/hybridqa/dpdisc_dr_queries_100.json",
+        "n_queries": 15,
+        "compute_metrics": true,
+        "submitit": true,
+        "local": true,
+        "timeout_min": 240,
+        "max_workers": 5,
+        "passage_type": "raw",
+        "subquestion_selection_method": "llm",
+        "expand_cluster": true,
+        "opencode_exec": true
+      },
+      "raw_command": "python -m src.run \\\n --data_dir data/hybridqa \\\n --query_file data/hybridqa/dpdisc_dr_queries_100.json \\\n --n_queries 15 \\\n --compute_metrics \\\n --submitit \\\n --local \\\n --timeout_min 240 \\\n --max_workers 5 \\\n --passage_type \"raw\" \\\n --subquestion_selection_method \"llm\" \\\n --expand_cluster \\\n --opencode_exec"
+    },
+    "baikal+opencode-raw-llm-subq-selection-cluster-expansion-bayes-ucb": {
+      "pretty_title": "Baikal (LLM q-sel + expansion + RA, Bayes-UCB)",
+      "results_dir": "results_verda/20260616-175658",
+      "config": {
+        "data_dir": "data/hybridqa",
+        "query_file": "data/hybridqa/dpdisc_dr_queries_100.json",
+        "n_queries": 15,
+        "compute_metrics": true,
+        "submitit": true,
+        "local": true,
+        "timeout_min": 240,
+        "max_workers": 5,
+        "passage_type": "raw",
+        "subquestion_selection_method": "llm",
+        "expand_cluster": true,
+        "opencode_exec": true,
+        "cluster_selection_method": "ucb",
+        "use_llm_priors": true
+      },
+      "raw_command": "python -m src.run \\\n --data_dir data/hybridqa \\\n --query_file data/hybridqa/dpdisc_dr_queries_100.json \\\n --n_queries 15 \\\n --compute_metrics \\\n --submitit \\\n --local \\\n --timeout_min 240 \\\n --max_workers 5 \\\n --passage_type \"raw\" \\\n --subquestion_selection_method \"llm\" \\\n --expand_cluster \\\n --opencode_exec \\\n --cluster_selection_method \"ucb\" \\\n --use_llm_priors"
+    },
+    "baikal+opencode-raw-llm-subq-selection-cluster-expansion-bayes-epsilon": {
+      "pretty_title": "Baikal (LLM q-sel + expansion + RA, Bayes-ε-greedy)",
+      "results_dir": "results_verda/20260616-222009",
+      "config": {
+        "data_dir": "data/hybridqa",
+        "query_file": "data/hybridqa/dpdisc_dr_queries_100.json",
+        "n_queries": 15,
+        "compute_metrics": true,
+        "submitit": true,
+        "local": true,
+        "timeout_min": 240,
+        "max_workers": 5,
+        "passage_type": "raw",
+        "subquestion_selection_method": "llm",
+        "expand_cluster": true,
+        "opencode_exec": true,
+        "cluster_selection_method": "epsilon-greedy",
+        "use_llm_priors": true
+      },
+      "raw_command": "python -m src.run \\\n --data_dir data/hybridqa \\\n --query_file data/hybridqa/dpdisc_dr_queries_100.json \\\n --n_queries 15 \\\n --compute_metrics \\\n --submitit \\\n --local \\\n --timeout_min 240 \\\n --max_workers 5 \\\n --passage_type \"raw\" \\\n --subquestion_selection_method \"llm\" \\\n --expand_cluster \\\n --opencode_exec \\\n --cluster_selection_method \"epsilon-greedy\" \\\n --use_llm_priors"
+    },
+    "baikal+opencode-raw-llm-subq-selection-cluster-expansion-llm-policy": {
+      "pretty_title": "Baikal (LLM q-sel + expansion + RA, LLM policy)",
+      "results_dir": "results_verda/20260617-021913",
+      "config": {
+        "data_dir": "data/hybridqa",
+        "query_file": "data/hybridqa/dpdisc_dr_queries_100.json",
+        "n_queries": 15,
+        "compute_metrics": true,
+        "submitit": true,
+        "local": true,
+        "timeout_min": 240,
+        "max_workers": 5,
+        "passage_type": "raw",
+        "subquestion_selection_method": "llm",
+        "expand_cluster": true,
+        "opencode_exec": true,
+        "cluster_selection_method": "llm"
+      },
+      "raw_command": "python -m src.run \\\n --data_dir data/hybridqa \\\n --query_file data/hybridqa/dpdisc_dr_queries_100.json \\\n --n_queries 15 \\\n --compute_metrics \\\n --submitit \\\n --local \\\n --timeout_min 240 \\\n --max_workers 5 \\\n --passage_type \"raw\" \\\n --subquestion_selection_method \"llm\" \\\n --expand_cluster \\\n --opencode_exec \\\n --cluster_selection_method \"llm\""
+    },
+    "research-agent-raw-retrieval-guardrails": {
+      "pretty_title": "Research-Agent",
+      "results_dir": "results_verda/20260617-135019",
+      "config": {
+        "data_dir": "data/hybridqa",
+        "query_file": "data/hybridqa/dpdisc_dr_queries_100.json",
+        "n_queries": 15,
+        "compute_metrics": true,
+        "submitit": true,
+        "local": true,
+        "timeout_min": 240,
+        "max_workers": 5,
+        "method": "opencode",
+        "passage_type": "raw"
+      },
+      "raw_command": "python -m src.run \\\n --data_dir data/hybridqa \\\n --query_file data/hybridqa/dpdisc_dr_queries_100.json \\\n --n_queries 15 \\\n --compute_metrics \\\n --submitit \\\n --local \\\n --timeout_min 240 \\\n --max_workers 5 \\\n --method opencode \\\n --passage_type \"raw\""
+    },
+    "research-agent-raw-retrieval-guardrails-topk-retrievals": {
+      "pretty_title": "Research-Agent (+ retrieval)",
+      "results_dir": "results_verda/20260617-162114",
+      "config": {
+        "data_dir": "data/hybridqa",
+        "query_file": "data/hybridqa/dpdisc_dr_queries_100.json",
+        "n_queries": 15,
+        "compute_metrics": true,
+        "submitit": true,
+        "local": true,
+        "timeout_min": 240,
+        "max_workers": 5,
+        "method": "opencode",
+        "passage_type": "raw",
+        "opencode_skip_retrieval": false
+      },
+      "raw_command": "python -m src.run \\\n --data_dir data/hybridqa \\\n --query_file data/hybridqa/dpdisc_dr_queries_100.json \\\n --n_queries 15 \\\n --compute_metrics \\\n --submitit \\\n --local \\\n --timeout_min 240 \\\n --max_workers 5 \\\n --method opencode \\\n --passage_type \"raw\" \\\n --no-opencode_skip_retrieval"
+    },
+    "research-agent-raw-retrieval-guardrails-topk-retrievals-and-clusters": {
+      "pretty_title": "Research-Agent (+ retrieval + clustering)",
+      "results_dir": "results_verda/20260617-174324",
+      "config": {
+        "data_dir": "data/hybridqa",
+        "query_file": "data/hybridqa/dpdisc_dr_queries_100.json",
+        "n_queries": 15,
+        "compute_metrics": true,
+        "submitit": true,
+        "local": true,
+        "timeout_min": 240,
+        "max_workers": 5,
+        "method": "opencode",
+        "passage_type": "raw",
+        "opencode_skip_retrieval": false,
+        "opencode_skip_clustering": false
+      },
+      "raw_command": "python -m src.run \\\n --data_dir data/hybridqa \\\n --query_file data/hybridqa/dpdisc_dr_queries_100.json \\\n --n_queries 15 \\\n --compute_metrics \\\n --submitit \\\n --local \\\n --timeout_min 240 \\\n --max_workers 5 \\\n --method opencode \\\n --passage_type \"raw\" \\\n --no-opencode_skip_retrieval \\\n --no-opencode_skip_clustering"
+    }
+  },
+  "legacy": {
+    "raw": {
+      "research-agent-standard-raw-passages": {
+        "pretty_title": "Research-Agent",
+        "results_dir": "results_unity/20260611-105558",
+        "config": {
+          "data_dir": "data/hybridqa",
+          "query_file": "data/hybridqa/dpdisc_dr_queries_100.json",
+          "n_queries": 15,
+          "compute_metrics": true,
+          "submitit": true,
+          "slurm_partition": "cpu",
+          "timeout_min": 240,
+          "cpus_per_task": 4,
+          "method": "opencode",
+          "passage_type": "raw"
+        },
+        "raw_command": "python -m src.run \\\n --data_dir data/hybridqa \\\n --query_file data/hybridqa/dpdisc_dr_queries_100.json \\\n --n_queries 15 \\\n --compute_metrics \\\n --submitit \\\n --slurm_partition cpu \\\n --timeout_min 240 \\\n --cpus_per_task 4 \\\n --method opencode \\\n --passage_type \"raw\""
+      }
+    }
+  }
+}
