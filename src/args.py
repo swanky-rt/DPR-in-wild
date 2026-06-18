@@ -427,7 +427,8 @@ class ArgParser(argparse.ArgumentParser):
             type=int,
             default=None,
             help="With --submitit: wall-time limit per query job (minutes). "
-            "Local default: 35 (covers OpenCode's 30-minute subprocess timeout).",
+            "Local default: 60. Should exceed OpenCode's 7200-second (2-hour) "
+            "subprocess timeout per opencode run round.",
         )
         self.add_argument(
             "--cpus_per_task",
